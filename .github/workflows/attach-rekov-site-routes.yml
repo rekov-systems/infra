@@ -52,11 +52,13 @@ jobs:
               --data-urlencode 'per_page=100' \
               "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
             jq -e '.success == true' <<<"$records" >/dev/null
+            summary="$(jq -r '.result[] | "\(.name) \(.type) proxied=\(.proxied)"' <<<"$records" | paste -sd ', ' -)"
             count="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME") and .proxied == true)] | length' <<<"$records")"
             if [[ "$count" == 0 ]]; then
-              echo "$host has no proxied web record; refusing to attach a route." >&2
+              echo "$host records: ${summary:-none}; refusing to attach a route." >&2
               exit 1
             fi
+            echo "$host records: $summary"
           done
           echo 'Confirmed proxied DNS records for apex and www.'
 
