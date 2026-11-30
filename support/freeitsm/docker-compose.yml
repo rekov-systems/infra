@@ -68,7 +68,7 @@ services:
 networks:
   chattermate-network:
     external: true
-    name: chattermate-network
+    name: chattermate_chattermate-network
 
 volumes:
   freeitsm-db-data:
