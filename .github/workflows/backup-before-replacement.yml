@@ -1,0 +1,87 @@
+name: Encrypted backup before platform replacement
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load host and backup credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI host from state
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Resolve the existing Contabo host through its API
+        env:
+          CONTABO_API_USER: ${{ env.CONTABO_API_USER }}
+          CONTABO_API_PASSWORD: ${{ env.CONTABO_API_PASSWORD }}
+          CONTABO_CLIENT_ID: ${{ env.CONTABO_CLIENT_ID }}
+          CONTABO_CLIENT_SECRET: ${{ env.CONTABO_CLIENT_SECRET }}
+          CONTABO_PRODUCT_ID: ${{ env.CONTABO_PRODUCT_ID }}
+          CONTABO_REGION: ${{ env.CONTABO_REGION }}
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Create and validate encrypted backups of both existing hosts
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+          RECOVERY_PASSPHRASE: ${{ env.RECOVERY_PASSPHRASE }}
+          R2_STORAGE_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          R2_STORAGE_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          R2_STORAGE_REGION: ${{ env.R2_STORAGE_REGION }}
+          R2_STORAGE_BUCKET: ${{ env.R2_STORAGE_BUCKET }}
+          R2_STORAGE_ENDPOINT: ${{ env.R2_STORAGE_ENDPOINT }}
+          RECOVERY_DIR: ${{ runner.temp }}/rekov-transition-backup
+        run: |
+          : "${RECOVERY_PASSPHRASE:?Missing recovery passphrase}"
+          mkdir -p "$RECOVERY_DIR"
+          BACKUP_HOST="$OCI_POS_IP" BACKUP_USER=ubuntu BACKUP_LABEL=oci \
+            BACKUP_SSH_KEY="$OCI_NEXT_SSH_PRIVATE_KEY" RECOVERY_PASSPHRASE="$RECOVERY_PASSPHRASE" \
+            RECOVERY_DIR="$RECOVERY_DIR" bash scripts/backup-vps.sh
+          BACKUP_HOST="$CONTABO_PUBLIC_IP" BACKUP_USER="${CONTABO_SSH_USER:-root}" BACKUP_LABEL=contabo \
+            BACKUP_SSH_KEY="$CONTABO_SSH_PRIVATE_KEY" RECOVERY_PASSPHRASE="$RECOVERY_PASSPHRASE" \
+            RECOVERY_DIR="$RECOVERY_DIR" bash scripts/backup-vps.sh
+          chmod 600 "$RECOVERY_DIR"/*
+          (cd "$RECOVERY_DIR" && sha256sum * > SHA256SUMS)
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
+          backup_prefix="s3://$R2_STORAGE_BUCKET/recovery/platform-transition/$GITHUB_RUN_ID/"
+          aws s3 sync "$RECOVERY_DIR" "$backup_prefix" --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
+          aws s3 ls "$backup_prefix" --endpoint-url "$R2_STORAGE_ENDPOINT" --recursive
