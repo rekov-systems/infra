@@ -1,0 +1,89 @@
+name: Attach existing Rekov Cloudflare Worker routes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Cloudflare credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Verify the existing site Worker and attach apex/www routes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          api='https://api.cloudflare.com/client/v4'
+          script='rekov-site'
+
+          worker="$(curl -fsS \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script")"
+          jq -e '.success == true' <<<"$worker" >/dev/null
+          echo "Confirmed uploaded Worker: $script"
+
+          records="$(curl -fsS --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          jq -e '.success == true' <<<"$records" >/dev/null
+          for host in rekov.co www.rekov.co; do
+            count="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME") and .proxied == true)] | length' <<<"$records")"
+            if [[ "$count" == 0 ]]; then
+              echo "$host has no proxied web record; refusing to attach a route." >&2
+              exit 1
+            fi
+          done
+          echo 'Confirmed proxied DNS records for apex and www.'
+
+          routes="$(curl -fsS \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
+          jq -e '.success == true' <<<"$routes" >/dev/null
+          for pattern in 'rekov.co/*' 'www.rekov.co/*'; do
+            matches="$(jq --arg pattern "$pattern" '[.result[] | select(.pattern == $pattern)] | length' <<<"$routes")"
+            if [[ "$matches" != 0 ]]; then
+              current_script="$(jq -r --arg pattern "$pattern" '.result[] | select(.pattern == $pattern) | .script // ""' <<<"$routes")"
+              if [[ "$current_script" != "$script" ]]; then
+                echo "Refusing to replace $pattern; it is routed to another Worker." >&2
+                exit 1
+              fi
+              echo "$pattern already points to $script."
+              continue
+            fi
+
+            payload="$(jq -n --arg pattern "$pattern" --arg script "$script" '{pattern:$pattern,script:$script}')"
+            created="$(curl -fsS --request POST \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' \
+              --data "$payload" \
+              "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
+            if [[ "$(jq -r '.success' <<<"$created")" != true || \
+                  "$(jq -r '.result.pattern' <<<"$created")" != "$pattern" || \
+                  "$(jq -r '.result.script' <<<"$created")" != "$script" ]]; then
+              echo "Cloudflare did not confirm route $pattern." >&2
+              exit 1
+            fi
+            echo "Attached $pattern to $script."
+          done
