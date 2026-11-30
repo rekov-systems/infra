@@ -79,12 +79,22 @@ fi
 docker system prune --all --force --volumes
 
 if [[ "$role" == oci && -n "$actual_user_services" ]]; then
-  sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
-    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-    systemctl --user disable --now $actual_user_services
-  sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
-    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-    systemctl --user daemon-reload
+  userctl=(sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus systemctl --user)
+  for service in pilot-monitor.service $actual_user_services; do
+    "${userctl[@]}" stop "$service" 2>/dev/null || true
+  done
+  for process in mariadbd redis-server; do
+    for pid in $(pgrep -x "$process" || true); do
+      if grep -Eq '/(pilot-mariadb|pilot-monitor|main-redis_cache|main-redis_queue)\.service' "/proc/$pid/cgroup"; then
+        kill "$pid" 2>/dev/null || true
+      fi
+    done
+  done
+  for service in pilot-monitor.service $actual_user_services; do
+    "${userctl[@]}" disable "$service" 2>/dev/null || true
+  done
+  "${userctl[@]}" daemon-reload
   rm -f /home/ubuntu/.config/systemd/user/pilot-mariadb.service \
     /home/ubuntu/.config/systemd/user/pilot-monitor.service \
     /home/ubuntu/.config/systemd/user/main-redis_cache.service \
