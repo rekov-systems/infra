@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: stiven-pm/rekov
-          ref: main
+          ref: master
           path: rekov-site
 
       - uses: actions/setup-node@v4
