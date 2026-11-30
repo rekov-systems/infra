@@ -45,13 +45,13 @@ jobs:
           fi
           echo "Confirmed uploaded Worker: $script"
 
-          records="$(curl -fsS --get \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'name=rekov.co' \
-            --data-urlencode 'per_page=100' \
-            "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
-          jq -e '.success == true' <<<"$records" >/dev/null
           for host in rekov.co www.rekov.co; do
+            records="$(curl -fsS --get \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --data-urlencode "name=$host" \
+              --data-urlencode 'per_page=100' \
+              "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+            jq -e '.success == true' <<<"$records" >/dev/null
             count="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME") and .proxied == true)] | length' <<<"$records")"
             if [[ "$count" == 0 ]]; then
               echo "$host has no proxied web record; refusing to attach a route." >&2
