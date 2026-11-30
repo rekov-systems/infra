@@ -49,6 +49,10 @@ if [[ -n "$container_ids" ]]; then
   xargs -r docker stop <<<"$container_ids"
   xargs -r docker rm -f <<<"$container_ids"
 fi
+volume_names="$(docker volume ls -q)"
+if [[ -n "$volume_names" ]]; then
+  xargs -r docker volume rm <<<"$volume_names"
+fi
 docker system prune --all --force --volumes
 
 for service in nginx supervisor mariadb mysql mysqld redis-server; do
