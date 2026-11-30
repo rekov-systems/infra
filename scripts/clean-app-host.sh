@@ -7,7 +7,7 @@ case "$role" in
   oci)
     expected_host="rekov-control"
     expected_containers=$'desk-web\nrms-caddy\nrms-pos-web'
-    expected_user_services=$'main-redis_cache.service\nmain-redis_queue.service\npilot-mariadb.service'
+    expected_user_services=$'main-redis_cache.service\nmain-redis_queue.service\npilot-mariadb.service\npilot-monitor.service'
     ;;
   contabo)
     expected_host="vmi3742078"
@@ -86,6 +86,7 @@ if [[ "$role" == oci && -n "$actual_user_services" ]]; then
     DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
     systemctl --user daemon-reload
   rm -f /home/ubuntu/.config/systemd/user/pilot-mariadb.service \
+    /home/ubuntu/.config/systemd/user/pilot-monitor.service \
     /home/ubuntu/.config/systemd/user/main-redis_cache.service \
     /home/ubuntu/.config/systemd/user/main-redis_queue.service
 fi
