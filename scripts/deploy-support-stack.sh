@@ -11,7 +11,7 @@ if [[ "$(hostname)" != "$expected_host" ]]; then
   echo "Refusing support deployment on unexpected host." >&2
   exit 70
 fi
-if [[ -n "$(docker ps -aq)" ]]; then
+if [[ -n "$(docker ps -aq)" && ! -f "$root/chattermate/docker-compose.yml" ]]; then
   echo "Refusing first deployment: the audited OCI Docker host is not empty." >&2
   docker ps -a --format '{{.Names}} | {{.Status}}' >&2
   exit 71
@@ -38,14 +38,31 @@ if [[ ! -f "$root/chattermate/docker-compose.yml" ]]; then
     echo "Refusing to initialize over an existing ChatterMate directory." >&2
     exit 75
   fi
-  command -v script >/dev/null || {
-    echo "The util-linux script command is required for ChatterMate's guided init." >&2
-    exit 76
-  }
-  printf 'y\nsupport.rekov.co\n\ncontact@rekov.co\n\n\n\n' \
-    | script -q -e -c \
-      "npx --yes chattermate-deploy@${chattermate_version} init ${root}/chattermate" \
-      /dev/null
+  if ! command -v expect >/dev/null; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq expect
+  fi
+  expect <<EOF
+set timeout 300
+spawn npx --yes chattermate-deploy@${chattermate_version} init chattermate --path ${root}
+expect -re {Serve this install from a public domain}
+send "y\r"
+expect -re {App domain \(where the dashboard runs}
+send "${support_domain}\r"
+expect -re {How should HTTPS be handled}
+send "\r"
+expect -re {Email for Let's Encrypt}
+send "contact@rekov.co\r"
+expect -re {Help Center base domain}
+send "\r"
+expect -re {Do you want to set up Firebase}
+send "\r"
+expect -re {Google Fonts API key}
+send "\r"
+expect -re {Use auto-generated secure secrets}
+send "\r"
+expect eof
+EOF
 fi
 test -f "$root/chattermate/docker-compose.yml"
 grep -Fq "$support_domain" "$root/chattermate/Caddyfile"
