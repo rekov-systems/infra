@@ -79,19 +79,20 @@ compatible. Email Sending no reemplaza un buzón IMAP. Véase la
 ## Sitio `rekov.co`
 
 El repositorio `/home/yei/Documentos/Rekov Systems/rekov` ya compila los assets y
-se desplegó como Worker de Cloudflare. Se activó el proxy de Cloudflare en los
-registros web del dominio, conservando MX/TXT y los demás registros. Cloudflare
-rechazó el enlace de las rutas `rekov.co/*` y `www.rekov.co/*`: el token guardado
-en Infisical no tiene permiso `Workers Routes: Write` para la zona. El sitio
-sigue atendiendo desde el origen previo. Añadir ese permiso al token de Infisical
-y volver a ejecutar `.github/workflows/deploy-rekov-site.yml` en modo `deploy`
-para terminar la migración.
+se desplegó como Worker de Cloudflare. Las rutas `rekov.co/*` y `www.rekov.co/*`
+apuntan a `rekov-site`; ambos dominios responden HTTP 200. Se crearon los
+registros A/CNAME web proxied necesarios y se conservaron los MX/TXT existentes.
+
+El remoto de GitHub `stiven-pm/rekov` ya no está disponible. La copia local del
+repositorio sigue en `/home/yei/Documentos/Rekov Systems/rekov`, y el Worker
+publicado sirve sus assets. Para desplegar futuras modificaciones desde CI, hay
+que restaurar el remoto o actualizar el workflow a la ubicación del repositorio
+fuente actual.
 
 ## Siguientes pasos
 
 1. Completar la cuenta administradora y proveedor de IA de ChatterMate.
-2. Añadir `Workers Routes: Write` al token de Cloudflare y asociar el Worker al
-   dominio.
+2. Restaurar/actualizar la fuente Git para futuras publicaciones del sitio.
 3. Crear y limitar la API key de FreeITSM, habilitar MCP y validar aislamiento
    antes de conectar clientes reales.
 4. Configurar canales, cuentas externas y correo entrante/saliente.
