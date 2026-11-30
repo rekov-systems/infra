@@ -1,0 +1,87 @@
+services:
+  freeitsm-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: freeitsm
+      MYSQL_USER: freeitsm
+      MYSQL_PASSWORD: ${FREEITSM_DB_PASSWORD:?Set FREEITSM_DB_PASSWORD in .env}
+    volumes:
+      - freeitsm-db-data:/var/lib/mysql
+      - ./freeitsm.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - chattermate-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$${MYSQL_ROOT_PASSWORD}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  freeitsm-app:
+    image: ghcr.io/edmozley/freeitsm:5.14.0
+    restart: unless-stopped
+    depends_on:
+      freeitsm-db:
+        condition: service_healthy
+    environment:
+      DB_SERVER: freeitsm-db
+      DB_NAME: freeitsm
+      DB_USERNAME: freeitsm
+      DB_PASSWORD: ${FREEITSM_DB_PASSWORD:?Set FREEITSM_DB_PASSWORD in .env}
+      ENCRYPTION_KEY_PATH: /var/www/encryption_keys/freeitsm.key
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - freeitsm-attachments:/var/www/html/tickets/attachments
+      - freeitsm-cm-attachments:/var/www/html/change-management/attachments
+      - freeitsm-files:/var/www/html/uploads/files
+      - freeitsm-encryption-keys:/var/www/encryption_keys
+      - freeitsm-tls:/var/www/tls
+      - freeitsm-uploads:/var/www/html/uploads
+      - freeitsm-recordings:/var/www/html/recordings
+      - freeitsm-lms-content:/var/www/html/lms/content
+      - freeitsm-rfp-uploads:/var/www/html/contracts/rfp-builder/uploads
+      - freeitsm-branding:/var/www/html/system/uploads/branding
+      - freeitsm-label-fonts:/var/www/html/system/uploads/label-fonts
+      - freeitsm-war-room-attachments:/var/www/html/war-room/attachments
+      - freeitsm-forms-images:/var/www/html/forms/images
+    networks:
+      - chattermate-network
+
+  freeitsm-mcp:
+    profiles: ["mcp"]
+    build:
+      context: ./mcp-bridge
+    restart: unless-stopped
+    depends_on:
+      - freeitsm-app
+    env_file:
+      - .env.mcp
+    environment:
+      FREEITSM_URL: http://freeitsm-app
+      FREEITSM_READ_ONLY: ${FREEITSM_READ_ONLY:-true}
+    networks:
+      - chattermate-network
+
+networks:
+  chattermate-network:
+    external: true
+    name: chattermate-network
+
+volumes:
+  freeitsm-db-data:
+  freeitsm-attachments:
+  freeitsm-cm-attachments:
+  freeitsm-files:
+  freeitsm-encryption-keys:
+  freeitsm-tls:
+  freeitsm-uploads:
+  freeitsm-recordings:
+  freeitsm-lms-content:
+  freeitsm-rfp-uploads:
+  freeitsm-branding:
+  freeitsm-label-fonts:
+  freeitsm-war-room-attachments:
+  freeitsm-forms-images:
