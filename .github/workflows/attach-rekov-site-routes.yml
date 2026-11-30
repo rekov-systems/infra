@@ -45,6 +45,18 @@ jobs:
           fi
           echo "Confirmed uploaded Worker: $script"
 
+          routes="$(curl -fsS \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
+          jq -e '.success == true' <<<"$routes" >/dev/null
+          for pattern in 'rekov.co/*' 'www.rekov.co/*'; do
+            current_script="$(jq -r --arg pattern "$pattern" '.result[] | select(.pattern == $pattern) | .script // ""' <<<"$routes")"
+            if [[ -n "$current_script" && "$current_script" != "$script" ]]; then
+              echo "Refusing to replace $pattern; it is routed to another Worker." >&2
+              exit 1
+            fi
+          done
+
           for host in rekov.co www.rekov.co; do
             records="$(curl -fsS --get \
               --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -53,19 +65,49 @@ jobs:
               "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
             jq -e '.success == true' <<<"$records" >/dev/null
             summary="$(jq -r '.result[] | "\(.name) \(.type) proxied=\(.proxied)"' <<<"$records" | paste -sd ', ' -)"
-            count="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME") and .proxied == true)] | length' <<<"$records")"
+            web_records="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME"))]' <<<"$records")"
+            count="$(jq 'length' <<<"$web_records")"
             if [[ "$count" == 0 ]]; then
-              echo "$host records: ${summary:-none}; refusing to attach a route." >&2
-              exit 1
+              other_records="$(jq --arg host "$host" '[.result[] | select(.name == $host)] | length' <<<"$records")"
+              if [[ "$host" == 'www.rekov.co' && "$other_records" == 0 ]]; then
+                payload="$(jq -n '{type:"CNAME",name:"www.rekov.co",content:"rekov.co",ttl:1,proxied:true}')"
+              else
+                payload="$(jq -n --arg host "$host" '{type:"A",name:$host,content:"192.0.2.0",ttl:1,proxied:true}')"
+              fi
+              updated="$(curl -fsS --request POST \
+                --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                --header 'Content-Type: application/json' \
+                --data "$payload" \
+                "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+              if [[ "$(jq -r '.success' <<<"$updated")" != true || \
+                    "$(jq -r '.result.proxied' <<<"$updated")" != true ]]; then
+                echo "Could not create a proxied web record for $host." >&2
+                exit 1
+              fi
+              echo "Created a proxied web record for $host. Preserved existing MX/TXT records."
+            else
+              while IFS= read -r record_id; do
+                [[ -n "$record_id" ]] || continue
+                current="$(jq -r --arg id "$record_id" '.[] | select(.id == $id) | .proxied' <<<"$web_records")"
+                if [[ "$current" == true ]]; then
+                  continue
+                fi
+                updated="$(curl -fsS --request PATCH \
+                  --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                  --header 'Content-Type: application/json' \
+                  --data '{"proxied":true}' \
+                  "$api/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
+                if [[ "$(jq -r '.success' <<<"$updated")" != true || \
+                      "$(jq -r '.result.proxied' <<<"$updated")" != true ]]; then
+                  echo "Could not enable Cloudflare proxy for $host." >&2
+                  exit 1
+                fi
+              done < <(jq -r '.[].id' <<<"$web_records")
+              echo "$host web records are proxied."
             fi
-            echo "$host records: $summary"
           done
-          echo 'Confirmed proxied DNS records for apex and www.'
+          echo 'Confirmed proxied DNS for apex and www; existing MX/TXT records were not changed.'
 
-          routes="$(curl -fsS \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "$api/zones/$CLOUDFLARE_ZONE_ID/workers/routes")"
-          jq -e '.success == true' <<<"$routes" >/dev/null
           for pattern in 'rekov.co/*' 'www.rekov.co/*'; do
             matches="$(jq --arg pattern "$pattern" '[.result[] | select(.pattern == $pattern)] | length' <<<"$routes")"
             if [[ "$matches" != 0 ]]; then
