@@ -66,6 +66,15 @@ jobs:
           printf '\nRUNTIME\n'; for bin in docker docker-compose node npm; do command -v "$bin" || true; done
           docker compose version 2>/dev/null || true
           printf '\nLISTENERS\n'; ss -lntp
+          printf '\nDATABASE/CACHE PROCESS UNITS\n'
+          for process in mariadbd redis-server; do
+            for pid in $(pgrep -x "$process" || true); do
+              ps -o pid=,ppid=,user=,comm= -p "$pid"
+              cat "/proc/$pid/cgroup" | sed 's/^/  /'
+            done
+          done
+          printf '\nRUNNING SERVICES\n'; systemctl list-units --type=service --state=running --no-legend
+          printf '\nDATABASE/CACHE UNIT FILES\n'; systemctl list-unit-files --type=service | grep -Ei 'maria|mysql|redis|pilot|press|frappe|rms' || true
           printf '\nCONTAINERS\n'; docker ps -a --format '{{.Names}} | {{.Status}}'
           REMOTE
 
