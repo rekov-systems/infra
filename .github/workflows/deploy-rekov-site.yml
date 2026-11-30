@@ -1,0 +1,91 @@
+name: Publish Rekov site to Cloudflare Workers
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect Cloudflare DNS and build, or publish the Worker
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - deploy
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Cloudflare credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: stiven-pm/rekov
+          ref: main
+          path: rekov-site
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rekov-site/package-lock.json
+
+      - name: Verify Cloudflare DNS for the website routes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token in Infisical}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID in Infisical}"
+          for host in rekov.co www.rekov.co; do
+            response="$(curl -fsS --get \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' \
+              --data-urlencode "name=$host" \
+              --data-urlencode 'per_page=100' \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+            if [[ "$(jq -r '.success' <<<"$response")" != true ]]; then
+              echo "Cloudflare DNS lookup failed for $host." >&2
+              exit 1
+            fi
+            count="$(jq --arg host "$host" '[.result[] | select(.name == $host and .proxied == true)] | length' <<<"$response")"
+            summary="$(jq -r --arg host "$host" '.result[] | select(.name == $host) | "\(.type) proxied=\(.proxied)"' <<<"$response" | paste -sd ', ' -)"
+            echo "$host: ${summary:-no DNS record}"
+            if [[ "$count" == 0 ]]; then
+              echo "A proxied DNS record for $host is required before installing its Worker route. No DNS records were changed." >&2
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies and build static website
+        working-directory: rekov-site
+        run: npm ci && npm run build:cloudflare
+
+      - name: Check Worker packaging
+        working-directory: rekov-site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: npx wrangler deploy --dry-run
+
+      - name: Publish website routes
+        if: ${{ inputs.mode == 'deploy' }}
+        working-directory: rekov-site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: npx wrangler deploy
