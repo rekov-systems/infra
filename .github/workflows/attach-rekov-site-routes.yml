@@ -36,10 +36,13 @@ jobs:
           api='https://api.cloudflare.com/client/v4'
           script='rekov-site'
 
-          worker="$(curl -fsS \
+          worker_status="$(curl -sS -o /dev/null -w '%{http_code}' \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script")"
-          jq -e '.success == true' <<<"$worker" >/dev/null
+          if [[ "$worker_status" != 200 ]]; then
+            echo "Cloudflare did not return the uploaded Worker (HTTP $worker_status)." >&2
+            exit 1
+          fi
           echo "Confirmed uploaded Worker: $script"
 
           records="$(curl -fsS --get \
