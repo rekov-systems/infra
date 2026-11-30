@@ -7,10 +7,12 @@ case "$role" in
   oci)
     expected_host="rekov-control"
     expected_containers=$'desk-web\nrms-caddy\nrms-pos-web'
+    expected_user_services=$'main-redis_cache.service\nmain-redis_queue.service\npilot-mariadb.service'
     ;;
   contabo)
     expected_host="vmi3742078"
     expected_containers=$'realtime-dev.supabase-realtime\nrms-caddy\nsupabase-auth\nsupabase-db\nsupabase-edge-functions\nsupabase-envoy\nsupabase-imgproxy\nsupabase-meta\nsupabase-pooler\nsupabase-rest\nsupabase-storage\nsupabase-studio'
+    expected_user_services=""
     ;;
   *)
     echo "Refusing unknown CLEAN_HOST_ROLE: $role" >&2
@@ -31,12 +33,29 @@ if [[ -n "$actual_containers" && "$actual_containers" != "$expected_containers" 
   exit 66
 fi
 
+actual_user_services=""
+if [[ "$role" == oci && -S /run/user/1000/bus ]]; then
+  actual_user_services="$(sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+    systemctl --user list-units --type=service --state=running --no-legend \
+    | awk '{print $1}' | grep -Ei 'pilot|main-redis|rms|frappe|press|maria|mysql' | sort || true)"
+fi
+expected_user_services="$(printf '%s\n' "$expected_user_services" | sed '/^$/d' | sort)"
+if [[ -n "$actual_user_services" && "$actual_user_services" != "$expected_user_services" ]]; then
+  echo "Refusing cleanup: user-service set differs from the audited legacy stack on $role." >&2
+  printf 'Observed app services:\n%s\n' "$actual_user_services" >&2
+  exit 66
+fi
+
 case "$mode" in
   check)
     if [[ -z "$actual_containers" ]]; then
       printf 'PRECHECK OK: %s (%s) has no containers; residual volumes may be cleaned.\n' "$role" "$expected_host"
     else
       printf 'PRECHECK OK: %s (%s) has only the audited legacy containers.\n' "$role" "$expected_host"
+    fi
+    if [[ -n "$actual_user_services" ]]; then
+      printf 'PRECHECK OK: %s has only the audited legacy user services.\n' "$role"
     fi
     exit 0
     ;;
@@ -59,6 +78,18 @@ if [[ -n "$volume_names" ]]; then
 fi
 docker system prune --all --force --volumes
 
+if [[ "$role" == oci && -n "$actual_user_services" ]]; then
+  sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+    systemctl --user disable --now $actual_user_services
+  sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+    systemctl --user daemon-reload
+  rm -f /home/ubuntu/.config/systemd/user/pilot-mariadb.service \
+    /home/ubuntu/.config/systemd/user/main-redis_cache.service \
+    /home/ubuntu/.config/systemd/user/main-redis_queue.service
+fi
+
 for service in nginx supervisor mariadb mysql mysqld redis-server; do
   systemctl disable --now "$service" 2>/dev/null || true
 done
@@ -73,5 +104,16 @@ systemctl daemon-reload
 if [[ -n "$(docker ps -aq)" || -n "$(docker volume ls -q)" || -e /opt/rms ]]; then
   echo "Cleanup verification failed on $role." >&2
   exit 67
+fi
+if [[ "$role" == oci ]]; then
+  remaining_user_services="$(sudo -u ubuntu env XDG_RUNTIME_DIR=/run/user/1000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+    systemctl --user list-units --type=service --state=running --no-legend \
+    | awk '{print $1}' | grep -Ei 'pilot|main-redis|rms|frappe|press|maria|mysql' | sort || true)"
+  if [[ -n "$remaining_user_services" ]]; then
+    echo "Cleanup verification failed: legacy user services remain on OCI." >&2
+    printf '%s\n' "$remaining_user_services" >&2
+    exit 67
+  fi
 fi
 printf 'CLEANED: %s application containers, Docker volumes, and legacy app data. VPS and OS remain.\n' "$role"
