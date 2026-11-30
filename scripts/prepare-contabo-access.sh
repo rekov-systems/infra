@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+echo "Disabled: Rekov's new architecture must not alter Contabo access." >&2
+exit 64
 
 : "${CONTABO_API_USER:?Missing Contabo API user}"
 : "${CONTABO_API_PASSWORD:?Missing Contabo API password}"

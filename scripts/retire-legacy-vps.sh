@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+echo "Disabled: do not stop or remove services from existing VPS instances." >&2
+exit 64
 
 for service in nginx supervisor mariadb mysql redis-server; do
   if systemctl is-active --quiet "$service"; then

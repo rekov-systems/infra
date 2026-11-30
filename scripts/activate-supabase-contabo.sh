@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+echo "Disabled: do not change services on Contabo during this migration." >&2
+exit 64
 cd /opt/rms/supabase
 compose=(docker compose -f docker-compose.yml -f docker-compose.rms.yml)
 publishable_key="$(sed -n 's/^SUPABASE_PUBLISHABLE_KEY=//p' /opt/rms/supabase/.env | tail -n 1)"

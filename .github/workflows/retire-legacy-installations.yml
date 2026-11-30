@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   retire:
+    # Retired architecture: explicitly prevent any cleanup against Contabo/OCI.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     environment: production
     steps:

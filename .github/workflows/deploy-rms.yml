@@ -24,6 +24,9 @@ concurrency:
 
 jobs:
   deploy:
+    # Retired architecture: keep this manual workflow inert so it cannot reinstall
+    # or modify Contabo while Rekov moves to the new single-VM design.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 90

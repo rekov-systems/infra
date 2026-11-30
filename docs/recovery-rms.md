@@ -1,5 +1,11 @@
 # Recuperar Supabase del RMS
 
+## Archivo de la arquitectura anterior
+
+Este procedimiento corresponde al RMS anterior y no forma parte de la migración
+actual. No lo ejecutes contra OCI o Contabo. Conserva las VPS; la limpieza de
+Contabo se hará siguiendo [nueva-infra.md](nueva-infra.md), con respaldo previo.
+
 El workflow `Back up RMS data` produce diariamente un `pg_dump` custom de la
 base Postgres y un archivo cifrado con `.env`, Storage y certificados Caddy. El
 workflow de despliegue crea además un respaldo previo de ambos VPS.

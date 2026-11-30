@@ -13,6 +13,8 @@ concurrency:
 
 jobs:
   retire:
+    # Retired architecture: leave current Cloudflare resources untouched.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     environment: production
     steps:

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+echo "Disabled permanently: this script reinstalls the Contabo VPS and must not run." >&2
+exit 64
 : "${CONTABO_API_USER:?Missing Contabo API user}"
 : "${CONTABO_API_PASSWORD:?Missing Contabo API password}"
 : "${CONTABO_CLIENT_ID:?Missing Contabo API client ID}"

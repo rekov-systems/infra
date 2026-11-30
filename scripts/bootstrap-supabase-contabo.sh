@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+echo "Disabled: do not install or change services on Contabo during this migration." >&2
+exit 64
 : "${SUPABASE_DB_PASSWORD:?Set SUPABASE_DB_PASSWORD}"
 : "${SUPABASE_DASHBOARD_PASSWORD:?Set SUPABASE_DASHBOARD_PASSWORD}"
 : "${RMS_PLATFORM_ADMIN_EMAIL:?Set RMS_PLATFORM_ADMIN_EMAIL}"

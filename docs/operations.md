@@ -1,5 +1,12 @@
 # Operación e instalación
 
+## Archivo de la arquitectura anterior
+
+Estas instrucciones pertenecen al despliegue anterior de RMS en OCI/Contabo.
+No ejecutes workflows/scripts de aquí para la plataforma nueva. Los workflows
+antiguos están inertes y los scripts que modificaban hosts están bloqueados.
+Usa [nueva-infra.md](nueva-infra.md) para la arquitectura y procedimientos actuales.
+
 ## Secretos requeridos
 
 Environment de GitHub `production` (o variables secretas de Infisical cargadas
@@ -99,3 +106,9 @@ Los volúmenes persistentes Supabase viven en `/opt/rms/supabase/volumes`; los
 assets web en `/opt/rms/pos`. Cada ejecución crea un tar cifrado antes del
 cambio y lo sube a `recovery/rms/<run-id>/` en R2. Esto no sustituye una prueba
 real de restauración ni una política de retención independiente.
+# Archivo de la arquitectura anterior
+
+Estas instrucciones pertenecen al despliegue anterior de RMS en OCI/Contabo.
+No ejecutes los workflows ni scripts descritos aquí para la nueva plataforma.
+Los workflows de despliegue/retiro están inertes y los scripts de modificación
+de Contabo terminan con error de forma deliberada. Contabo queda intacta.
