@@ -44,10 +44,11 @@ jobs:
           cache: npm
           cache-dependency-path: rekov-site/package-lock.json
 
-      - name: Verify Cloudflare DNS for the website routes
+      - name: Inspect and prepare Cloudflare DNS for website routes
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
           CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+          MODE: ${{ inputs.mode }}
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token in Infisical}"
           : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID in Infisical}"
@@ -62,12 +63,30 @@ jobs:
               echo "Cloudflare DNS lookup failed for $host." >&2
               exit 1
             fi
-            count="$(jq --arg host "$host" '[.result[] | select(.name == $host and .proxied == true)] | length' <<<"$response")"
+            web_records="$(jq --arg host "$host" '[.result[] | select(.name == $host and (.type == "A" or .type == "AAAA" or .type == "CNAME"))]' <<<"$response")"
+            count="$(jq 'length' <<<"$web_records")"
             summary="$(jq -r --arg host "$host" '.result[] | select(.name == $host) | "\(.type) proxied=\(.proxied)"' <<<"$response" | paste -sd ', ' -)"
             echo "$host: ${summary:-no DNS record}"
             if [[ "$count" == 0 ]]; then
-              echo "A proxied DNS record for $host is required before installing its Worker route. No DNS records were changed." >&2
+              echo "No A, AAAA or CNAME record exists for $host. No DNS records were changed." >&2
               exit 1
+            fi
+            if [[ "$MODE" == deploy ]]; then
+              while IFS= read -r record_id; do
+                [[ -n "$record_id" ]] || continue
+                current="$(jq -r --arg id "$record_id" '.[] | select(.id == $id) | .proxied' <<<"$web_records")"
+                if [[ "$current" != true ]]; then
+                  updated="$(curl -fsS --request PATCH \
+                    --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                    --header 'Content-Type: application/json' \
+                    --data '{"proxied":true}' \
+                    "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
+                  if [[ "$(jq -r '.success' <<<"$updated")" != true ]]; then
+                    echo "Could not enable proxying for a web DNS record on $host." >&2
+                    exit 1
+                  fi
+                fi
+              done < <(jq -r '.[].id' <<<"$web_records")
             fi
           done
 
