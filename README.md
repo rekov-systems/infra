@@ -19,16 +19,25 @@ queda y se guardará un respaldo recuperable de lo que se retire.
 
 ## Estado
 
-- El repositorio anterior traía workflows que podían reinstalar Contabo y retirar
-  servicios de las VPS. Se han dejado inertes para evitar ejecuciones accidentales.
-- La web corporativa se prepara desde su propio repositorio para publicarse en
-  Cloudflare. El inicio OAuth local está pendiente; el token de Cloudflare
-  disponible en Infisical debe usarse desde el flujo de despliegue autorizado.
-- ChatterMate, FreeITSM y el servidor MCP todavía no se han desplegado juntos ni
-  se ha comprobado el aislamiento entre clientes. La integración se habilitará
-  primero con datos de prueba y operaciones limitadas.
-- El servidor público será `support.rekov.co`; reservar ese nombre en DNS al
-  publicar el servicio, sin tocar los registros actuales de Contabo.
+- OCI (`rekov-control`) es el único servidor de aplicaciones. ChatterMate y
+  FreeITSM están desplegados allí; RMS y sus servicios anteriores se retiraron.
+- `support.rekov.co` llega por HTTPS a ChatterMate. FreeITSM y su base de datos
+  no están publicados: FreeITSM usa `127.0.0.1:8080` y la red Docker privada.
+- Contabo conserva su VPS y sistema operativo; sus contenedores y volúmenes
+  anteriores se limpiaron. No aloja aplicaciones Rekov.
+- El servidor MCP está preparado en el repositorio, pero sigue desactivado. Hace
+  falta crear una API key de FreeITSM limitada a la empresa y permisos necesarios,
+  configurar la clave como secreto y probar autorización antes de habilitarlo.
+- El sitio se compiló y cargó como Worker de Cloudflare. Cloudflare rechazó la
+  creación de las rutas `rekov.co/*` y `www.rekov.co/*` por falta del permiso
+  `Workers Routes: Write` en el token. El sitio sigue sirviéndose desde el origen
+  existente hasta corregir ese permiso y volver a asociar las rutas.
+- No se han conectado todavía los canales de WhatsApp, correo, redes sociales,
+  proveedor de IA ni automatizaciones comerciales. Cada uno requiere credenciales
+  y configuración de la cuenta respectiva.
+
+El despliegue y sus decisiones operativas están descritos en
+[docs/nueva-infra.md](docs/nueva-infra.md).
 
 Consulta [docs/nueva-infra.md](docs/nueva-infra.md) para componentes, secuencia y
 condiciones de lanzamiento.

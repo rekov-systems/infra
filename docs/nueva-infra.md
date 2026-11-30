@@ -1,106 +1,99 @@
-# Rekov Systems y soporte: arquitectura nueva
+# Rekov Systems: arquitectura y estado de despliegue
 
-## Componentes y responsabilidades
+## Componentes
 
-| Dominio | Servicio | Responsabilidad |
+| Dominio o servicio | Uso | Ubicación |
 | --- | --- | --- |
-| `rekov.co` | Cloudflare Workers Static Assets | Sitio corporativo, servicios, ventas y acceso central a Rekov |
-| `support.rekov.co` | ChatterMate en una VM | WhatsApp, correo, chat web, preventa, soporte y traspaso a una persona |
-| Interno | FreeITSM en la misma VM | Clientes, proyectos, tareas, tickets y avances |
-| Interno | `freeitsm-mcp-server` | Herramientas de lectura/escritura entre ChatterMate y FreeITSM |
-| Salida de correo | Cloudflare Email Service | Envío transaccional con el dominio Rekov, cuando el servicio esté habilitado |
+| `rekov.co` | Sitio corporativo, servicios y ventas | Cloudflare Workers Static Assets, pendiente de asociar sus rutas |
+| `support.rekov.co` | Chat, atención y soporte | ChatterMate en OCI |
+| FreeITSM | Clientes, proyectos, tareas e incidencias | OCI, red Docker privada; administración en localhost |
+| `freeitsm-mcp-server` | Herramientas MCP para FreeITSM | Preparado en Compose; apagado hasta configurar la API key |
+| Contabo | Ninguna aplicación Rekov | VPS conservada, aplicaciones anteriores retiradas |
 
-Todos los contenedores de soporte compartirán una red Docker privada. Solo el
-proxy inverso expondrá HTTPS. PostgreSQL/Redis y el MCP no se publicarán en
-Internet. Cada servicio conservará volúmenes separados y backups comprobables.
+## Servidor elegido
 
-## Capacidad elegida
+Se reutiliza **la VM OCI existente de 2 vCPU y 12 GB RAM** como único servidor de
+aplicaciones. RMS y los servicios anteriores se retiraron. No se crea ni se usa
+ninguna VM adicional. La VM alternativa de 1 vCPU/6 GB y Contabo no forman parte
+de este despliegue.
 
-Usar **la VM OCI existente de 2 vCPU y 12 GB RAM como único servidor**. La
-alternativa de 1 vCPU/6 GB deja poco margen para dos aplicaciones web,
-PostgreSQL, MySQL, Redis y proxy. RMS se retira de OCI y no se aprovisiona ninguna
-VM adicional. Esta capacidad es una decisión inicial, no un benchmark ni una
-garantía de carga de producción; medir CPU/RAM con conversaciones y trabajadores
-reales antes de habilitar clientes.
+Contabo conserva su instancia y su sistema operativo. Se limpiaron sus
+contenedores y volúmenes antiguos, sin borrar la VPS. El respaldo cifrado previo
+al retiro se almacenó fuera de las VPS en R2.
 
-Contabo se conserva como instancia, pero se limpian sus aplicaciones y datos
-anteriores después de inventariarlos y guardar un respaldo recuperable. No se
-reinstala el sistema operativo ni se elimina la VPS.
+## Estado de soporte
 
-Usar un modelo externo o administrado. Ollama local queda fuera de esta VM por
-la RAM limitada y la falta de CPU/GPU suficiente para una experiencia fluida.
+`support.rekov.co` apunta directamente a OCI y Caddy proporciona HTTPS. El
+endpoint público respondió HTTP 200 tras el despliegue. ChatterMate y sus
+servicios PostgreSQL, Redis, workers y Caddy están activos. FreeITSM 5.14.0 y
+MySQL 8.0 están activos en la misma VM.
 
-## Flujo de atención
+FreeITSM escucha solo en `127.0.0.1:8080`. MySQL no publica puertos. Los datos
+persistentes están en volúmenes Docker. Se puede abrir temporalmente el panel
+administrativo por túnel SSH:
 
-1. El cliente entra por el widget de `support.rekov.co`, WhatsApp o correo.
-2. ChatterMate responde desde la base de conocimiento y deriva a una persona
-   cuando no debe ejecutar una acción.
-3. Para operaciones de negocio, ChatterMate invoca herramientas MCP de FreeITSM.
-4. El servidor MCP llama a la API REST de FreeITSM. Las credenciales se guardan
-   como secretos del servicio y no se exponen al navegador ni al modelo.
-5. Antes de habilitar consultas de clientes, la API/MCP debe limitar cada
-   consulta al cliente autenticado. No confiar en instrucciones conversacionales
-   para separar información de tenants.
+```sh
+ssh -L 8080:127.0.0.1:8080 ubuntu@<IP-OCI>
+```
 
-## Correo de Cloudflare
+Después se visita `http://localhost:8080` desde el equipo local. FreeITSM presenta
+el acceso inicial documentado como `admin` / `freeitsm`; cambiar la contraseña
+inmediatamente y crear una cuenta individual de administración.
 
-Cloudflare Email Service ofrece envío por SMTP/API/Workers y requiere usar DNS de
-Cloudflare y verificar el dominio con SPF, DKIM y DMARC ([guía oficial](https://developers.cloudflare.com/email-service/get-started/send-emails/)). El plan gratuito limita
-el envío a destinos verificados; para responder a clientes externos se requiere
-el plan de pago. El producto está en beta según la documentación actual. Validar
-la habilitación y los límites de la cuenta antes de diseñar el volumen de envío.
+La configuración del servidor está versionada en `support/freeitsm/` y
+`scripts/deploy-support-stack.sh`. La instalación se ejecuta mediante
+`.github/workflows/deploy-support-platform.yml`.
 
-Email Sending resuelve correo saliente. El canal de correo entrante de ChatterMate
-requiere verificar aparte qué método soporta la versión elegida (por ejemplo,
-IMAP/SMTP o webhook) y cómo se conectará con el servicio de correo existente.
-Cloudflare Email Routing no se debe tratar como una bandeja IMAP.
+## IA, canales y MCP
 
-## Compatibilidad MCP pendiente de prueba
+La instalación base está activa; la configuración funcional del producto queda
+pendiente en sus paneles. ChatterMate requiere crear el usuario administrador,
+elegir y configurar un proveedor/modelo de IA, cargar conocimiento y habilitar
+los canales necesarios. WhatsApp, correo, Instagram y otros canales necesitan
+credenciales de sus proveedores. No se han conectado todavía.
 
-ChatterMate documenta transportes stdio, SSE y HTTP ([MCP Tools](https://docs.chattermate.chat/features/mcp-tools)).
-FreeITSM incluye un MCP nativo de solo lectura en `/api/mcp/` ([FreeITSM](https://github.com/edmozley/freeitsm)); el servidor
-[`freeitsm-mcp-server`](https://github.com/cloudcogsio/freeitsm-mcp-server) ofrece
-escritura sobre la API REST pero su documentación describe transporte stdio. Por
-eso la compatibilidad del protocolo no confirma todavía el despliegue directo:
-hay que comprobar que el cliente MCP HTTP de ChatterMate habla el mismo protocolo
-HTTP que expone la versión elegida de FreeITSM, además de probar sus headers de
-autenticación. Para el servidor de escritura stdio, también hay que verificar
-cómo el proceso backend de ChatterMate ejecutará ese comando dentro de Docker.
-Si no puede iniciarlo de forma aislada, se necesita empaquetar el cliente MCP en
-el backend o añadir un puente stdio→HTTP. No exponer MCP sin autenticación a
-Internet.
+El MCP de FreeITSM no se ha habilitado. Su contenedor está definido en un perfil
+Compose separado y requiere una API key de FreeITSM. Antes de conectarlo:
 
-La clave API dedicada de FreeITSM debe limitar empresas, módulos y operaciones.
-Empezar en solo lectura; habilitar escrituras concretas después de comprobar el
-registro de auditoría. El servidor genérico puede ofrecer operaciones POST,
-PATCH y DELETE según la clave, así que no entregar una clave administrativa.
+1. Crear una API key de prueba con acceso de solo lectura y limitada a una
+   empresa concreta.
+2. Guardarla como secreto en `/opt/rekov/freeitsm/.env.mcp`; no pegarla en el
+   repositorio ni en la conversación.
+3. Arrancar el perfil `mcp` y registrar en ChatterMate el endpoint SSE privado
+   `http://freeitsm-mcp:8765/sse`.
+4. Probar lecturas con datos sintéticos y validar que una empresa no pueda ver
+   los datos de otra.
+5. Habilitar solo las escrituras necesarias después de revisar los permisos y
+   el registro de auditoría.
 
-## Secuencia de implementación
+El servidor MCP se basa en [`cloudcogsio/freeitsm-mcp-server`](https://github.com/cloudcogsio/freeitsm-mcp-server)
+y se puentea de stdio a SSE mediante Supergateway. El endpoint solo se conecta a
+través de la red Docker privada; no tiene puerto público. La compatibilidad
+operativa con ChatterMate y el aislamiento entre clientes aún requieren pruebas.
 
-1. Inventariar OCI y Contabo con comandos de solo lectura; guardar un respaldo
-   recuperable antes de retirar las aplicaciones y datos antiguos.
-2. Limpiar los workloads anteriores de OCI e instalar Docker y el proxy en la
-   misma VM OCI existente. No aprovisionar una VM adicional.
-3. Desplegar FreeITSM y verificar su REST API con datos sintéticos.
-4. Desplegar ChatterMate y comprobar MCP dentro del entorno Docker. Si no es
-   compatible directamente, implementar un puente aislado antes de conectar
-   FreeITSM.
-5. Probar primero lectura y después escrituras limitadas. Validar autorización
-   por cliente con dos cuentas de prueba antes de conectar canales reales.
-6. Limpiar las aplicaciones anteriores de Contabo y conservar su instancia.
-   Guardar el respaldo fuera de Contabo.
-7. Publicar `rekov.co` desde el repo `/home/yei/Documentos/Rekov Systems/rekov`
-   en Cloudflare y dirigir `support.rekov.co` a OCI. Configurar Email Sending,
-   verificar SPF/DKIM/DMARC y conservar los MX actuales.
-8. Configurar correo y canales de mensajería; verificar la restauración antes de
-   habilitar usuarios.
+Cloudflare Email Sending resuelve correo saliente y requiere configuración de
+DNS y del servicio. La recepción requiere un buzón o integración entrante
+compatible. Email Sending no reemplaza un buzón IMAP. Véase la
+[documentación oficial](https://developers.cloudflare.com/email-service/get-started/send-emails/).
 
-## Criterios para abrir a clientes
+## Sitio `rekov.co`
 
-- Prueba real ChatterMate → MCP → FreeITSM, con operaciones y permisos revisados.
-- Pruebas negativas de aislamiento: un cliente no puede leer ni modificar datos
-  de otro, incluso si el modelo recibe una instrucción maliciosa.
-- Backups automáticos y una restauración comprobada.
-- Correo entrante y saliente probado desde una cuenta externa.
-- WhatsApp/Meta verificado y costos de mensajería/modelos aceptados.
-- Métricas de RAM, CPU, disco, errores y expiración de certificados configuradas.
+El repositorio `/home/yei/Documentos/Rekov Systems/rekov` ya compila los assets y
+se desplegó como Worker de Cloudflare. Se activó el proxy de Cloudflare en los
+registros web del dominio, conservando MX/TXT y los demás registros. Cloudflare
+rechazó el enlace de las rutas `rekov.co/*` y `www.rekov.co/*`: el token guardado
+en Infisical no tiene permiso `Workers Routes: Write` para la zona. El sitio
+sigue atendiendo desde el origen previo. Añadir ese permiso al token de Infisical
+y volver a ejecutar `.github/workflows/deploy-rekov-site.yml` en modo `deploy`
+para terminar la migración.
+
+## Siguientes pasos
+
+1. Completar la cuenta administradora y proveedor de IA de ChatterMate.
+2. Añadir `Workers Routes: Write` al token de Cloudflare y asociar el Worker al
+   dominio.
+3. Crear y limitar la API key de FreeITSM, habilitar MCP y validar aislamiento
+   antes de conectar clientes reales.
+4. Configurar canales, cuentas externas y correo entrante/saliente.
+5. Añadir alertas de disco, RAM, CPU, errores y certificados; probar restauración
+   de los respaldos antes de abrir el servicio a clientes.
