@@ -39,7 +39,7 @@ jobs:
           worker_status="$(curl -sS -o /dev/null -w '%{http_code}' \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script")"
-          if [[ "$worker_status" != 200 ]]; then
+          if [[ "$worker_status" != 200 && "$worker_status" != 204 ]]; then
             echo "Cloudflare did not return the uploaded Worker (HTTP $worker_status)." >&2
             exit 1
           fi
