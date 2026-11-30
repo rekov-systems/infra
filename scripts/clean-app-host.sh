@@ -25,7 +25,7 @@ fi
 
 actual_containers="$(docker ps -a --format '{{.Names}}' | sort)"
 expected_containers="$(printf '%s\n' "$expected_containers" | sort)"
-if [[ "$actual_containers" != "$expected_containers" ]]; then
+if [[ -n "$actual_containers" && "$actual_containers" != "$expected_containers" ]]; then
   echo "Refusing cleanup: Docker container set differs from the audited legacy stack on $role." >&2
   printf 'Observed containers:\n%s\n' "$actual_containers" >&2
   exit 66
@@ -33,7 +33,11 @@ fi
 
 case "$mode" in
   check)
-    printf 'PRECHECK OK: %s (%s) has only the audited legacy containers.\n' "$role" "$expected_host"
+    if [[ -z "$actual_containers" ]]; then
+      printf 'PRECHECK OK: %s (%s) has no containers; residual volumes may be cleaned.\n' "$role" "$expected_host"
+    else
+      printf 'PRECHECK OK: %s (%s) has only the audited legacy containers.\n' "$role" "$expected_host"
+    fi
     exit 0
     ;;
   clean)
