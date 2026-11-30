@@ -16,7 +16,8 @@ if [[ -n "$(docker ps -aq)" && ! -f "$root/chattermate/docker-compose.yml" ]]; t
   docker ps -a --format '{{.Names}} | {{.Status}}' >&2
   exit 71
 fi
-if ss -lntH | awk '{print $4}' | grep -Eq ':(80|443)$'; then
+if [[ ! -f "$root/chattermate/docker-compose.yml" ]] && \
+  ss -lntH | awk '{print $4}' | grep -Eq ':(80|443)$'; then
   echo "Refusing support deployment: ports 80/443 are already in use." >&2
   exit 72
 fi
