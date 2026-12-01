@@ -199,8 +199,7 @@ PY
 chattermate_compose="$root/chattermate/docker-compose.yml"
 docker compose -f "$chattermate_compose" exec -T caddy \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker compose -f "$chattermate_compose" exec -T caddy \
-  caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose -f "$chattermate_compose" restart caddy
 
 for attempt in $(seq 1 24); do
   if curl --silent --output /dev/null --write-out '%{http_code}' \
