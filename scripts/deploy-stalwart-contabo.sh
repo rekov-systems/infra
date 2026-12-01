@@ -81,7 +81,7 @@ if ! "${compose[@]}" exec -T stalwart test -s /etc/stalwart/config.json 2>/dev/n
   "${compose[@]}" restart stalwart
 fi
 
-if ! STALWART_ADMIN_PASSWORD="$admin_password" python3 "$root/configure-stalwart.py" provision; then
+if ! STALWART_ADMIN_PASSWORD="$admin_password" BULWARK_LITE_VERSION="$lite_version" python3 "$root/configure-stalwart.py" provision; then
   echo "Stalwart provisioning failed; recent server log follows for diagnosis." >&2
   docker logs --tail 120 rekov-stalwart >&2 || true
   exit 1

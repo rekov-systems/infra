@@ -124,7 +124,7 @@ def provision(password):
     if not existing:
         request([["x:Application/set", {"create": {"bulwarkLite": {
             "description": "Bulwark Lite",
-            "resourceUrl": "file:///apps/bulwark-lite-stalwart.zip",
+            "resourceUrl": f"https://github.com/bulwarkmail/webmail/releases/download/{os.environ.get('BULWARK_LITE_VERSION', '1.22.1')}/bulwark-lite-stalwart.zip",
             "urlPrefix": {"/webmail": True},
         }}}, "install-lite"]], RECOVERY_USER, password)
     request([["x:Action/set", {"create": {"updateApps": {"@type": "UpdateApps"}}}, "update-apps"]], RECOVERY_USER, password)
