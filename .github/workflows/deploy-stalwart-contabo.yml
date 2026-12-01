@@ -37,6 +37,56 @@ jobs:
       - name: Resolve existing Contabo VPS
         run: scripts/discover-contabo-instance.sh
 
+      - name: Point mail.rekov.co to Contabo in Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          response="$(curl -fsS --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=mail.rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          [[ "$(jq -r '.success' <<<"$response")" == true ]] || {
+            echo 'Cloudflare DNS lookup failed.' >&2
+            exit 1
+          }
+
+          a_count="$(jq '[.result[] | select(.type == "A")] | length' <<<"$response")"
+          cname_count="$(jq '[.result[] | select(.type == "CNAME")] | length' <<<"$response")"
+          if [[ "$cname_count" != 0 || "$a_count" -gt 1 ]]; then
+            echo 'mail.rekov.co has a conflicting CNAME or multiple A records; refusing to alter DNS.' >&2
+            exit 1
+          fi
+
+          if [[ "$a_count" == 0 ]]; then
+            result="$(jq -n --arg ip "$CONTABO_PUBLIC_IP" '{type:"A",name:"mail.rekov.co",content:$ip,ttl:1,proxied:false}')"
+            response="$(curl -fsS --request POST \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' \
+              --data "$result" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          else
+            record_id="$(jq -r '.result[] | select(.type == "A") | .id' <<<"$response")"
+            result="$(jq -n --arg ip "$CONTABO_PUBLIC_IP" '{content:$ip,ttl:1,proxied:false}')"
+            response="$(curl -fsS --request PATCH \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' \
+              --data "$result" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
+          fi
+
+          if [[ "$(jq -r '.success' <<<"$response")" != true || \
+                "$(jq -r '.result.content' <<<"$response")" != "$CONTABO_PUBLIC_IP" || \
+                "$(jq -r '.result.proxied' <<<"$response")" != false ]]; then
+            echo 'Could not confirm the mail DNS record.' >&2
+            exit 1
+          fi
+          echo 'mail.rekov.co now points directly to the Contabo mail server.'
+
       - name: Configure Contabo PTR and attached network firewall
         env:
           CONTABO_API_USER: ${{ env.CONTABO_API_USER }}
