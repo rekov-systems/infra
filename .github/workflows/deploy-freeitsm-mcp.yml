@@ -89,7 +89,9 @@ jobs:
           install -o root -g root -m 0600 /tmp/rekov-freeitsm-mcp/.env.mcp /opt/rekov/freeitsm/.env.mcp
           rm -f /tmp/rekov-freeitsm-mcp/.env.mcp
           cd /opt/rekov/freeitsm
-          docker compose --profile mcp up -d --build freeitsm-mcp
+          file_mode="$(sed -n 's/^FREEITSM_READ_ONLY=//p' /opt/rekov/freeitsm/.env.mcp)"
+          test "$file_mode" = false
+          docker compose --profile mcp up -d --force-recreate --build freeitsm-mcp
           container="$(docker compose --profile mcp ps -q freeitsm-mcp)"
           test -n "$container"
           test "$(docker inspect --format '{{.State.Status}}' "$container")" = running
