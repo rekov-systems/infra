@@ -83,6 +83,8 @@ jobs:
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
           set -eu
+          printf 'ACTIVE CADDYFILE\n'
+          sed -n '1,100p' /opt/rekov/chattermate/Caddyfile
           printf 'CADDY ROUTE\n'
           grep -n -A5 -B2 'itsm.rekov.co' /opt/rekov/chattermate/Caddyfile || true
           printf '\nFREEITSM CONTAINERS\n'
