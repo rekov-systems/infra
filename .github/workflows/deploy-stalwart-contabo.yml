@@ -85,13 +85,13 @@ jobs:
         env:
           CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
         run: |
+          set -euo pipefail
           target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "$target" \
             'sudo install -d -m 0750 /opt/rekov/stalwart /opt/rekov/stalwart/apps && \
              sudo install -m 0644 /tmp/docker-compose.yml /opt/rekov/stalwart/docker-compose.yml && \
              sudo install -m 0755 /tmp/configure-stalwart.py /opt/rekov/stalwart/configure-stalwart.py && \
-             sudo install -m 0755 /tmp/deploy-stalwart-contabo.sh /tmp/deploy-stalwart-contabo.sh && \
              sudo install -m 0600 /tmp/rekov-stalwart-admin-password /opt/rekov/stalwart/admin-password && \
              sudo rm -f /tmp/rekov-stalwart-admin-password && \
              sudo env STALWART_ADMIN_PASSWORD_FILE=/opt/rekov/stalwart/admin-password bash /tmp/deploy-stalwart-contabo.sh' \
