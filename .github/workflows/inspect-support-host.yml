@@ -113,6 +113,19 @@ jobs:
           docker logs --since 3m chattermate-caddy-1 2>&1 | tail -100
           REMOTE
 
+      - name: Read recent ChatterMate exception summaries
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          for name in chattermate-backend-1 chattermate-ticket_investigator-1; do
+            if docker inspect "$name" >/dev/null 2>&1; then
+              echo "--- $name ---"
+              docker logs --since 8m "$name" 2>&1 | grep -E -B2 -A18 'Traceback|ERROR .*Chat agent error|ERROR .*MCP|Exception|Gemini.*(error|failed)' | tail -100 || true
+            fi
+          done
+          REMOTE
+
       - name: Read current support DNS only
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
