@@ -93,5 +93,7 @@ jobs:
           container="$(docker compose --profile mcp ps -q freeitsm-mcp)"
           test -n "$container"
           test "$(docker inspect --format '{{.State.Status}}' "$container")" = running
-          echo 'Private FreeITSM MCP bridge is running; ChatterMate and FreeITSM were not restarted.'
+          read_only="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" | sed -n 's/^FREEITSM_READ_ONLY=//p')"
+          test "$read_only" = false
+          echo "Private FreeITSM MCP bridge is running with FREEITSM_READ_ONLY=$read_only; ChatterMate and FreeITSM were not restarted."
           REMOTE
