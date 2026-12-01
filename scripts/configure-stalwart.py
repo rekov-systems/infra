@@ -120,7 +120,7 @@ def provision(password):
     for name, args, _tag in responses:
         if name == "x:Application/query":
             app_ids = args.get("ids", [])
-    existing = False
+    existing_app = None
     if app_ids:
         responses = request([["x:Application/get", {"ids": app_ids}, "get-apps"]], RECOVERY_USER, password)
         for name, args, _tag in responses:
@@ -130,11 +130,18 @@ def provision(password):
                     {key: app.get(key) for key in ("id", "description", "resourceUrl", "urlPrefix", "enabled")}
                     for app in apps
                 ], sort_keys=True))
-                existing = any(app.get("description") == "Bulwark Lite" for app in apps)
-    if not existing:
+                existing_app = next((app for app in apps if app.get("description") == "Bulwark Lite"), None)
+    resource_url = f"https://github.com/bulwarkmail/webmail/releases/download/{os.environ.get('BULWARK_LITE_VERSION', '1.22.1')}/bulwark-lite-stalwart.zip"
+    if existing_app:
+        if existing_app.get("resourceUrl") != resource_url:
+            request([["x:Application/set", {"update": {existing_app["id"]: {
+                "resourceUrl": resource_url,
+                "urlPrefix": {"/webmail": True},
+            }}}, "update-webmail"]], RECOVERY_USER, password)
+    else:
         request([["x:Application/set", {"create": {"bulwarkLite": {
             "description": "Bulwark Lite",
-            "resourceUrl": f"https://github.com/bulwarkmail/webmail/releases/download/{os.environ.get('BULWARK_LITE_VERSION', '1.22.1')}/bulwark-lite-stalwart.zip",
+            "resourceUrl": resource_url,
             "urlPrefix": {"/webmail": True},
         }}}, "install-lite"]], RECOVERY_USER, password)
     responses = request([["x:Action/set", {"create": {"updateApps": {"@type": "UpdateApps"}}}, "update-apps"]], RECOVERY_USER, password)
