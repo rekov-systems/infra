@@ -49,26 +49,40 @@ El MCP de FreeITSM aún no está conectado al agente. El bridge Compose y un
 workflow dedicado están preparados; ambos se mantienen apagados hasta guardar
 una API key con alcance limitado en Infisical. Para activarlo:
 
-1. En FreeITSM, crea un analista dedicado, por ejemplo `Rekov AI`, y asígnale
-   únicamente la empresa que debe atender. En **System → API**, crea una key
-   para ese analista con solo los permisos requeridos. No uses la cuenta admin.
-2. Guarda la key en el proyecto/entorno de producción de Infisical con el nombre
+1. En FreeITSM, abre **System → Analysts** y pulsa **Add analyst**. Crea una
+   cuenta normal para la integración (por ejemplo, nombre `Rekov AI`, usuario
+   `rekov-ai`, correo de servicio y una contraseña aleatoria que no se use en
+   ChatterMate); deja **Administrator** desmarcado. En esa pantalla, desactiva
+   el acceso a todas las empresas y deja marcada solo la empresa correspondiente
+   (el control aparece cuando hay más de una). No la agregues a un equipo que le
+   conceda acceso a otras empresas.
+2. Luego abre **System → API → API keys** (no **Software → Settings → API Keys**,
+   que corresponde a inventario). Pulsa **Add**. Pon nombre `ChatterMate Rekov`,
+   elige `Rekov AI` en **Acts as / Actúa como**, marca **Specific companies only /
+   Solo empresas concretas** si aparece y selecciona únicamente esa empresa.
+   En **System → Modules / Module Access**, limita `Rekov AI` a Tickets, Tasks
+   y Projects. En la matriz de permisos de la clave, da solo lectura al principio. Para habilitar
+   escrituras más adelante, los permisos de API son `tickets.read/create/update`,
+   `tasks.read/create/update` y `projects.read/create/update`; no marques delete
+   ni permisos administrativos. El permiso `mcp.read` es para el MCP nativo de
+   solo lectura, no para este bridge REST.
+3. Guarda la key en el proyecto/entorno de producción de Infisical con el nombre
    `FREEITSM_API_KEY`. Déjalo en solo lectura al principio; el workflow usa
    `FREEITSM_READ_ONLY=true` cuando esa variable no existe. No pegues la key en
    Git ni en esta conversación.
-3. Ejecuta manualmente **Deploy private FreeITSM MCP bridge** en GitHub Actions.
+4. Ejecuta manualmente **Deploy private FreeITSM MCP bridge** en GitHub Actions.
    Ese workflow solo instala y arranca el bridge privado; no reinicia
    ChatterMate, Caddy ni `support.rekov.co`.
-4. En ChatterMate, abre las herramientas MCP, crea una herramienta de transporte
+5. En ChatterMate, abre las herramientas MCP, crea una herramienta de transporte
    **SSE** llamada `FreeITSM` y usa `http://freeitsm-mcp:8765/sse`. No configures
    un header de autorización ahí: el bridge usa la key almacenada en OCI y no
    publica ningún puerto en Internet. Guarda la herramienta y asígnala al agente
    de soporte.
-5. Prueba consultas usando una cuenta interna y confirma que solo ve la empresa
+6. Prueba consultas usando una cuenta interna y confirma que solo ve la empresa
    asignada. La seguridad de clientes distintos depende de esa identidad y del
    alcance de la key; no conectes el agente público a una key que vea todas las
    empresas.
-6. Para escrituras, otorga a esa key solo los permisos de crear/actualizar
+7. Para escrituras, otorga a esa key solo los permisos de crear/actualizar
    tickets, tareas y proyectos necesarios, cambia `FREEITSM_READ_ONLY` a
    `false` en Infisical y vuelve a ejecutar el workflow. Revisa una prueba y el
    registro de auditoría antes de habilitarlo para conversaciones públicas.
