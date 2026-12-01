@@ -45,24 +45,39 @@ elegir y configurar un proveedor/modelo de IA, cargar conocimiento y habilitar
 los canales necesarios. WhatsApp, correo, Instagram y otros canales necesitan
 credenciales de sus proveedores. No se han conectado todavía.
 
-El MCP de FreeITSM no se ha habilitado. Su contenedor está definido en un perfil
-Compose separado y requiere una API key de FreeITSM. Antes de conectarlo:
+El MCP de FreeITSM aún no está conectado al agente. El bridge Compose y un
+workflow dedicado están preparados; ambos se mantienen apagados hasta guardar
+una API key con alcance limitado en Infisical. Para activarlo:
 
-1. Crear una API key de prueba con acceso de solo lectura y limitada a una
-   empresa concreta.
-2. Guardarla como secreto en `/opt/rekov/freeitsm/.env.mcp`; no pegarla en el
-   repositorio ni en la conversación.
-3. Arrancar el perfil `mcp` y registrar en ChatterMate el endpoint SSE privado
-   `http://freeitsm-mcp:8765/sse`.
-4. Probar lecturas con datos sintéticos y validar que una empresa no pueda ver
-   los datos de otra.
-5. Habilitar solo las escrituras necesarias después de revisar los permisos y
-   el registro de auditoría.
+1. En FreeITSM, crea un analista dedicado, por ejemplo `Rekov AI`, y asígnale
+   únicamente la empresa que debe atender. En **System → API**, crea una key
+   para ese analista con solo los permisos requeridos. No uses la cuenta admin.
+2. Guarda la key en el proyecto/entorno de producción de Infisical con el nombre
+   `FREEITSM_API_KEY`. Déjalo en solo lectura al principio; el workflow usa
+   `FREEITSM_READ_ONLY=true` cuando esa variable no existe. No pegues la key en
+   Git ni en esta conversación.
+3. Ejecuta manualmente **Deploy private FreeITSM MCP bridge** en GitHub Actions.
+   Ese workflow solo instala y arranca el bridge privado; no reinicia
+   ChatterMate, Caddy ni `support.rekov.co`.
+4. En ChatterMate, abre las herramientas MCP, crea una herramienta de transporte
+   **SSE** llamada `FreeITSM` y usa `http://freeitsm-mcp:8765/sse`. No configures
+   un header de autorización ahí: el bridge usa la key almacenada en OCI y no
+   publica ningún puerto en Internet. Guarda la herramienta y asígnala al agente
+   de soporte.
+5. Prueba consultas usando una cuenta interna y confirma que solo ve la empresa
+   asignada. La seguridad de clientes distintos depende de esa identidad y del
+   alcance de la key; no conectes el agente público a una key que vea todas las
+   empresas.
+6. Para escrituras, otorga a esa key solo los permisos de crear/actualizar
+   tickets, tareas y proyectos necesarios, cambia `FREEITSM_READ_ONLY` a
+   `false` en Infisical y vuelve a ejecutar el workflow. Revisa una prueba y el
+   registro de auditoría antes de habilitarlo para conversaciones públicas.
 
 El servidor MCP se basa en [`cloudcogsio/freeitsm-mcp-server`](https://github.com/cloudcogsio/freeitsm-mcp-server)
 y se puentea de stdio a SSE mediante Supergateway. El endpoint solo se conecta a
-través de la red Docker privada; no tiene puerto público. La compatibilidad
-operativa con ChatterMate y el aislamiento entre clientes aún requieren pruebas.
+través de la red Docker privada; no tiene puerto público. ChatterMate admite
+herramientas MCP SSE y guarda sus credenciales cifradas; aun así, la conexión
+real y el aislamiento entre clientes deben verificarse antes de uso público.
 
 Cloudflare Email Sending resuelve correo saliente y requiere configuración de
 DNS y del servicio. La recepción requiere un buzón o integración entrante

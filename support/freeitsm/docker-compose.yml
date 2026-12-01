@@ -61,7 +61,6 @@ services:
       - .env.mcp
     environment:
       FREEITSM_URL: http://freeitsm-app
-      FREEITSM_READ_ONLY: ${FREEITSM_READ_ONLY:-true}
     networks:
       - chattermate-network
 
