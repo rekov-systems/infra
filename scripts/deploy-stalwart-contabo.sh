@@ -81,7 +81,11 @@ if ! "${compose[@]}" exec -T stalwart test -s /etc/stalwart/config.json 2>/dev/n
   "${compose[@]}" restart stalwart
 fi
 
-STALWART_ADMIN_PASSWORD="$admin_password" python3 "$root/configure-stalwart.py" provision
+if ! STALWART_ADMIN_PASSWORD="$admin_password" python3 "$root/configure-stalwart.py" provision; then
+  echo "Stalwart provisioning failed; recent server log follows for diagnosis." >&2
+  docker logs --tail 120 rekov-stalwart >&2 || true
+  exit 1
+fi
 
 # Remove the recovery credential from the live service and the host immediately.
 rm -f "$root/bootstrap.override.yml" "$STALWART_ADMIN_PASSWORD_FILE"
