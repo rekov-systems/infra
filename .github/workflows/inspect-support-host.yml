@@ -129,9 +129,17 @@ jobs:
           from uuid import UUID
           from app.database import SessionLocal
           from app.repositories.mcp_tool import MCPToolRepository
+          from app.models.agent import Agent
           with SessionLocal() as db:
-              names = [tool.name for tool in MCPToolRepository(db).get_agent_mcp_tools(UUID("b2ff1753-2fb2-44dc-9943-73bb01676f68"))]
-              print("linked tools: " + (", ".join(names) if names else "none"))
+              agent_id = UUID("b2ff1753-2fb2-44dc-9943-73bb01676f68")
+              agent = db.query(Agent).filter(Agent.id == agent_id).first()
+              repo = MCPToolRepository(db)
+              tools = repo.get_org_mcp_tools(agent.organization_id, enabled_only=False) if agent else []
+              for tool in tools:
+                  linked = agent.name in repo.get_mcp_tool_agent_names(tool.id)
+                  print(f"tool id={tool.id} name={tool.name} enabled={tool.enabled} linked_to_Deski={linked}")
+              if not tools:
+                  print("No MCP connector records are configured for Deski's organization.")
           '
           REMOTE
 
