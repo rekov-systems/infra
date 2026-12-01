@@ -134,6 +134,9 @@ if marker not in content:
         marker,
         "itsm.rekov.co {",
         "\tencode gzip",
+        "\ttls {",
+        "\t\tissuer acme",
+        "\t}",
         "\treverse_proxy freeitsm-app:80",
         "}",
         "",
@@ -143,8 +146,21 @@ if marker not in content:
 
 # ChatterMate's generated catch-all enables on-demand TLS for verified Help
 # Center custom domains. FreeITSM is a separate, explicitly configured host and
-# should use ordinary HTTPS automation instead of that verification endpoint.
+# uses the ACME issuer directly instead of that verification endpoint.
 content = path.read_text()
+host_marker = "itsm.rekov.co {"
+if content.count(host_marker) != 1:
+    raise SystemExit("Could not identify the FreeITSM Caddy site safely.")
+host_block_start = content.index(host_marker)
+host_block_end = content.index("}", host_block_start)
+host_block = content[host_block_start:host_block_end]
+if "issuer acme" not in host_block:
+    content = content.replace(
+        host_marker + "\n\tencode gzip",
+        host_marker + "\n\tencode gzip\n\ttls {\n\t\tissuer acme\n\t}",
+        1,
+    )
+    path.write_text(content)
 catch_all_start = content.find("https:// {")
 if catch_all_start >= 0:
     block_start = content.rfind("\n", 0, catch_all_start) + 1
