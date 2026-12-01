@@ -193,7 +193,7 @@ if catch_all_start >= 0:
     if block_end < len(content) and content[block_end] == "\n":
         block_end += 1
     content = content[:block_start] + content[block_end:]
-    path.write_text(content)
+path.write_text(content)
 PY
 
 chattermate_compose="$root/chattermate/docker-compose.yml"
