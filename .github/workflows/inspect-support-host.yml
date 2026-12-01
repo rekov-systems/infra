@@ -124,6 +124,15 @@ jobs:
               docker logs --since 8m "$name" 2>&1 | grep -E -B2 -A18 'Traceback|ERROR .*Chat agent error|ERROR .*MCP|Exception|Gemini.*(error|failed)' | tail -100 || true
             fi
           done
+          printf '\nMCP tools linked to the Deski conversation agent\n'
+          docker exec chattermate-backend-1 python -c '
+          from uuid import UUID
+          from app.database import SessionLocal
+          from app.repositories.mcp_tool import MCPToolRepository
+          with SessionLocal() as db:
+              names = [tool.name for tool in MCPToolRepository(db).get_agent_mcp_tools(UUID("b2ff1753-2fb2-44dc-9943-73bb01676f68"))]
+              print("linked tools: " + (", ".join(names) if names else "none"))
+          '
           REMOTE
 
       - name: Read current support DNS only
