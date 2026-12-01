@@ -125,7 +125,7 @@ jobs:
             fi
           done
           printf '\nMCP tools linked to the Deski conversation agent\n'
-          docker exec chattermate-backend-1 python -c '
+          docker exec -i chattermate-backend-1 python - <<'PY'
           from uuid import UUID
           from app.database import SessionLocal
           from app.repositories.mcp_tool import MCPToolRepository
@@ -137,10 +137,10 @@ jobs:
               tools = repo.get_org_mcp_tools(agent.organization_id, enabled_only=False) if agent else []
               for tool in tools:
                   linked = agent.name in repo.get_mcp_tool_agent_names(tool.id)
-                  print(f"tool id={tool.id} name={tool.name} enabled={tool.enabled} linked_to_Deski={linked}")
+                  print("tool id={} name={} enabled={} linked_to_Deski={}".format(tool.id, tool.name, tool.enabled, linked))
               if not tools:
-                  print("No MCP connector records are configured for Deski's organization.")
-          '
+                  print("No MCP connector records are configured for Deski organization.")
+          PY
           REMOTE
 
       - name: Read current support DNS only
