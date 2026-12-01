@@ -78,18 +78,27 @@ def provision(password):
     if ops_ids:
         request([["x:Account/set", {"update": {ops_ids[0]: {"credentials/0/secret": password, "roles": {"@type": "Admin"}}}}, "update-ops"]], RECOVERY_USER, password)
     else:
-        request([["x:Account/set", {"create": {"opsAdmin": {
+        responses = request([["x:Account/set", {"create": {"opsAdmin": {
             "@type": "User",
             "name": "ops",
             "domainId": domain_id,
-            "credentials": [{"@type": "Password", "secret": password}],
+            "credentials": {},
             "memberGroupIds": {},
             "roles": {"@type": "Admin"},
             "permissions": {"@type": "Inherit"},
             "quotas": {},
-            "aliases": [],
+            "aliases": {},
             "encryptionAtRest": {"@type": "Disabled"},
         }}}, "create-ops"]], RECOVERY_USER, password)
+        created_id = None
+        for name, args, _tag in responses:
+            if name == "x:Account/set":
+                created_id = args.get("created", {}).get("opsAdmin", {}).get("id")
+        if not created_id:
+            raise RuntimeError("Stalwart did not return the newly created ops account id")
+        request([["x:Account/set", {"update": {created_id: {
+            "credentials/0": {"@type": "Password", "secret": password},
+        }}}, "set-ops-password"]], RECOVERY_USER, password)
 
     # Stalwart's bootstrap creates admin@rekov.co. Replace it with the requested
     # normal service identity after ops exists and has full admin permissions.
