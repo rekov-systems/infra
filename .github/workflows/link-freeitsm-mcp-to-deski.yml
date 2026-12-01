@@ -1,0 +1,82 @@
+name: Link FreeITSM MCP to Deski
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve OCI and prepare SSH
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Link the existing FreeITSM MCP record to Deski
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          docker exec -i chattermate-backend-1 python - <<'PY'
+          from uuid import UUID
+          from app.database import SessionLocal
+          from app.models.agent import Agent
+          from app.repositories.mcp_tool import MCPToolRepository
+
+          agent_id = UUID("b2ff1753-2fb2-44dc-9943-73bb01676f68")
+          with SessionLocal() as db:
+              agent = db.query(Agent).filter(Agent.id == agent_id).first()
+              if agent is None:
+                  raise SystemExit("Deski agent not found")
+              repo = MCPToolRepository(db)
+              tools = [tool for tool in repo.get_org_mcp_tools(agent.organization_id)
+                       if tool.name == "FreeITSM"]
+              if len(tools) != 1:
+                  raise SystemExit("Expected exactly one enabled FreeITSM MCP connector")
+              tool = tools[0]
+              repo.add_mcp_tool_to_agent(tool.id, agent.id)
+              linked = repo.get_agent_mcp_tools(agent.id)
+              if not any(item.id == tool.id for item in linked):
+                  raise SystemExit("FreeITSM MCP was not linked to Deski")
+              print("Linked {} MCP connector to {} ({} enabled MCP servers total).".format(
+                  tool.name, agent.name, len(linked)))
+          PY
+          REMOTE
