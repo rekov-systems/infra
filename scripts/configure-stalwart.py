@@ -35,16 +35,21 @@ def request(method_calls, username, password, base=BASE):
     return data.get("methodResponses", [])
 
 
-def wait_for(url, seconds=150):
+def wait_for(url, seconds=20):
     end = time.time() + seconds
+    last_error = "no response"
     while time.time() < end:
         try:
             req = urllib.request.Request(url, headers={"Host": HOSTNAME})
             with urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=3):
                 return
-        except Exception:
+        except urllib.error.HTTPError as exc:
+            last_error = f"HTTP {exc.code}"
+            time.sleep(2)
+        except Exception as exc:
+            last_error = str(exc)
             time.sleep(3)
-    raise RuntimeError(f"Timed out waiting for {url}")
+    raise RuntimeError(f"Timed out waiting for {url} ({last_error})")
 
 
 def bootstrap(password):
@@ -127,7 +132,10 @@ def provision(password):
             "resourceUrl": f"https://github.com/bulwarkmail/webmail/releases/download/{os.environ.get('BULWARK_LITE_VERSION', '1.22.1')}/bulwark-lite-stalwart.zip",
             "urlPrefix": {"/webmail": True},
         }}}, "install-lite"]], RECOVERY_USER, password)
-    request([["x:Action/set", {"create": {"updateApps": {"@type": "UpdateApps"}}}, "update-apps"]], RECOVERY_USER, password)
+    responses = request([["x:Action/set", {"create": {"updateApps": {"@type": "UpdateApps"}}}, "update-apps"]], RECOVERY_USER, password)
+    for name, args, _tag in responses:
+        if name == "x:Action/set":
+            print("UpdateApps result: " + json.dumps(args, sort_keys=True))
     wait_for(f"{BASE}/webmail/")
     responses = request([["x:Domain/get", {"ids": domain_ids, "properties": ["name", "dnsZoneFile"]}, "dns"]], RECOVERY_USER, password)
     for name, args, _tag in responses:
