@@ -212,10 +212,15 @@ path.write_text(content)
 PY
 
 chattermate_compose="$root/chattermate/docker-compose.yml"
-docker compose -f "$chattermate_compose" build caddy
-docker compose -f "$chattermate_compose" run --rm --no-deps caddy \
-  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker compose -f "$chattermate_compose" up -d --force-recreate caddy
+docker compose -p chattermate -f "$chattermate_compose" build caddy
+docker compose -p chattermate -f "$chattermate_compose" run --rm --no-deps \
+  --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose -p chattermate -f "$chattermate_compose" up -d --force-recreate caddy
+caddy_container="$(docker compose -p chattermate -f "$chattermate_compose" ps -q caddy)"
+test -n "$caddy_container"
+test "$(docker inspect --format '{{.Config.Image}}' "$caddy_container")" = "rekov/caddy-cloudflare:2"
+docker exec "$caddy_container" caddy list-modules | grep -Fxq 'dns.providers.cloudflare'
+docker exec "$caddy_container" sh -c 'test -n "$CLOUDFLARE_API_TOKEN"'
 
 for attempt in $(seq 1 24); do
   if curl --silent --output /dev/null --write-out '%{http_code}' \
