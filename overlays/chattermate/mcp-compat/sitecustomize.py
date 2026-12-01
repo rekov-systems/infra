@@ -109,34 +109,23 @@ def apply_gemini_schema_compatibility() -> bool:
         if isinstance(schema_type, list):
             return convert_union(schema_type, schema_dict, root)
 
-        # Agno 1.7.6 also ignores unions placed in additionalProperties. Give
-        # Gemini the same generic map placeholder Agno already uses, but keep
-        # the complete value union on that placeholder instead of choosing one
-        # branch or throwing on list.upper().
-        additional = schema_dict.get("additionalProperties")
-        if schema_type == "object" and isinstance(additional, dict):
-            additional_types = additional.get("type")
-            composition = "anyOf" if "anyOf" in additional else "oneOf" if "oneOf" in additional else None
-            if isinstance(additional_types, list) or composition:
-                safe_schema = deepcopy(schema_dict)
-                safe_additional = safe_schema["additionalProperties"]
-                if isinstance(additional_types, list):
-                    first = next((item for item in additional_types if item != "null"), None)
-                    safe_additional["type"] = first or "string"
-                else:
-                    first_branch = (safe_additional.get(composition) or [{}])[0]
-                    safe_additional["type"] = first_branch.get("type", "string")
-
-                safe_schema = normalise_type_arrays(safe_schema)
-                converted = original_convert_schema(safe_schema, root)
-                if converted is not None and converted.properties is not None:
-                    if isinstance(additional_types, list):
-                        value_schema = convert_union(additional_types, additional, root)
-                    else:
-                        value_schema = convert_composition(composition, additional, root)
-                    if value_schema is not None:
-                        converted.properties["example_key"] = value_schema
-                return converted
+        # Agno 1.7.6 approximates maps as an object with a fake `example_key`
+        # property. Gemini's Schema supports additionalProperties directly, so
+        # preserve the actual map shape and recursively convert its value schema.
+        # This matters for MCP inputs such as query/body: keys are endpoint
+        # parameters supplied at runtime and cannot be enumerated in advance.
+        if schema_type == "object" and "additionalProperties" in schema_dict:
+            additional = schema_dict["additionalProperties"]
+            safe_schema = deepcopy(schema_dict)
+            safe_schema.pop("additionalProperties", None)
+            safe_schema = normalise_type_arrays(safe_schema)
+            converted = original_convert_schema(safe_schema, root)
+            if converted is not None:
+                if isinstance(additional, bool):
+                    converted.additional_properties = additional
+                elif isinstance(additional, dict):
+                    converted.additional_properties = convert_schema(additional, root)
+            return converted
 
         # Agno handles anyOf already; add oneOf with the same provider-level
         # union representation. The MCP server remains the authority that

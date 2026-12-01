@@ -23,10 +23,11 @@ def test_live_freeitsm_api_get_query_union_converts_without_losing_types():
 
     parameters = _format("freeitsm_api_get", schema)
     query = parameters.properties["query"]
-    value = query.properties["example_key"]
+    value = query.additional_properties
 
     assert query.type == Type.OBJECT
     assert {branch.type for branch in value.any_of} == {Type.STRING, Type.NUMBER, Type.BOOLEAN}
+    assert "example_key" not in (query.properties or {})
 
 
 def test_live_freeitsm_api_write_query_union_converts():
@@ -44,10 +45,11 @@ def test_live_freeitsm_api_write_query_union_converts():
     }
 
     parameters = _format("freeitsm_api_write", schema)
-    value = parameters.properties["query"].properties["example_key"]
+    value = parameters.properties["query"].additional_properties
 
     assert {branch.type for branch in value.any_of} == {Type.STRING, Type.NUMBER, Type.BOOLEAN}
     assert parameters.properties["body"].type == Type.OBJECT
+    assert parameters.properties["body"].additional_properties is True
 
 
 def test_nullable_union_is_preserved_without_mutating_mcp_schema():
@@ -96,7 +98,32 @@ def test_union_inside_nested_additional_properties_is_supported():
     }
 
     parameters = _format("nested", schema)
-    value = parameters.properties["filters"].properties["labels"].properties["example_key"]
+    value = parameters.properties["filters"].properties["labels"].additional_properties
 
     assert value.type == Type.STRING
     assert value.nullable is True
+
+
+def test_nested_open_object_maps_preserve_their_json_schema_shape():
+    schema = {
+        "type": "object",
+        "properties": {
+            "body": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {"oneOf": [{"type": "string"}, {"type": "integer"}]},
+                },
+            }
+        },
+    }
+
+    parameters = _format("nested_write", schema)
+    body = parameters.properties["body"]
+    nested_value = body.additional_properties
+    leaf_value = nested_value.additional_properties
+
+    assert body.type == Type.OBJECT
+    assert nested_value.type == Type.OBJECT
+    assert {branch.type for branch in leaf_value.any_of} == {Type.STRING, Type.INTEGER}
+    assert "example_key" not in (body.properties or {})
