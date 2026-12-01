@@ -25,8 +25,8 @@ queda y se guardará un respaldo recuperable de lo que se retire.
 - `support.rekov.co` llega por HTTPS a ChatterMate e `itsm.rekov.co` a FreeITSM
   mediante Caddy. FreeITSM conserva un puerto solo en loopback para túneles SSH;
   la base de datos sigue en la red Docker privada.
-- Contabo conserva su VPS y sistema operativo; sus contenedores y volúmenes
-  anteriores se limpiaron. No aloja aplicaciones Rekov.
+- Correo propio con Stalwart + Bulwark Lite integrado en Contabo: preparado,
+  todavía no desplegado. Ver [docs/stalwart-contabo.md](docs/stalwart-contabo.md).
 - El servidor MCP está preparado en el repositorio, pero sigue desactivado. Hace
   falta crear una API key de FreeITSM limitada a la empresa y permisos necesarios,
   configurar la clave como secreto y probar autorización antes de habilitarlo.
@@ -43,6 +43,11 @@ queda y se guardará un respaldo recuperable de lo que se retire.
 
 El despliegue y sus decisiones operativas están descritos en
 [docs/nueva-infra.md](docs/nueva-infra.md).
+
+El correo propio se monta en la VPS Contabo existente con **un contenedor
+Stalwart** y **Bulwark Lite servido por Stalwart**. El workflow no cambia DNS ni
+MX automáticamente. Consulta [docs/stalwart-contabo.md](docs/stalwart-contabo.md)
+para el primer inicio y la preparación de la migración.
 
 Consulta [docs/nueva-infra.md](docs/nueva-infra.md) para componentes, secuencia y
 condiciones de lanzamiento.

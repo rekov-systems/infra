@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Bootstrap Stalwart and install Bulwark Lite without an interactive login."""
+
+import base64
+import json
+import os
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HOSTNAME = "mail.rekov.co"
+DOMAIN = "rekov.co"
+RECOVERY_USER = "recoveryadmin"
+BASE = "https://127.0.0.1"
+CONTEXT = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+
+
+def request(method_calls, username, password, base=BASE):
+    body = json.dumps({"using": CONTEXT, "methodCalls": method_calls}).encode()
+    token = base64.b64encode(f"{username}:{password}".encode()).decode()
+    req = urllib.request.Request(
+        f"{base}/jmap/", data=body, method="POST",
+        headers={"Authorization": f"Basic {token}", "Content-Type": "application/json", "Host": HOSTNAME},
+    )
+    try:
+        with urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=20) as res:
+            data = json.loads(res.read())
+    except Exception as exc:
+        raise RuntimeError(f"Stalwart JMAP request failed: {exc}") from exc
+    for name, args, _tag in data.get("methodResponses", []):
+        if name == "error" or args.get("notUpdated") or args.get("notCreated"):
+            raise RuntimeError(f"Stalwart rejected {name}: {json.dumps(args)}")
+    return data.get("methodResponses", [])
+
+
+def wait_for(url, seconds=150):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            req = urllib.request.Request(url, headers={"Host": HOSTNAME})
+            with urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=3):
+                return
+        except Exception:
+            time.sleep(3)
+    raise RuntimeError(f"Timed out waiting for {url}")
+
+
+def bootstrap(password):
+    wait_for("http://127.0.0.1:8080/healthz/live")
+    payload = {
+        "defaultHostname": HOSTNAME,
+        "defaultDomain": DOMAIN,
+        "requestTlsCertificate": True,
+        "generateDkimKeys": True,
+        "dnsServer": {"@type": "Manual"},
+    }
+    request([["x:Bootstrap/set", {"update": {"singleton": payload}}, "bootstrap"]], RECOVERY_USER, password, "http://127.0.0.1:8080")
+
+
+def provision(password):
+    wait_for(f"{BASE}/healthz/live")
+    responses = request([["x:Domain/query", {"filter": {"name": DOMAIN}}, "domains"]], RECOVERY_USER, password)
+    domain_ids = []
+    for name, args, _tag in responses:
+        if name == "x:Domain/query":
+            domain_ids = args.get("ids", [])
+    if not domain_ids:
+        raise RuntimeError(f"The Stalwart domain {DOMAIN} was not found")
+    domain_id = domain_ids[0]
+
+    responses = request([["x:Account/query", {"filter": {"name": "ops", "domainId": domain_id}}, "ops-query"]], RECOVERY_USER, password)
+    ops_ids = []
+    for name, args, _tag in responses:
+        if name == "x:Account/query":
+            ops_ids = args.get("ids", [])
+    if ops_ids:
+        request([["x:Account/set", {"update": {ops_ids[0]: {"credentials/0/secret": password, "roles": {"@type": "Admin"}}}}, "update-ops"]], RECOVERY_USER, password)
+    else:
+        request([["x:Account/set", {"create": {"opsAdmin": {
+            "@type": "User",
+            "name": "ops",
+            "domainId": domain_id,
+            "credentials": [{"@type": "Password", "secret": password}],
+            "memberGroupIds": {},
+            "roles": {"@type": "Admin"},
+            "permissions": {"@type": "Inherit"},
+            "quotas": {},
+            "aliases": [],
+            "encryptionAtRest": {"@type": "Disabled"},
+        }}}, "create-ops"]], RECOVERY_USER, password)
+
+    # Stalwart's bootstrap creates admin@rekov.co. Replace it with the requested
+    # normal service identity after ops exists and has full admin permissions.
+    responses = request([["x:Account/query", {"filter": {"name": "admin", "domainId": domain_id}}, "bootstrap-admin"]], RECOVERY_USER, password)
+    bootstrap_admin_ids = []
+    for name, args, _tag in responses:
+        if name == "x:Account/query":
+            bootstrap_admin_ids = [account_id for account_id in args.get("ids", []) if account_id not in ops_ids]
+    if bootstrap_admin_ids:
+        request([["x:Account/set", {"destroy": bootstrap_admin_ids}, "remove-bootstrap-admin"]], RECOVERY_USER, password)
+
+    responses = request([["x:Application/query", {}, "apps"]], RECOVERY_USER, password)
+    app_ids = []
+    for name, args, _tag in responses:
+        if name == "x:Application/query":
+            app_ids = args.get("ids", [])
+    existing = False
+    if app_ids:
+        responses = request([["x:Application/get", {"ids": app_ids}, "get-apps"]], RECOVERY_USER, password)
+        for name, args, _tag in responses:
+            if name == "x:Application/get":
+                existing = any(app.get("description") == "Bulwark Lite" for app in args.get("list", []))
+    if not existing:
+        request([["x:Application/set", {"create": {"bulwarkLite": {
+            "description": "Bulwark Lite",
+            "resourceUrl": "file:///apps/bulwark-lite-stalwart.zip",
+            "urlPrefix": {"/webmail": True},
+        }}}, "install-lite"]], RECOVERY_USER, password)
+    request([["x:Action/set", {"create": {"updateApps": {"@type": "UpdateApps"}}}, "update-apps"]], RECOVERY_USER, password)
+    wait_for(f"{BASE}/webmail/")
+    responses = request([["x:Domain/get", {"ids": domain_ids, "properties": ["name", "dnsZoneFile"]}, "dns"]], RECOVERY_USER, password)
+    for name, args, _tag in responses:
+        if name == "x:Domain/get":
+            for domain in args.get("list", []):
+                if domain.get("name") == DOMAIN:
+                    print("DNS records to enter at the DNS provider:\n" + domain.get("dnsZoneFile", ""))
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in {"bootstrap", "provision"}:
+        raise SystemExit("usage: configure-stalwart.py bootstrap|provision")
+    password = os.environ.get("STALWART_ADMIN_PASSWORD", "")
+    if len(password) < 16:
+        raise SystemExit("STALWART_ADMIN_PASSWORD must contain at least 16 characters")
+    if sys.argv[1] == "bootstrap":
+        bootstrap(password)
+    else:
+        provision(password)
+    print(f"Stalwart {sys.argv[1]} completed.")
+
+
+if __name__ == "__main__":
+    main()

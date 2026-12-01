@@ -1,0 +1,111 @@
+name: Deploy Stalwart mail on Contabo
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_existing_contabo:
+        description: Confirmo instalar/configurar el correo en Contabo sin borrar datos ni cambiar DNS
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-stalwart-contabo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_existing_contabo }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Resolve existing Contabo VPS
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Configure Contabo PTR and attached network firewall
+        env:
+          CONTABO_API_USER: ${{ env.CONTABO_API_USER }}
+          CONTABO_API_PASSWORD: ${{ env.CONTABO_API_PASSWORD }}
+          CONTABO_CLIENT_ID: ${{ env.CONTABO_CLIENT_ID }}
+          CONTABO_CLIENT_SECRET: ${{ env.CONTABO_CLIENT_SECRET }}
+          CONTABO_PUBLIC_IP: ${{ env.CONTABO_PUBLIC_IP }}
+          CONTABO_INSTANCE_ID: ${{ env.CONTABO_INSTANCE_ID }}
+        run: scripts/configure-contabo-mail-network.sh
+
+      - name: Prepare SSH key
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - name: Copy the single-service stack
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          set -euo pipefail
+          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$target" 'install -d -m 0750 /opt/rekov/stalwart'
+          scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes contabo/stalwart/docker-compose.yml scripts/deploy-stalwart-contabo.sh \
+            scripts/configure-stalwart.py \
+            "$target:/tmp/"
+
+      - name: Stage the admin credential securely
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          : "${STALWART_ADMIN_PASSWORD:?Add STALWART_ADMIN_PASSWORD to Infisical (16+ characters)}"
+          umask 077
+          printf '%s' "$STALWART_ADMIN_PASSWORD" > "$RUNNER_TEMP/stalwart-admin-password"
+          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+          scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$RUNNER_TEMP/stalwart-admin-password" "$target:/tmp/rekov-stalwart-admin-password"
+          rm -f "$RUNNER_TEMP/stalwart-admin-password"
+
+      - name: Install and configure Stalwart + Bulwark Lite automatically
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$target" \
+            'sudo install -d -m 0750 /opt/rekov/stalwart /opt/rekov/stalwart/apps && \
+             sudo install -m 0644 /tmp/docker-compose.yml /opt/rekov/stalwart/docker-compose.yml && \
+             sudo install -m 0755 /tmp/configure-stalwart.py /opt/rekov/stalwart/configure-stalwart.py && \
+             sudo install -m 0755 /tmp/deploy-stalwart-contabo.sh /tmp/deploy-stalwart-contabo.sh && \
+             sudo install -m 0600 /tmp/rekov-stalwart-admin-password /opt/rekov/stalwart/admin-password && \
+             sudo rm -f /tmp/rekov-stalwart-admin-password && \
+             sudo env STALWART_ADMIN_PASSWORD_FILE=/opt/rekov/stalwart/admin-password bash /tmp/deploy-stalwart-contabo.sh' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Show next steps
+        run: |
+          cat <<'NOTE'
+          Stalwart's first-run setup, admin account, and Bulwark Lite installation completed automatically.
+          The workflow configured UFW and any Contabo firewall attached to the VPS, set IPv4 PTR when available,
+          but did not change DNS/MX or old mail data.
+
+          Add the DNS records printed by the deployment to the mail domain. Use DNS-only records, not the
+          orange Cloudflare proxy. After DNS propagation and TLS issuance, use:
+          https://mail.rekov.co/admin/ and https://mail.rekov.co/webmail/
+          Login: ops@rekov.co. Password: Infisical secret STALWART_ADMIN_PASSWORD.
+          NOTE

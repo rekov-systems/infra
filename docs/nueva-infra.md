@@ -8,18 +8,21 @@
 | `support.rekov.co` | Chat, atención y soporte | ChatterMate en OCI |
 | `itsm.rekov.co` | Clientes, proyectos, tareas e incidencias | FreeITSM en OCI, publicado por Caddy con login propio |
 | `freeitsm-mcp-server` | Herramientas MCP para FreeITSM | Preparado en Compose; apagado hasta configurar la API key |
-| Contabo | Ninguna aplicación Rekov | VPS conservada, aplicaciones anteriores retiradas |
+| `mail.rekov.co` / Contabo | Correo propio con Stalwart; Bulwark Lite servido por el mismo Stalwart | Preparado en `contabo/stalwart/`; no desplegado |
 
 ## Servidor elegido
 
 Se reutiliza **la VM OCI existente de 2 vCPU y 12 GB RAM** como único servidor de
 aplicaciones. RMS y los servicios anteriores se retiraron. No se crea ni se usa
 ninguna VM adicional. La VM alternativa de 1 vCPU/6 GB y Contabo no forman parte
-de este despliegue.
+del stack OCI; Contabo se reserva para el servidor de correo propio y aún no se
+ha desplegado.
 
 Contabo conserva su instancia y su sistema operativo. Se limpiaron sus
 contenedores y volúmenes antiguos, sin borrar la VPS. El respaldo cifrado previo
-al retiro se almacenó fuera de las VPS en R2.
+al retiro se almacenó fuera de las VPS en R2. El correo nuevo se instalará allí
+como un único contenedor Stalwart; Bulwark Lite se servirá como aplicación web
+integrada por Stalwart.
 
 ## Estado de soporte
 
@@ -93,10 +96,9 @@ través de la red Docker privada; no tiene puerto público. ChatterMate admite
 herramientas MCP SSE y guarda sus credenciales cifradas; aun así, la conexión
 real y el aislamiento entre clientes deben verificarse antes de uso público.
 
-Cloudflare Email Sending resuelve correo saliente y requiere configuración de
-DNS y del servicio. La recepción requiere un buzón o integración entrante
-compatible. Email Sending no reemplaza un buzón IMAP. Véase la
-[documentación oficial](https://developers.cloudflare.com/email-service/get-started/send-emails/).
+El correo corporativo se alojará en Contabo con Stalwart y Bulwark Lite integrado;
+los pasos de DNS, setup inicial, migración de buzones e integración con ChatterMate
+están en [stalwart-contabo.md](stalwart-contabo.md).
 
 ## Sitio `rekov.co`
 
@@ -117,6 +119,12 @@ fuente actual.
 2. Restaurar/actualizar la fuente Git para futuras publicaciones del sitio.
 3. Crear y limitar la API key de FreeITSM, habilitar MCP y validar aislamiento
    antes de conectar clientes reales.
-4. Configurar canales, cuentas externas y correo entrante/saliente.
-5. Añadir alertas de disco, RAM, CPU, errores y certificados; probar restauración
+4. Preparar el correo propio: agregar `STALWART_ADMIN_PASSWORD` a Infisical y
+   ejecutar **Deploy Stalwart mail on Contabo**. El workflow completa el setup
+   y deja Bulwark Lite instalado, sin SSH manual. Luego copiar los DNS records
+   del resumen de Actions; el workflow configura UFW, firewall de Contabo si
+   existe y PTR por API. Verificar el correo antes de cambiar el MX. Ver
+   [stalwart-contabo.md](stalwart-contabo.md).
+5. Configurar el resto de canales y cuentas externas.
+6. Añadir alertas de disco, RAM, CPU, errores y certificados; probar restauración
    de los respaldos antes de abrir el servicio a clientes.
