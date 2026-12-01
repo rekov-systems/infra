@@ -93,6 +93,9 @@ jobs:
           docker exec chattermate-caddy-1 wget -S -O /dev/null -T 10 http://freeitsm-app/ 2>&1 | tail -12 || true
           printf '\nCADDY CERTIFICATE FILE NAMES\n'
           docker exec chattermate-caddy-1 sh -c 'find /data -type f -printf "%P\\n" 2>/dev/null | sort | head -40' || true
+          printf '\nCADDY DNS MODULE AND TOKEN PRESENCE\n'
+          docker exec chattermate-caddy-1 caddy list-modules | grep -F 'dns.providers.cloudflare' || true
+          docker exec chattermate-caddy-1 sh -c 'test -n "$CLOUDFLARE_API_TOKEN" && echo token-present || echo token-missing'
           printf '\nCADDY TLS AUTOMATION POLICY\n'
           docker exec chattermate-caddy-1 wget -qO- http://127.0.0.1:2019/config/apps/tls/automation/policies || true
           printf '\nHTTPS REQUEST FROM OCI\n'
