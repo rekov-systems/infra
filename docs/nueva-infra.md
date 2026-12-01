@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `rekov.co` | Sitio corporativo, servicios y ventas | Cloudflare Workers Static Assets, pendiente de asociar sus rutas |
 | `support.rekov.co` | Chat, atención y soporte | ChatterMate en OCI |
-| FreeITSM | Clientes, proyectos, tareas e incidencias | OCI, red Docker privada; administración en localhost |
+| `itsm.rekov.co` | Clientes, proyectos, tareas e incidencias | FreeITSM en OCI, publicado por Caddy con login propio |
 | `freeitsm-mcp-server` | Herramientas MCP para FreeITSM | Preparado en Compose; apagado hasta configurar la API key |
 | Contabo | Ninguna aplicación Rekov | VPS conservada, aplicaciones anteriores retiradas |
 
@@ -23,22 +23,15 @@ al retiro se almacenó fuera de las VPS en R2.
 
 ## Estado de soporte
 
-`support.rekov.co` apunta directamente a OCI y Caddy proporciona HTTPS. El
-endpoint público respondió HTTP 200 tras el despliegue. ChatterMate y sus
-servicios PostgreSQL, Redis, workers y Caddy están activos. FreeITSM 5.14.0 y
-MySQL 8.0 están activos en la misma VM.
+`support.rekov.co` y `itsm.rekov.co` apuntan directamente a OCI y Caddy
+proporciona HTTPS para ambos. ChatterMate vive en `support.rekov.co`; FreeITSM
+vive en `https://itsm.rekov.co/` y conserva su propio inicio de sesión. Su
+contenedor queda en la red Docker privada, con un puerto ligado solo a loopback
+para túneles SSH; MySQL no publica puertos. Los datos persistentes están en
+volúmenes Docker.
 
-FreeITSM escucha solo en `127.0.0.1:8080`. MySQL no publica puertos. Los datos
-persistentes están en volúmenes Docker. Se puede abrir temporalmente el panel
-administrativo por túnel SSH:
-
-```sh
-ssh -L 8080:127.0.0.1:8080 ubuntu@<IP-OCI>
-```
-
-Después se visita `http://localhost:8080` desde el equipo local. FreeITSM presenta
-el acceso inicial documentado como `admin` / `freeitsm`; cambiar la contraseña
-inmediatamente y crear una cuenta individual de administración.
+FreeITSM presenta el acceso inicial documentado como `admin` / `freeitsm`; cambiar
+esa contraseña inmediatamente y crear una cuenta individual de administración.
 
 La configuración del servidor está versionada en `support/freeitsm/` y
 `scripts/deploy-support-stack.sh`. La instalación se ejecuta mediante

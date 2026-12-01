@@ -3,8 +3,9 @@
 ## Arquitectura objetivo
 
 - `rekov.co`: sitio corporativo estático servido por Cloudflare Workers Static Assets.
-- `support.rekov.co`: atención, preventa y soporte con ChatterMate; FreeITSM gestiona
-  proyectos, tareas e incidencias detrás del canal de atención.
+- `support.rekov.co`: atención, preventa y soporte con ChatterMate.
+- `itsm.rekov.co`: gestión de proyectos, tareas e incidencias con FreeITSM y su
+  inicio de sesión independiente.
 - La VM OCI **existente** de **2 vCPU y 12 GB RAM** será el único servidor para ChatterMate, FreeITSM, su
   integración MCP, proxy HTTPS y las bases de datos que exijan sus despliegues.
 - Cloudflare DNS, Workers y Email Service para el sitio, DNS y correo transaccional.
@@ -21,8 +22,9 @@ queda y se guardará un respaldo recuperable de lo que se retire.
 
 - OCI (`rekov-control`) es el único servidor de aplicaciones. ChatterMate y
   FreeITSM están desplegados allí; RMS y sus servicios anteriores se retiraron.
-- `support.rekov.co` llega por HTTPS a ChatterMate. FreeITSM y su base de datos
-  no están publicados: FreeITSM usa `127.0.0.1:8080` y la red Docker privada.
+- `support.rekov.co` llega por HTTPS a ChatterMate e `itsm.rekov.co` a FreeITSM
+  mediante Caddy. FreeITSM conserva un puerto solo en loopback para túneles SSH;
+  la base de datos sigue en la red Docker privada.
 - Contabo conserva su VPS y sistema operativo; sus contenedores y volúmenes
   anteriores se limpiaron. No aloja aplicaciones Rekov.
 - El servidor MCP está preparado en el repositorio, pero sigue desactivado. Hace

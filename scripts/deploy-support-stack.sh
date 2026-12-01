@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 readonly expected_host="rekov-control"
 readonly support_domain="support.rekov.co"
+readonly itsm_domain="itsm.rekov.co"
 readonly chattermate_version="2.2.1"
 readonly freeitsm_version="5.14.0"
 readonly root="/opt/rekov"
@@ -115,6 +116,38 @@ chmod 0600 "$freeitsm_root/.env" "$freeitsm_root/.env.mcp"
 
 (cd "$freeitsm_root" && docker compose up -d)
 
+# Give FreeITSM its own HTTPS host and login. Its container remains private on
+# ChatterMate's Docker network; the loopback port is retained for SSH tunnels.
+caddyfile="$root/chattermate/Caddyfile"
+python3 - "$caddyfile" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+content = path.read_text()
+marker = "# Rekov FreeITSM at itsm.rekov.co"
+if marker not in content:
+    anchor = "http://localhost {"
+    if content.count(anchor) != 1:
+        raise SystemExit("Could not identify the generated ChatterMate Caddy routes safely.")
+    route = "\n".join([
+        marker,
+        "itsm.rekov.co {",
+        "\tencode gzip",
+        "\treverse_proxy freeitsm-app:80",
+        "}",
+        "",
+        anchor,
+    ])
+    path.write_text(content.replace(anchor, route, 1))
+PY
+
+chattermate_compose="$root/chattermate/docker-compose.yml"
+docker compose -f "$chattermate_compose" exec -T caddy \
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose -f "$chattermate_compose" exec -T caddy \
+  caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
 for attempt in $(seq 1 24); do
   if curl --silent --output /dev/null --write-out '%{http_code}' \
     http://127.0.0.1:8080/ | grep -Eq '^(2|3)[0-9][0-9]$'; then
@@ -129,8 +162,10 @@ done
 
 curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
   --retry-all-errors --output /dev/null "https://${support_domain}/"
+curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
+  --retry-all-errors --output /dev/null "https://${itsm_domain}/"
 
-echo "SUPPORT DEPLOYED: ChatterMate at https://${support_domain}; FreeITSM listens only on 127.0.0.1:8080 and the private Docker network."
-echo "FreeITSM admin access requires an SSH port-forward. The MCP bridge stays disabled until a company-scoped API key is created."
+echo "SUPPORT DEPLOYED: ChatterMate at https://${support_domain}/; FreeITSM at https://${itsm_domain}/."
+echo "FreeITSM is available through Caddy and the private Docker network. The MCP bridge stays disabled until a company-scoped API key is created."
 docker compose -f "$root/chattermate/docker-compose.yml" ps --format '{{.Name}} | {{.Status}}'
 (cd "$freeitsm_root" && docker compose ps --format '{{.Name}} | {{.Status}}')
