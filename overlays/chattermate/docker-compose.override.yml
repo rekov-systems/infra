@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      PYTHONPATH: /opt/rekov/mcp-compat
+    volumes:
+      - ./mcp-compat:/opt/rekov/mcp-compat:ro
+  ticket_investigator:
+    environment:
+      PYTHONPATH: /opt/rekov/mcp-compat
+    volumes:
+      - ./mcp-compat:/opt/rekov/mcp-compat:ro

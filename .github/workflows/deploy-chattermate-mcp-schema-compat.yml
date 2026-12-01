@@ -1,0 +1,117 @@
+name: Deploy ChatterMate Gemini MCP schema compatibility
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-support-oci
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI VM
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Prepare the existing OCI SSH key
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Stage the compatibility overlay
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-chattermate-mcp-compat'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes overlays/chattermate/mcp-compat/sitecustomize.py \
+            overlays/chattermate/docker-compose.override.yml \
+            "ubuntu@$OCI_POS_IP:/tmp/rekov-chattermate-mcp-compat/"
+
+      - name: Apply the converter patch and recreate only ChatterMate workers
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          root=/opt/rekov/chattermate
+          install -d -o root -g root -m 0755 "$root/mcp-compat"
+          install -o root -g root -m 0644 /tmp/rekov-chattermate-mcp-compat/sitecustomize.py "$root/mcp-compat/sitecustomize.py"
+          install -o root -g root -m 0644 /tmp/rekov-chattermate-mcp-compat/docker-compose.override.yml "$root/docker-compose.override.yml"
+          rm -rf /tmp/rekov-chattermate-mcp-compat
+          cd "$root"
+          services="$(docker compose -f docker-compose.yml -f docker-compose.override.yml config --services)"
+          grep -Fxq backend <<<"$services"
+          grep -Fxq ticket_investigator <<<"$services"
+          docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --no-deps --force-recreate backend ticket_investigator
+          for service in backend ticket_investigator; do
+            container="$(docker compose -f docker-compose.yml -f docker-compose.override.yml ps -q "$service")"
+            test -n "$container"
+            test "$(docker inspect --format '{{.State.Status}}' "$container")" = running
+            docker exec "$container" python -c 'import agno.utils.gemini as g; assert getattr(g.convert_schema, "_rekov_mcp_schema_compat", False); print("Gemini schema patch active")'
+          done
+          echo 'Gemini MCP schema compatibility is active; FreeITSM and the public edge were not restarted.'
+          REMOTE
+
+      - name: Convert every live MCP input schema through Agno for Gemini
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          cd /opt/rekov/freeitsm
+          mcp_container="$(docker compose --profile mcp ps -q freeitsm-mcp)"
+          response="$(docker exec -i "$mcp_container" node /opt/freeitsm-mcp/dist/index.js <<'MCP'
+          {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"schema-regression","version":"1.0"}}}
+          {"jsonrpc":"2.0","method":"notifications/initialized"}
+          {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+          MCP
+          )"
+          schemas="$(jq -ce 'select(.id == 2) | .result.tools | map({name, inputSchema})' <<<"$response")"
+          printf '%s\n' "$schemas" | docker exec -i chattermate-backend-1 python -c '
+          import json, sys
+          from agno.utils import gemini
+          assert getattr(gemini.convert_schema, "_rekov_mcp_schema_compat", False), "Gemini compatibility patch is not active"
+          tools = json.load(sys.stdin)
+          for tool in tools:
+              gemini.convert_schema(tool["inputSchema"])
+          print(f"Gemini converted all {len(tools)} live FreeITSM MCP tool schemas: " + ", ".join(tool["name"] for tool in tools))
+          '
+          REMOTE
