@@ -113,6 +113,29 @@ jobs:
           docker logs --since 3m chattermate-caddy-1 2>&1 | tail -100
           REMOTE
 
+      - name: Inspect recent ChatterMate and FreeITSM MCP errors
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          printf 'RUNNING APP CONTAINERS\n'
+          docker ps --format '{{.Names}} | {{.Image}} | {{.Status}}'
+          printf '\nFREEITSM MCP READ-ONLY MODE\n'
+          container="$(docker compose -f /opt/rekov/freeitsm/docker-compose.yml --profile mcp ps -q freeitsm-mcp 2>/dev/null || true)"
+          if [ -n "$container" ]; then
+            docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" | grep '^FREEITSM_READ_ONLY=' || true
+            printf '\nFREEITSM MCP LOGS (last 30 minutes)\n'
+            docker logs --since 30m "$container" 2>&1 | tail -150 | sed -E 's/(Bearer )[A-Za-z0-9._~+\/-]+=*/\1[REDACTED]/g; s/(FREEITSM_API_KEY=)[^ ]+/\1[REDACTED]/g'
+          else
+            echo 'FreeITSM MCP container is not running.'
+          fi
+          printf '\nCHATTERMATE BACKEND LOGS (last 10 minutes)\n'
+          for name in $(docker ps --format '{{.Names}}' | grep -Ei 'backend|api' || true); do
+            echo "--- $name ---"
+            docker logs --since 10m "$name" 2>&1 | tail -180 | sed -E 's/(Bearer )[A-Za-z0-9._~+\/-]+=*/\1[REDACTED]/g; s/(api[_-]?key[=: ]+)[^ ]+/\1[REDACTED]/Ig'
+          done
+          REMOTE
+
       - name: Read current support DNS only
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
