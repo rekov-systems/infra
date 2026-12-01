@@ -1,5 +1,6 @@
 from agno.utils import gemini
 from google.genai.types import Type
+from sitecustomize import _decode_mcp_arguments
 
 
 def _format(name, schema):
@@ -23,11 +24,10 @@ def test_live_freeitsm_api_get_query_union_converts_without_losing_types():
 
     parameters = _format("freeitsm_api_get", schema)
     query = parameters.properties["query"]
-    value = query.additional_properties
 
-    assert query.type == Type.OBJECT
-    assert {branch.type for branch in value.any_of} == {Type.STRING, Type.NUMBER, Type.BOOLEAN}
-    assert "example_key" not in (query.properties or {})
+    assert query.type == Type.STRING
+    assert "JSON-encoded text" in query.description
+    assert "string" in query.description and "number" in query.description and "boolean" in query.description
 
 
 def test_live_freeitsm_api_write_query_union_converts():
@@ -45,11 +45,8 @@ def test_live_freeitsm_api_write_query_union_converts():
     }
 
     parameters = _format("freeitsm_api_write", schema)
-    value = parameters.properties["query"].additional_properties
-
-    assert {branch.type for branch in value.any_of} == {Type.STRING, Type.NUMBER, Type.BOOLEAN}
-    assert parameters.properties["body"].type == Type.OBJECT
-    assert parameters.properties["body"].additional_properties is True
+    assert parameters.properties["query"].type == Type.STRING
+    assert parameters.properties["body"].type == Type.STRING
 
 
 def test_nullable_union_is_preserved_without_mutating_mcp_schema():
@@ -98,10 +95,34 @@ def test_union_inside_nested_additional_properties_is_supported():
     }
 
     parameters = _format("nested", schema)
-    value = parameters.properties["filters"].properties["labels"].additional_properties
+    labels = parameters.properties["filters"].properties["labels"]
+    assert labels.type == Type.STRING
 
-    assert value.type == Type.STRING
-    assert value.nullable is True
+
+def test_mcp_adapter_decodes_json_text_maps_before_calling_server():
+    schema = {
+        "type": "object",
+        "properties": {
+            "path": {"type": "string"},
+            "query": {
+                "type": "object",
+                "additionalProperties": {"type": ["string", "number", "boolean"]},
+            },
+            "body": {"type": "object", "additionalProperties": True},
+        },
+    }
+
+    decoded = _decode_mcp_arguments(schema, {
+        "path": "/tasks",
+        "query": '{"page":2,"active":true}',
+        "body": '{"title":"MCP regression","description":"Temporary"}',
+    })
+
+    assert decoded == {
+        "path": "/tasks",
+        "query": {"page": 2, "active": True},
+        "body": {"title": "MCP regression", "description": "Temporary"},
+    }
 
 
 def test_nested_open_object_maps_preserve_their_json_schema_shape():
@@ -119,11 +140,19 @@ def test_nested_open_object_maps_preserve_their_json_schema_shape():
     }
 
     parameters = _format("nested_write", schema)
-    body = parameters.properties["body"]
-    nested_value = body.additional_properties
-    leaf_value = nested_value.additional_properties
+    assert parameters.properties["body"].type == Type.STRING
 
-    assert body.type == Type.OBJECT
-    assert nested_value.type == Type.OBJECT
-    assert {branch.type for branch in leaf_value.any_of} == {Type.STRING, Type.INTEGER}
-    assert "example_key" not in (body.properties or {})
+    original = {
+        "type": "object",
+        "properties": {
+            "body": {
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {"oneOf": [{"type": "string"}, {"type": "integer"}]},
+                },
+            }
+        },
+    }
+    decoded = _decode_mcp_arguments(original, {"body": '{"first":{"value":"text"},"second":{"value":3}}'})
+    assert decoded == {"body": {"first": {"value": "text"}, "second": {"value": 3}}}
