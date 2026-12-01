@@ -140,6 +140,34 @@ if marker not in content:
         anchor,
     ])
     path.write_text(content.replace(anchor, route, 1))
+
+# ChatterMate's generated catch-all enables on-demand TLS for verified Help
+# Center custom domains. FreeITSM is a separate, explicitly configured host and
+# should use ordinary HTTPS automation instead of that verification endpoint.
+content = path.read_text()
+catch_all_start = content.find("https:// {")
+if catch_all_start >= 0:
+    block_start = content.rfind("\n", 0, catch_all_start) + 1
+    previous_end = max(0, block_start - 1)
+    previous_start = content.rfind("\n", 0, previous_end) + 1
+    if content[previous_start:previous_end].strip() == "# Certificates are issued on demand, but only for hostnames the backend approves.":
+        block_start = previous_start
+    depth = 0
+    block_end = None
+    for index in range(catch_all_start, len(content)):
+        if content[index] == "{":
+            depth += 1
+        elif content[index] == "}":
+            depth -= 1
+            if depth == 0:
+                block_end = index + 1
+                break
+    if block_end is None:
+        raise SystemExit("Could not safely remove the generated Caddy TLS catch-all.")
+    if block_end < len(content) and content[block_end] == "\n":
+        block_end += 1
+    content = content[:block_start] + content[block_end:]
+    path.write_text(content)
 PY
 
 chattermate_compose="$root/chattermate/docker-compose.yml"
