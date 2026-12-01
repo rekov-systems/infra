@@ -4,6 +4,7 @@
 import base64
 import json
 import os
+import socket
 import ssl
 import sys
 import time
@@ -52,6 +53,25 @@ def wait_for(url, seconds=20):
     raise RuntimeError(f"Timed out waiting for {url} ({last_error})")
 
 
+def wait_for_certificate(seconds=180):
+    end = time.time() + seconds
+    last_error = "no response"
+    while time.time() < end:
+        try:
+            context = ssl.create_default_context()
+            with socket.create_connection(("127.0.0.1", 443), timeout=5) as sock:
+                with context.wrap_socket(sock, server_hostname=HOSTNAME) as tls:
+                    names = {value for kind, value in tls.getpeercert().get("subjectAltName", []) if kind == "DNS"}
+                    if HOSTNAME in names:
+                        print("Valid TLS certificate confirmed for mail.rekov.co.")
+                        return
+                    last_error = f"certificate does not cover {HOSTNAME}"
+        except Exception as exc:
+            last_error = str(exc)
+        time.sleep(5)
+    raise RuntimeError(f"Timed out waiting for a valid TLS certificate for {HOSTNAME}: {last_error}")
+
+
 def bootstrap(password):
     wait_for("http://127.0.0.1:8080/healthz/live")
     payload = {
@@ -74,6 +94,43 @@ def provision(password):
     if not domain_ids:
         raise RuntimeError(f"The Stalwart domain {DOMAIN} was not found")
     domain_id = domain_ids[0]
+
+    responses = request([["x:AcmeProvider/query", {}, "acme-providers"]], RECOVERY_USER, password)
+    provider_ids = []
+    for name, args, _tag in responses:
+        if name == "x:AcmeProvider/query":
+            provider_ids = args.get("ids", [])
+    providers = []
+    if provider_ids:
+        responses = request([["x:AcmeProvider/get", {"ids": provider_ids}, "get-acme-providers"]], RECOVERY_USER, password)
+        for name, args, _tag in responses:
+            if name == "x:AcmeProvider/get":
+                providers = args.get("list", [])
+    provider = next((item for item in providers if item.get("description") == "Rekov Let's Encrypt"), None)
+    if provider is None:
+        responses = request([["x:AcmeProvider/set", {"create": {"rekovLetsEncrypt": {
+            "description": "Rekov Let's Encrypt",
+            "contact": {"ops@rekov.co": True},
+            "challengeType": "TlsAlpn01",
+        }}}, "create-acme-provider"]], RECOVERY_USER, password)
+        for name, args, _tag in responses:
+            if name == "x:AcmeProvider/set":
+                provider_id = args.get("created", {}).get("rekovLetsEncrypt", {}).get("id")
+                if provider_id:
+                    provider = {"id": provider_id}
+        if provider is None:
+            raise RuntimeError("Stalwart did not return the Let's Encrypt provider id")
+    request([["x:AcmeProvider/set", {"update": {provider["id"]: {
+        "challengeType": "TlsAlpn01",
+    }}}, "set-acme-challenge"]], RECOVERY_USER, password)
+    request([["x:Domain/set", {"update": {domain_id: {
+        "certificateManagement": {
+            "@type": "Automatic",
+            "acmeProviderId": provider["id"],
+            "subjectAlternativeNames": {"mail": True},
+        },
+    }}}, "enable-acme-certificate"]], RECOVERY_USER, password)
+    print("Enabled automatic Let's Encrypt TLS for mail.rekov.co.")
 
     responses = request([["x:Account/query", {"filter": {"name": "ops", "domainId": domain_id}}, "ops-query"]], RECOVERY_USER, password)
     ops_ids = []
@@ -149,6 +206,7 @@ def provision(password):
         if name == "x:Action/set":
             print("UpdateApps result: " + json.dumps(args, sort_keys=True))
     wait_for(f"{BASE}/webmail/")
+    wait_for_certificate()
     responses = request([["x:Domain/get", {"ids": domain_ids, "properties": ["name", "dnsZoneFile"]}, "dns"]], RECOVERY_USER, password)
     for name, args, _tag in responses:
         if name == "x:Domain/get":
