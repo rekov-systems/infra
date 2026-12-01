@@ -85,6 +85,7 @@ if ! STALWART_ADMIN_PASSWORD="$admin_password" BULWARK_LITE_VERSION="$lite_versi
   echo "Stalwart provisioning failed; recent server log follows for diagnosis." >&2
   docker logs --tail 120 rekov-stalwart >&2 || true
   docker exec rekov-stalwart sh -c 'tail -n 120 /var/log/stalwart.log 2>/dev/null || true' >&2 || true
+  docker exec rekov-stalwart sh -c 'find /var/log /var/lib/stalwart -maxdepth 3 -type f 2>/dev/null | head -40' >&2 || true
   exit 1
 fi
 

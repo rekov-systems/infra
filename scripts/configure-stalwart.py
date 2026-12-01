@@ -125,7 +125,12 @@ def provision(password):
         responses = request([["x:Application/get", {"ids": app_ids}, "get-apps"]], RECOVERY_USER, password)
         for name, args, _tag in responses:
             if name == "x:Application/get":
-                existing = any(app.get("description") == "Bulwark Lite" for app in args.get("list", []))
+                apps = args.get("list", [])
+                print("Registered web applications: " + json.dumps([
+                    {key: app.get(key) for key in ("id", "description", "resourceUrl", "urlPrefix", "enabled")}
+                    for app in apps
+                ], sort_keys=True))
+                existing = any(app.get("description") == "Bulwark Lite" for app in apps)
     if not existing:
         request([["x:Application/set", {"create": {"bulwarkLite": {
             "description": "Bulwark Lite",
