@@ -142,10 +142,15 @@ jobs:
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
 
       - name: Stage the FreeITSM production configuration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
         run: |
           mkdir -p "$RUNNER_TEMP/rekov-support-deploy"
           cp support/freeitsm/docker-compose.yml "$RUNNER_TEMP/rekov-support-deploy/freeitsm-compose.yml"
           cp support/freeitsm/mcp-bridge/Dockerfile "$RUNNER_TEMP/rekov-support-deploy/mcp-bridge.Dockerfile"
+          cp deploy/caddy-cloudflare.Dockerfile "$RUNNER_TEMP/rekov-support-deploy/caddy-cloudflare.Dockerfile"
+          umask 077
+          printf 'CLOUDFLARE_API_TOKEN=%s\n' "$CLOUDFLARE_API_TOKEN" > "$RUNNER_TEMP/rekov-support-deploy/caddy.env"
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-support-deploy'
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \

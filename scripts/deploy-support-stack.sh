@@ -91,6 +91,11 @@ install -m 0644 /tmp/rekov-support-deploy/freeitsm-compose.yml \
   "$freeitsm_root/docker-compose.yml"
 install -m 0644 /tmp/rekov-support-deploy/mcp-bridge.Dockerfile \
   "$freeitsm_root/mcp-bridge/Dockerfile"
+install -d -m 0755 "$root/chattermate/caddy-cloudflare"
+install -m 0644 /tmp/rekov-support-deploy/caddy-cloudflare.Dockerfile \
+  "$root/chattermate/caddy-cloudflare/Dockerfile"
+install -m 0600 /tmp/rekov-support-deploy/caddy.env \
+  "$root/chattermate/.env.cloudflare"
 if [[ ! -s "$freeitsm_root/freeitsm.sql" ]]; then
   curl --fail --location --silent --show-error \
     "https://raw.githubusercontent.com/edmozley/freeitsm/v${freeitsm_version}/database/freeitsm.sql" \
@@ -164,13 +169,23 @@ if content.count(host_marker) != 1:
 host_block_start = content.index(host_marker)
 host_block_end = content.index("}", host_block_start)
 host_block = content[host_block_start:host_block_end]
-if "issuer acme" not in host_block:
+if "dns cloudflare" not in host_block:
     content = content.replace(
-        host_marker + "\n\tencode gzip",
-        host_marker + "\n\tencode gzip\n\ttls {\n\t\tissuer acme\n\t}",
+        "\t\tissuer acme",
+        "\t\tdns cloudflare {env.CLOUDFLARE_API_TOKEN}",
         1,
     )
     path.write_text(content)
+
+compose_path = path.parent / "docker-compose.yml"
+compose = compose_path.read_text()
+stock_caddy = "  caddy:\n    image: caddy:2-alpine\n"
+custom_caddy = "  caddy:\n    build:\n      context: ./caddy-cloudflare\n    image: rekov/caddy-cloudflare:2\n    env_file:\n      - .env.cloudflare\n"
+if "image: rekov/caddy-cloudflare:2" not in compose:
+    if compose.count(stock_caddy) != 1:
+        raise SystemExit("Could not safely configure the ChatterMate Caddy service.")
+    compose = compose.replace(stock_caddy, custom_caddy, 1)
+    compose_path.write_text(compose)
 catch_all_start = content.find("https:// {")
 if catch_all_start >= 0:
     block_start = content.rfind("\n", 0, catch_all_start) + 1
@@ -197,9 +212,10 @@ path.write_text(content)
 PY
 
 chattermate_compose="$root/chattermate/docker-compose.yml"
-docker compose -f "$chattermate_compose" exec -T caddy \
+docker compose -f "$chattermate_compose" build caddy
+docker compose -f "$chattermate_compose" run --rm --no-deps caddy \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker compose -f "$chattermate_compose" restart caddy
+docker compose -f "$chattermate_compose" up -d --force-recreate caddy
 
 for attempt in $(seq 1 24); do
   if curl --silent --output /dev/null --write-out '%{http_code}' \
