@@ -1,0 +1,42 @@
+name: Clean up verified Gemini MCP test task
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Load FreeITSM API key from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Delete only the exact temporary regression task
+        env:
+          FREEITSM_API_KEY: ${{ env.FREEITSM_API_KEY }}
+        run: |
+          set -euo pipefail
+          base='https://itsm.rekov.co/api/v1/tasks/1'
+          title="$(curl -fsS --header "Authorization: Bearer $FREEITSM_API_KEY" "$base" | jq -r '.data.title')"
+          expected='TEMP MCP Gemini verification 2026-12-01'
+          if [[ "$title" != "$expected" ]]; then
+            echo 'Task 1 no longer matches the exact temporary test title; refusing cleanup.'
+            exit 1
+          fi
+          status="$(curl -sS -o "$RUNNER_TEMP/freeitsm-delete.json" -w '%{http_code}' \
+            --request DELETE --header "Authorization: Bearer $FREEITSM_API_KEY" "$base")"
+          test "$status" = 200
+          verify="$(curl -sS -o /dev/null -w '%{http_code}' \
+            --header "Authorization: Bearer $FREEITSM_API_KEY" "$base")"
+          test "$verify" = 404
+          echo 'Deleted the exact temporary MCP regression task and verified it is absent.'
