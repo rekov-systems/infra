@@ -148,6 +148,16 @@ if marker not in content:
 # Center custom domains. FreeITSM is a separate, explicitly configured host and
 # uses the ACME issuer directly instead of that verification endpoint.
 content = path.read_text()
+on_demand_gate = "\n".join([
+    "\t# On-demand TLS gate: Caddy asks the backend whether a hostname is a Help",
+    "\t# Center host we actually serve before issuing a certificate for it.",
+    "\ton_demand_tls {",
+    "\t\task http://backend:8000/health/help-center-domain",
+    "\t}",
+])
+if content.count(on_demand_gate) > 1:
+    raise SystemExit("Found multiple generated Caddy on-demand TLS gates; refusing to edit them.")
+content = content.replace(on_demand_gate, "", 1)
 host_marker = "itsm.rekov.co {"
 if content.count(host_marker) != 1:
     raise SystemExit("Could not identify the FreeITSM Caddy site safely.")
