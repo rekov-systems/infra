@@ -89,8 +89,12 @@ jobs:
           docker compose -f /opt/rekov/freeitsm/docker-compose.yml ps
           printf '\nFREEITSM APP FROM CADDY NETWORK\n'
           docker exec chattermate-caddy-1 wget -S -O /dev/null -T 10 http://freeitsm-app/ 2>&1 | tail -12 || true
+          printf '\nCADDY CERTIFICATE FILE NAMES\n'
+          docker exec chattermate-caddy-1 sh -c 'find /data/caddy/certificates -type f -printf "%P\\n" 2>/dev/null | sort' || true
+          printf '\nHTTPS REQUEST FROM OCI\n'
+          curl -vk --max-time 20 https://itsm.rekov.co/ -o /dev/null 2>&1 | tail -20 || true
           printf '\nRECENT CADDY TLS LOGS\n'
-          docker logs --since 15m chattermate-caddy-1 2>&1 | tail -80
+          docker logs --since 3m chattermate-caddy-1 2>&1 | tail -100
           REMOTE
 
       - name: Read current support DNS only
