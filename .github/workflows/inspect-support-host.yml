@@ -121,9 +121,11 @@ jobs:
           for name in chattermate-backend-1 chattermate-ticket_investigator-1; do
             if docker inspect "$name" >/dev/null 2>&1; then
               echo "--- $name ---"
-              docker logs --since 8m "$name" 2>&1 | grep -E -B2 -A18 'Traceback|ERROR .*Chat agent error|ERROR .*MCP|Exception|Gemini.*(error|failed)' | tail -100 || true
+              docker logs --since 8m "$name" 2>&1 | grep -E 'Traceback|ERROR .*Chat agent error|ERROR .*MCP|Exception|Gemini.*(error|failed)|MCP tool FreeITSM loaded functions|MCP tool FreeITSM functions opted out|Added [0-9]+ MCP tools to agent' | tail -100 || true
             fi
           done
+          printf '\nRecent FreeITSM API operations (method and path only)\n'
+          docker logs --since 8m freeitsm-freeitsm-app-1 2>&1 | grep -E '"(GET|POST|PATCH|PUT|DELETE) /api/v1/' | sed -E 's/"(GET|POST|PATCH|PUT|DELETE) ([^ ?"]+)[^"]*"/"\1 \2"/' | tail -100 || true
           printf '\nMCP tools linked to the Deski conversation agent\n'
           docker exec -i chattermate-backend-1 python - <<'PY'
           from uuid import UUID
