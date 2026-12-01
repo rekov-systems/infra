@@ -94,6 +94,8 @@ jobs:
           printf '\nCADDY CERTIFICATE FILE NAMES\n'
           docker exec chattermate-caddy-1 sh -c 'find /data -type f -printf "%P\\n" 2>/dev/null | sort | head -40' || true
           printf '\nCADDY DNS MODULE AND TOKEN PRESENCE\n'
+          grep -n -A8 '^  caddy:' /opt/rekov/chattermate/docker-compose.yml
+          awk -F= '$1 == "CLOUDFLARE_API_TOKEN" {print "saved-token-length=" length($2)}' /opt/rekov/chattermate/.env.cloudflare || true
           docker exec chattermate-caddy-1 caddy list-modules | grep -F 'dns.providers.cloudflare' || true
           docker exec chattermate-caddy-1 sh -c 'test -n "$CLOUDFLARE_API_TOKEN" && echo token-present || echo token-missing'
           printf '\nCADDY TLS AUTOMATION POLICY\n'
