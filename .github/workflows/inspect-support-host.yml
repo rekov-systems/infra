@@ -78,6 +78,21 @@ jobs:
           printf '\nCONTAINERS\n'; docker ps -a --format '{{.Names}} | {{.Status}}'
           REMOTE
 
+      - name: Inspect FreeITSM routing and Caddy certificate state
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          printf 'CADDY ROUTE\n'
+          grep -n -A5 -B2 'itsm.rekov.co' /opt/rekov/chattermate/Caddyfile || true
+          printf '\nFREEITSM CONTAINERS\n'
+          docker compose -f /opt/rekov/freeitsm/docker-compose.yml ps
+          printf '\nFREEITSM APP FROM CADDY NETWORK\n'
+          docker exec chattermate-caddy-1 wget -S -O /dev/null -T 10 http://freeitsm-app/ 2>&1 | tail -12 || true
+          printf '\nRECENT CADDY TLS LOGS\n'
+          docker logs --since 15m chattermate-caddy-1 2>&1 | tail -80
+          REMOTE
+
       - name: Read current support DNS only
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
