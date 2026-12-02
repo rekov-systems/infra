@@ -127,42 +127,35 @@ jobs:
         run: |
           set -euo pipefail
           : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
-          raw="$RUNNER_TEMP/stalwart-mta-hooks.ndjson"
-          docker run --rm \
-            -e STALWART_URL=https://mail.rekov.co \
-            -e STALWART_USER=ops@rekov.co \
-            -e "STALWART_PASSWORD=$STALWART_ADMIN_PASSWORD" \
-            ghcr.io/stalwartlabs/cli query MtaHook --json > "$raw"
-          python3 - "$raw" <<'PY'
-          import json, re, sys
+          export STALWART_URL=https://mail.rekov.co
+          export STALWART_USER=ops@rekov.co
+          export STALWART_PASSWORD
+          python3 <<'PY'
+          import json, os, re, subprocess
           from urllib.parse import urlsplit
 
-          path = sys.argv[1]
-          count = 0
-          with open(path, encoding="utf-8") as source:
-              for line in source:
-                  line = line.strip()
-                  if not line:
-                      continue
-                  hook = json.loads(line)
-                  count += 1
-                  url = urlsplit(hook.get("url", ""))
-                  safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
-                  auth = hook.get("httpAuth") or {}
-                  print(json.dumps({
-                      "hook": count,
-                      "id": hook.get("id"),
-                      "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
-                      "enabled_expression": hook.get("enable"),
-                      "stages": hook.get("stages"),
-                      "http_auth_type": auth.get("@type", "unknown"),
-                      "temp_fail_on_error": hook.get("tempFailOnError"),
-                      "allow_invalid_certs": hook.get("allowInvalidCerts"),
-                  }, ensure_ascii=False))
-          if count == 0:
+          prefix = ["docker", "run", "--rm", "-e", "STALWART_URL", "-e", "STALWART_USER", "-e", "STALWART_PASSWORD", "ghcr.io/stalwartlabs/cli"]
+          query = subprocess.run(prefix + ["query", "MtaHook", "--json"], check=True, capture_output=True, text=True)
+          ids = [json.loads(line)["id"] for line in query.stdout.splitlines() if line.strip()]
+          for index, hook_id in enumerate(ids, 1):
+              result = subprocess.run(prefix + ["get", "MtaHook", hook_id, "--json"], check=True, capture_output=True, text=True)
+              hook = json.loads(result.stdout)
+              url = urlsplit(hook.get("url", ""))
+              safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
+              auth = hook.get("httpAuth") or {}
+              print(json.dumps({
+                  "hook": index,
+                  "id": hook_id,
+                  "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
+                  "enabled_expression": hook.get("enable"),
+                  "stages": hook.get("stages"),
+                  "http_auth_type": auth.get("@type", "unknown"),
+                  "temp_fail_on_error": hook.get("tempFailOnError"),
+                  "allow_invalid_certs": hook.get("allowInvalidCerts"),
+              }, ensure_ascii=False))
+          if not ids:
               print("No MTA Hook objects configured.")
           PY
-          rm -f "$raw"
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
