@@ -127,6 +127,10 @@ jobs:
         run: |
           set -euo pipefail
           : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
+          expected_email_account_id="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
+            "sudo docker exec chattermate-db-1 psql -U postgres -d chattermate -Atc \"SELECT id FROM channel_accounts WHERE channel_type='email' AND is_active=true AND lower(external_account_id)='contact@rekov.co' LIMIT 1\"")"
+          export EXPECTED_EMAIL_ACCOUNT_ID="$expected_email_account_id"
           export STALWART_URL=https://mail.rekov.co
           export STALWART_USER=ops@rekov.co
           export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
@@ -142,11 +146,13 @@ jobs:
               hook = json.loads(result.stdout)
               url = urlsplit(hook.get("url", ""))
               safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
+              endpoint_account_id = re.search(r"/stalwart/([0-9a-fA-F-]{36})/?$", url.path)
               auth = hook.get("httpAuth") or {}
               print(json.dumps({
                   "hook": index,
                   "id": hook_id,
                   "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
+                  "endpoint_matches_active_contact_inbox": bool(endpoint_account_id and endpoint_account_id.group(1).lower() == os.environ.get("EXPECTED_EMAIL_ACCOUNT_ID", "").lower()),
                   "enabled_expression": hook.get("enable"),
                   "stages": hook.get("stages"),
                   "http_auth_type": auth.get("@type", "unknown"),
@@ -160,7 +166,7 @@ jobs:
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
           printf '\nSTALWART MTA HOOK LOGS (redacted)\n'
-          docker logs --since 45m rekov-stalwart 2>&1 | \
+          docker logs --since 2h rekov-stalwart 2>&1 | \
             grep -Ei 'mta[- ]hook|hook.*(error|fail)|HTTP.*(401|403|404|5[0-9]{2})' | tail -80 | \
             sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
