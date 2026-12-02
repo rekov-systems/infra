@@ -13,6 +13,8 @@ services:
     build:
       context: ./stalwart-mta-source-0b015346
       dockerfile: Dockerfile.backend.prod
+      args:
+        BUILDPLATFORM: ${BUILDPLATFORM:-linux/amd64}
       labels:
         org.opencontainers.image.source: https://github.com/chattermate/chattermate.chat
         org.opencontainers.image.version: 1.0.35-stalwart-mta
