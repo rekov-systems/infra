@@ -67,8 +67,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: npm
-          cache-dependency-path: ${{ runner.temp }}/chattermate-source/frontend/package-lock.json
 
       - name: Verify frontend integration changes
         run: |
