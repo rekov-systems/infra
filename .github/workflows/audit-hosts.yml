@@ -141,6 +141,17 @@ jobs:
           prefix = ["docker", "run", "--rm", "-e", "STALWART_URL", "-e", "STALWART_USER", "-e", "STALWART_PASSWORD", "ghcr.io/stalwartlabs/cli"]
           query = subprocess.run(prefix + ["query", "MtaHook", "--json"], check=True, capture_output=True, text=True)
           ids = [json.loads(line)["id"] for line in query.stdout.splitlines() if line.strip()]
+          expected_id = os.environ.get("EXPECTED_EMAIL_ACCOUNT_ID", "")
+          db_secret = ""
+          if re.fullmatch(r"[0-9a-fA-F-]{36}", expected_id):
+              remote_sql = f"sudo docker exec chattermate-db-1 psql -U postgres -d chattermate -Atc \"SELECT webhook_secret FROM channel_accounts WHERE id='{expected_id}'\""
+              db_result = subprocess.run(
+                  ["ssh", "-i", os.path.join(os.environ["RUNNER_TEMP"], "oci_key"), "-o", "BatchMode=yes",
+                   "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentitiesOnly=yes",
+                   "ubuntu@" + os.environ["OCI_POS_IP"], remote_sql],
+                  check=True, capture_output=True, text=True,
+              )
+              db_secret = db_result.stdout.strip()
           for index, hook_id in enumerate(ids, 1):
               result = subprocess.run(prefix + ["get", "MtaHook", hook_id, "--json"], check=True, capture_output=True, text=True)
               hook = json.loads(result.stdout)
@@ -148,6 +159,8 @@ jobs:
               safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
               endpoint_account_id = re.search(r"/stalwart/([0-9a-fA-F-]{36})/?$", url.path)
               auth = hook.get("httpAuth") or {}
+              bearer = auth.get("bearerToken")
+              hook_secret = bearer.get("secret", "") if isinstance(bearer, dict) else ""
               probe = subprocess.run(
                   ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST",
                    "-H", "Content-Type: application/json", "--data", "{}", hook.get("url", "")],
@@ -162,6 +175,8 @@ jobs:
                   "enabled_expression": hook.get("enable"),
                   "stages": hook.get("stages"),
                   "http_auth_type": auth.get("@type", "unknown"),
+                  "hook_secret_present": bool(hook_secret),
+                  "hook_secret_matches_inbox_secret": bool(hook_secret and db_secret and hook_secret == db_secret),
                   "temp_fail_on_error": hook.get("tempFailOnError"),
                   "allow_invalid_certs": hook.get("allowInvalidCerts"),
               }, ensure_ascii=False))
