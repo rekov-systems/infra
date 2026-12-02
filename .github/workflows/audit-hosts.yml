@@ -120,6 +120,49 @@ jobs:
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
           REMOTE
+
+      - name: Inspect active Stalwart MTA Hook configuration (read-only)
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
+          raw="$RUNNER_TEMP/stalwart-mta-hooks.ndjson"
+          docker run --rm \
+            -e STALWART_URL=https://mail.rekov.co \
+            -e STALWART_USER=ops@rekov.co \
+            -e STALWART_PASSWORD \
+            ghcr.io/stalwartlabs/cli query MtaHook --json > "$raw"
+          python3 - "$raw" <<'PY'
+          import json, re, sys
+          from urllib.parse import urlsplit
+
+          path = sys.argv[1]
+          count = 0
+          with open(path, encoding="utf-8") as source:
+              for line in source:
+                  line = line.strip()
+                  if not line:
+                      continue
+                  hook = json.loads(line)
+                  count += 1
+                  url = urlsplit(hook.get("url", ""))
+                  safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
+                  auth = hook.get("httpAuth") or {}
+                  print(json.dumps({
+                      "hook": count,
+                      "id": hook.get("id"),
+                      "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
+                      "enabled_expression": hook.get("enable"),
+                      "stages": hook.get("stages"),
+                      "http_auth_type": auth.get("@type", "unknown"),
+                      "temp_fail_on_error": hook.get("tempFailOnError"),
+                      "allow_invalid_certs": hook.get("allowInvalidCerts"),
+                  }, ensure_ascii=False))
+          if count == 0:
+              print("No MTA Hook objects configured.")
+          PY
+          rm -f "$raw"
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
