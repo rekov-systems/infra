@@ -8,6 +8,7 @@ import socket
 import ssl
 import sys
 import time
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -77,6 +78,24 @@ def wait_for_certificate(seconds=180):
             last_error = str(exc)
         time.sleep(5)
     raise RuntimeError(f"Timed out waiting for a valid TLS certificate for {HOSTNAME}: {last_error}")
+
+
+def verify_routes():
+    expected = {
+        "/": "/webmail/",
+        "/admin": "/admin/",
+        "/account": "/account/",
+        "/webmail": "/webmail/",
+    }
+    for path, expected_path in expected.items():
+        req = urllib.request.Request(f"{BASE}{path}", headers={"Host": HOSTNAME})
+        with urllib.request.urlopen(req, context=ssl._create_unverified_context(), timeout=10) as response:
+            actual_path = urllib.parse.urlsplit(response.geturl()).path
+        if actual_path != expected_path:
+            raise RuntimeError(f"URL {path} ended at {actual_path}; expected {expected_path}")
+    for path in ("/webmail/", "/admin/", "/account/"):
+        wait_for(f"{BASE}{path}")
+    print("Verified webmail root and canonical admin/account/webmail routes.")
 
 
 def bootstrap(password):
@@ -282,6 +301,7 @@ def provision(password):
             print("UpdateApps result: " + json.dumps(args, sort_keys=True))
     wait_for(f"{BASE}/webmail/")
     wait_for_certificate()
+    verify_routes()
     responses = request([["x:Domain/get", {"ids": domain_ids, "properties": ["name", "dnsZoneFile"]}, "dns"]], RECOVERY_USER, password)
     for name, args, _tag in responses:
         if name == "x:Domain/get":
