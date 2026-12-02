@@ -1,0 +1,710 @@
+diff --git a/backend/app/api/channels/accounts.py b/backend/app/api/channels/accounts.py
+index d41de2c5..98531b71 100644
+--- a/backend/app/api/channels/accounts.py
++++ b/backend/app/api/channels/accounts.py
+@@ -86,0 +87,4 @@ def to_account_out(
++    if include_webhook_url and account.channel_type == ChannelType.EMAIL.value:
++        base = webhooks_base_url()
++        out.stalwart_mta_hook_url = f"{base}/email/stalwart/{account.id}"
++        out.stalwart_mta_hook_token = account.webhook_secret
+diff --git a/backend/app/api/webhooks/email.py b/backend/app/api/webhooks/email.py
+index 6a8e1e36..42ce7935 100644
+--- a/backend/app/api/webhooks/email.py
++++ b/backend/app/api/webhooks/email.py
+@@ -16,0 +17,3 @@ limitations under the License.
++import asyncio
++import hmac
++import json
+@@ -19 +22 @@ from uuid import UUID
+-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
++from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
+@@ -26 +29 @@ from app.core.logger import get_logger
+-from app.database import get_db
++from app.database import get_db, release_connection
+@@ -78,0 +82,41 @@ async def email_webhook(
++
++
++@router.post("/stalwart/{account_id}")
++async def stalwart_mta_hook(
++    account_id: UUID,
++    request: Request,
++    authorization: str = Header(""),
++    db: Session = Depends(get_db),
++):
++    """Accept Stalwart's DATA-stage MTA Hook protocol and persist it first.
++
++    The account in the URL is the credential scope. Messages are routed to any
++    active email inbox in the same organization that appears in the SMTP
++    envelope recipients, so one hook can serve several connected mailboxes.
++    """
++    account = ChannelAccountRepository(db).get_by_id(account_id)
++    if account is None or account.channel_type != ChannelType.EMAIL.value or not account.is_active:
++        raise HTTPException(status_code=404, detail="Unknown email integration")
++    scheme, _, token = authorization.partition(" ")
++    if scheme.lower() != "bearer" or not token or not hmac.compare_digest(token, account.webhook_secret):
++        raise HTTPException(status_code=401, detail="Invalid bearer token")
++    organization_id = account.organization_id
++    release_connection(db)
++    try:
++        raw_body = await request.body()
++        if len(raw_body) > 32 * 1024 * 1024:
++            raise HTTPException(status_code=413, detail="Stalwart JSON request exceeds 32 MiB")
++        payload = json.loads(raw_body)
++        context = payload.get("context") if isinstance(payload, dict) else None
++        if not isinstance(context, dict) or context.get("stage") != "data":
++            # Hooks must be configured for DATA only. Other stages carry no
++            # complete message and are safely accepted without enqueueing.
++            return {"action": "accept"}
++        from app.services.stalwart_email_ingest import enqueue_payload, ensure_schema
++        await asyncio.to_thread(ensure_schema)
++        await asyncio.to_thread(enqueue_payload, payload, organization_id)
++    except (ValueError, TypeError) as exc:
++        raise HTTPException(status_code=400, detail=str(exc)) from exc
++    # The SMTP session is not held while the AI runs. PostgreSQL commit above
++    # makes an accepted event durable before Stalwart gets this response.
++    return {"action": "accept"}
+diff --git a/backend/app/channels/email.py b/backend/app/channels/email.py
+index bc9f39da..dbf3e2c8 100644
+--- a/backend/app/channels/email.py
++++ b/backend/app/channels/email.py
+@@ -198,0 +199 @@ class EmailAdapter(ChannelAdapter):
++        attachments = payload.get("attachments") or []
+@@ -200,0 +202,3 @@ class EmailAdapter(ChannelAdapter):
++        if not text and attachments:
++            names = [str(item.get("filename") or "attachment") for item in attachments]
++            text = "Email received with attachment(s): " + ", ".join(names)
+@@ -220 +224,5 @@ class EmailAdapter(ChannelAdapter):
+-                     "references": self._threading_header(payload, "References")},
++                     "references": self._threading_header(payload, "References"),
++                     "html": payload.get("html") or "",
++                     "attachments": payload.get("attachments") or [],
++                     "stalwart_mta_hook": bool(payload.get("stalwart_mta_hook"))},
++            attachments=attachments,
+diff --git a/backend/app/channels/stalwart_mta.py b/backend/app/channels/stalwart_mta.py
+new file mode 100644
+index 00000000..fda8bd40
+--- /dev/null
++++ b/backend/app/channels/stalwart_mta.py
+@@ -0,0 +1,113 @@
++"""Pure parsing helpers for Stalwart's DATA-stage MTA Hook protocol."""
++
++import base64
++import hashlib
++import re
++from email import policy
++from email.parser import BytesParser
++from email.utils import parseaddr
++from typing import Any
++
++MAX_MESSAGE_BYTES = 20 * 1024 * 1024
++
++
++def _addresses(value: Any) -> list[str]:
++    if isinstance(value, dict):
++        value = value.get("address", "")
++    if isinstance(value, list):
++        return [email for item in value for email in _addresses(item)]
++    _, address = parseaddr(str(value or ""))
++    return [address.lower()] if address and "@" in address else []
++
++
++def _header_pairs(headers: Any) -> dict[str, str]:
++    result: dict[str, str] = {}
++    if isinstance(headers, dict):
++        pairs = headers.items()
++    elif isinstance(headers, list):
++        pairs = (item for item in headers if isinstance(item, (list, tuple)) and len(item) >= 2)
++    else:
++        pairs = ()
++    for key, value in pairs:
++        name = str(key).strip().lower()
++        if name:
++            result[name] = result.get(name, "") + str(value).strip()
++    return result
++
++
++def _raw_message(message: dict, headers: dict[str, str]) -> bytes:
++    lines = []
++    for name, value in headers.items():
++        safe_value = re.sub(r"\r?\n[ \t]+", " ", value).replace("\r", "").replace("\n", " ")
++        lines.append(f"{name}: {safe_value}\r\n")
++    contents = message.get("contents", "")
++    if not isinstance(contents, str):
++        raise ValueError("MTA Hook message.contents must be text")
++    return ("".join(lines) + "\r\n" + contents).encode("utf-8", errors="replace")
++
++
++def normalize_stalwart_request(payload: dict) -> list[dict]:
++    """Return one MIME-decoded email item per SMTP envelope recipient."""
++    if not isinstance(payload, dict) or (payload.get("context") or {}).get("stage") != "data":
++        raise ValueError("Only Stalwart MTA Hook DATA-stage requests are supported")
++    envelope, message = payload.get("envelope") or {}, payload.get("message") or {}
++    if not isinstance(message, dict) or "contents" not in message:
++        raise ValueError("Stalwart DATA request is missing message.contents")
++    headers = _header_pairs(message.get("headers"))
++    raw = _raw_message(message, headers)
++    if len(raw) > MAX_MESSAGE_BYTES:
++        raise ValueError("Email exceeds the configured 20 MiB MTA intake limit")
++    parsed = BytesParser(policy=policy.default).parsebytes(raw)
++    sender = next(iter(_addresses(envelope.get("from")) or _addresses(headers.get("from"))), "")
++    recipients = _addresses(envelope.get("to"))
++    if not sender or not recipients:
++        return []
++
++    plain_parts, html_parts, attachments = [], [], []
++    for part in parsed.walk():
++        if part.is_multipart():
++            continue
++        content = part.get_payload(decode=True) or b""
++        filename = part.get_filename()
++        if part.get_content_disposition() == "attachment" or filename:
++            attachments.append({
++                "filename": filename or "attachment",
++                "content_type": part.get_content_type(),
++                "size": len(content),
++                "content_base64": base64.b64encode(content).decode("ascii"),
++            })
++            if part.get_content_type() == "text/plain" and len(content) <= 256 * 1024:
++                charset = part.get_content_charset() or "utf-8"
++                plain_parts.append(
++                    f"[Texto del adjunto {filename or 'attachment'}]\n"
++                    + content.decode(charset, errors="replace")
++                )
++            continue
++        charset = part.get_content_charset() or "utf-8"
++        decoded = content.decode(charset, errors="replace")
++        if part.get_content_type() == "text/plain":
++            plain_parts.append(decoded)
++        elif part.get_content_type() == "text/html":
++            html_parts.append(decoded)
++    plain, html = "\n\n".join(plain_parts).strip(), "\n\n".join(html_parts).strip()
++    if not plain and html:
++        plain = re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", html)).strip()
++    queue_id = str(((payload.get("context") or {}).get("queue") or {}).get("id", "")).strip()
++    if not queue_id:
++        queue_id = hashlib.sha256(raw).hexdigest()
++    item = {
++        "sender": sender,
++        "from_header": str(parsed.get("From", "")).strip(),
++        "message_id": str(parsed.get("Message-ID", "")).strip(),
++        "subject": str(parsed.get("Subject", "")),
++        "text": plain,
++        "html": html,
++        "in_reply_to": str(parsed.get("In-Reply-To", "")).strip(),
++        "references": str(parsed.get("References", "")).strip(),
++        "headers": {key: str(value) for key, value in parsed.items()},
++        "attachments": attachments,
++        "queue_id": queue_id,
++    }
++    if not plain and not attachments:
++        return []
++    return [{**item, "recipient": recipient} for recipient in dict.fromkeys(recipients)]
+diff --git a/backend/app/main.py b/backend/app/main.py
+index f2894409..271605e8 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -138,0 +139,4 @@ async def startup_event(api: FastAPI):
++    # Durable Stalwart MTA intake shares this backend and the existing
++    # PostgreSQL database; it does not add a service or container.
++    from app.services.stalwart_email_ingest import run_worker as run_stalwart_email_worker
++    api.state.stalwart_email_worker_task = asyncio.create_task(run_stalwart_email_worker())
+diff --git a/backend/app/models/schemas/channel.py b/backend/app/models/schemas/channel.py
+index 6668035a..5c8cbf37 100644
+--- a/backend/app/models/schemas/channel.py
++++ b/backend/app/models/schemas/channel.py
+@@ -39,0 +40,4 @@ class ChannelAccountOut(BaseModel):
++    # Stalwart DATA-stage MTA Hook setup; the bearer secret is shown only to
++    # organization admins in the Email integration settings.
++    stalwart_mta_hook_url: Optional[str] = None
++    stalwart_mta_hook_token: Optional[str] = None
+diff --git a/backend/app/services/channel_chat.py b/backend/app/services/channel_chat.py
+index 7835d9b3..657167da 100644
+--- a/backend/app/services/channel_chat.py
++++ b/backend/app/services/channel_chat.py
+@@ -225,0 +226,5 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
++        # Stalwart's durable queue owns retry state; propagate its failures so
++        # the job is rescheduled. Existing provider webhooks keep their
++        # historical log-and-return behavior.
++        if (inbound.profile or {}).get("stalwart_mta_hook"):
++            raise
+diff --git a/backend/app/services/channel_replies.py b/backend/app/services/channel_replies.py
+index ea9cf61b..16f48a4e 100644
+--- a/backend/app/services/channel_replies.py
++++ b/backend/app/services/channel_replies.py
+@@ -52,0 +53,7 @@ def inbound_attributes(inbound: InboundMessage, channel_type: str) -> dict:
++    if inbound.attachments:
++        attributes["email_attachments"] = [
++            {"filename": item.get("filename"),
++             "content_type": item.get("content_type"),
++             "size": item.get("size")}
++            for item in inbound.attachments
++        ]
+diff --git a/backend/app/services/stalwart_email_ingest.py b/backend/app/services/stalwart_email_ingest.py
+new file mode 100644
+index 00000000..9a1d048d
+--- /dev/null
++++ b/backend/app/services/stalwart_email_ingest.py
+@@ -0,0 +1,186 @@
++"""Durable intake for Stalwart DATA-stage MTA Hook requests.
++
++The SMTP request is acknowledged only after its normalized message has been
++committed to PostgreSQL. A small polling loop in the existing backend workers
++then hands it to ChatterMate's normal email channel pipeline.
++"""
++
++import asyncio
++import hashlib
++import json
++import time
++
++from sqlalchemy import text
++
++from app.database import SessionLocal, engine
++from app.core.logger import get_logger
++from app.channels.stalwart_mta import normalize_stalwart_request
++
++logger = get_logger(__name__)
++MAX_ATTEMPTS = 12
++POLL_SECONDS = 2
++RETENTION_SECONDS = 30 * 24 * 60 * 60
++
++
++def ensure_schema() -> None:
++    if engine.dialect.name != "postgresql":
++        return
++    with SessionLocal.begin() as db:
++        db.execute(text("""
++            CREATE TABLE IF NOT EXISTS email_mta_hook_jobs (
++                id BIGSERIAL PRIMARY KEY,
++                channel_account_id UUID NOT NULL REFERENCES channel_accounts(id) ON DELETE CASCADE,
++                dedupe_key TEXT NOT NULL UNIQUE,
++                payload JSONB NOT NULL,
++                status VARCHAR(16) NOT NULL DEFAULT 'pending',
++                attempts INTEGER NOT NULL DEFAULT 0,
++                available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
++                locked_at TIMESTAMPTZ,
++                last_error TEXT,
++                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
++                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
++            )
++        """))
++        db.execute(text("CREATE INDEX IF NOT EXISTS ix_email_mta_hook_jobs_due ON email_mta_hook_jobs(status, available_at)"))
++
++
++def enqueue_payload(payload: dict, organization_id) -> int:
++    normalized = normalize_stalwart_request(payload)
++    inserted = 0
++    with SessionLocal.begin() as db:
++        for item in normalized:
++            account_id = db.execute(text("""
++                SELECT id FROM channel_accounts
++                WHERE channel_type = 'email' AND is_active = true
++                  AND lower(external_account_id) = :recipient
++                  AND organization_id = :organization_id
++                LIMIT 1
++            """), {"recipient": item["recipient"], "organization_id": organization_id}).scalar_one_or_none()
++            if account_id is None:
++                continue
++            dedupe_key = hashlib.sha256(
++                f"{account_id}:{item['message_id'] or item['queue_id']}:{item['recipient']}".encode()
++            ).hexdigest()
++            result = db.execute(text("""
++                INSERT INTO email_mta_hook_jobs(channel_account_id, dedupe_key, payload)
++                VALUES (:account_id, :dedupe_key, CAST(:payload AS jsonb))
++                ON CONFLICT (dedupe_key) DO NOTHING
++            """), {"account_id": account_id, "dedupe_key": dedupe_key,
++                  "payload": json.dumps(item, ensure_ascii=False)})
++            inserted += result.rowcount or 0
++    return inserted
++
++
++def _claim_job() -> dict | None:
++    with SessionLocal.begin() as db:
++        row = db.execute(text("""
++            WITH candidate AS (
++                SELECT id FROM email_mta_hook_jobs
++                WHERE (status = 'pending' OR (status = 'retry' AND available_at <= now())
++                       OR (status = 'processing' AND locked_at < now() - interval '5 minutes'))
++                  AND attempts < :max_attempts
++                ORDER BY created_at
++                FOR UPDATE SKIP LOCKED LIMIT 1
++            )
++            UPDATE email_mta_hook_jobs j
++               SET status = 'processing', attempts = attempts + 1,
++                   locked_at = now(), updated_at = now()
++              FROM candidate c WHERE j.id = c.id
++            RETURNING j.id, j.channel_account_id, j.payload, j.attempts
++        """), {"max_attempts": MAX_ATTEMPTS}).mappings().first()
++        return dict(row) if row else None
++
++
++async def _process_job(job: dict) -> None:
++    try:
++        from app.channels import get_adapter
++        from app.models.channels import ChannelType
++        from app.services.channel_chat import process_channel_message
++
++        item = job["payload"]
++        # Ignore automated messages and self-echoes before entering the AI path.
++        headers = {str(k).lower(): str(v) for k, v in (item.get("headers") or {}).items()}
++        if (headers.get("auto-submitted", "no").lower() != "no"
++                or headers.get("precedence", "").lower() in {"bulk", "junk", "list", "auto_reply"}
++                or "x-auto-response-suppress" in headers):
++            _finish(job["id"])
++            return
++        with SessionLocal() as db:
++            org_addresses = db.execute(text("""
++                SELECT lower(source.external_account_id)
++                  FROM channel_accounts source
++                  JOIN channel_accounts scope ON scope.organization_id = source.organization_id
++                 WHERE scope.id = :account_id AND source.channel_type = 'email'
++            """), {"account_id": job["channel_account_id"]}).scalars().all()
++        if item.get("sender", "").lower() in set(org_addresses):
++            _finish(job["id"])
++            return
++        adapter = get_adapter(ChannelType.EMAIL.value)
++        normalized = {
++            "from": item.get("from_header") or item["sender"], "to": item["recipient"],
++            "subject": item.get("subject", ""), "text": item.get("text", ""),
++            "message_id": item.get("message_id", ""),
++            "in_reply_to": item.get("in_reply_to", ""),
++            "references": item.get("references", ""),
++            "attachments": item.get("attachments", []),
++            "headers": item.get("headers", {}),
++            "stalwart_mta_hook": True,
++        }
++        inbound = adapter.parse_inbound(normalized)
++        if inbound:
++            await process_channel_message(job["channel_account_id"], inbound[0])
++        _finish(job["id"])
++    except Exception as exc:
++        _retry(job["id"], job["attempts"], exc)
++
++
++def _finish(job_id: int) -> None:
++    with SessionLocal.begin() as db:
++        db.execute(text("UPDATE email_mta_hook_jobs SET status='done', locked_at=NULL, last_error=NULL, updated_at=now() WHERE id=:id"), {"id": job_id})
++
++
++def _prune_jobs() -> None:
++    with SessionLocal.begin() as db:
++        db.execute(text("""
++            DELETE FROM email_mta_hook_jobs
++             WHERE status IN ('done', 'failed')
++               AND updated_at < now() - make_interval(secs => :retention)
++        """), {"retention": RETENTION_SECONDS})
++
++
++def _retry(job_id: int, attempts: int, exc: Exception) -> None:
++    delay = min(3600, 2 ** min(attempts, 10))
++    status = "failed" if attempts >= MAX_ATTEMPTS else "retry"
++    with SessionLocal.begin() as db:
++        db.execute(text("""
++            UPDATE email_mta_hook_jobs
++               SET status=:status, locked_at=NULL,
++                   available_at=now() + make_interval(secs => :delay),
++                   last_error=:error, updated_at=now()
++             WHERE id=:id
++        """), {"id": job_id, "status": status, "delay": delay,
++              "error": str(exc)[:2000]})
++    logger.exception("Stalwart email job %s failed (attempt %s)", job_id, attempts)
++
++
++async def run_worker() -> None:
++    """Poll the existing PostgreSQL queue; no extra service/container needed."""
++    if engine.dialect.name != "postgresql":
++        return
++    await asyncio.to_thread(ensure_schema)
++    last_prune = time.monotonic()
++    while True:
++        try:
++            if time.monotonic() - last_prune >= 6 * 60 * 60:
++                await asyncio.to_thread(_prune_jobs)
++                last_prune = time.monotonic()
++            job = await asyncio.to_thread(_claim_job)
++            if job:
++                await _process_job(job)
++            else:
++                await asyncio.sleep(POLL_SECONDS)
++        except asyncio.CancelledError:
++            raise
++        except Exception:
++            logger.exception("Stalwart email queue poll failed")
++            await asyncio.sleep(POLL_SECONDS)
+diff --git a/backend/tests/api/test_stalwart_mta_webhook.py b/backend/tests/api/test_stalwart_mta_webhook.py
+new file mode 100644
+index 00000000..b9029d5c
+--- /dev/null
++++ b/backend/tests/api/test_stalwart_mta_webhook.py
+@@ -0,0 +1,72 @@
++"""Stalwart hook acknowledges only authenticated, accepted JSON requests."""
++
++from unittest.mock import patch
++
++import pytest
++from fastapi.testclient import TestClient
++
++from app.core.application import app
++from app.database import get_db
++from app.models.channels import ChannelType
++from app.repositories.channels import ChannelAccountRepository
++
++
++@pytest.fixture
++def public_client(db):
++    def override_db():
++        yield db
++
++    app.dependency_overrides[get_db] = override_db
++    try:
++        yield TestClient(app)
++    finally:
++        app.dependency_overrides.clear()
++
++
++@pytest.fixture
++def email_account(db, test_organization):
++    return ChannelAccountRepository(db).create_account(
++        organization_id=test_organization.id,
++        channel_type=ChannelType.EMAIL.value,
++        external_account_id="support@example.com",
++        credentials={},
++        display_name="Support",
++    )
++
++
++def test_mta_hook_requires_bearer_token(public_client, email_account):
++    response = public_client.post(
++        f"/api/v1/webhooks/email/stalwart/{email_account.id}",
++        json={"context": {"stage": "data"}},
++    )
++    assert response.status_code == 401
++
++
++def test_mta_hook_persists_before_accepting_and_ignores_other_stages(
++    public_client, email_account, monkeypatch
++):
++    payload = {
++        "context": {"stage": "data", "queue": {"id": "q-1"}},
++        "envelope": {"from": {"address": "customer@example.net"},
++                     "to": [{"address": "support@example.com"}]},
++        "message": {"headers": [["Subject", " Hi\r\n"]], "contents": "Hello"},
++    }
++    monkeypatch.setattr("app.services.stalwart_email_ingest.ensure_schema", lambda: None)
++    with patch("app.services.stalwart_email_ingest.enqueue_payload", return_value=1) as enqueue:
++        response = public_client.post(
++            f"/api/v1/webhooks/email/stalwart/{email_account.id}", json=payload,
++            headers={"Authorization": f"Bearer {email_account.webhook_secret}"},
++        )
++    assert response.status_code == 200
++    assert response.json() == {"action": "accept"}
++    enqueue.assert_called_once()
++
++    payload["context"]["stage"] = "rcpt"
++    with patch("app.services.stalwart_email_ingest.enqueue_payload") as enqueue:
++        response = public_client.post(
++            f"/api/v1/webhooks/email/stalwart/{email_account.id}", json=payload,
++            headers={"Authorization": f"Bearer {email_account.webhook_secret}"},
++        )
++    assert response.status_code == 200
++    assert response.json() == {"action": "accept"}
++    enqueue.assert_not_called()
+diff --git a/backend/tests/channels/test_stalwart_mta.py b/backend/tests/channels/test_stalwart_mta.py
+new file mode 100644
+index 00000000..00c69a87
+--- /dev/null
++++ b/backend/tests/channels/test_stalwart_mta.py
+@@ -0,0 +1,67 @@
++"""Regression coverage for Stalwart DATA-stage MIME normalization."""
++
++import base64
++import unittest
++
++from app.channels.stalwart_mta import normalize_stalwart_request
++
++
++class StalwartMtaParserTests(unittest.TestCase):
++    def test_extracts_headers_bodies_threading_and_attachment_for_each_recipient(self):
++        attachment = base64.b64encode(b"details from file").decode()
++        contents = (
++            "--bound\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
++            "Need help\r\n--bound\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
++            "<p>Need <b>help</b></p>\r\n--bound\r\n"
++            "Content-Type: text/plain; name=details.txt\r\n"
++            "Content-Disposition: attachment; filename=details.txt\r\n"
++            "Content-Transfer-Encoding: base64\r\n\r\n" + attachment + "\r\n--bound--\r\n"
++        )
++        payload = {
++            "context": {"stage": "data", "queue": {"id": "queue-1"}},
++            "envelope": {"from": {"address": "Customer <CUST@example.net>"},
++                         "to": [{"address": "help@rekov.co"}, {"address": "sales@rekov.co"}]},
++            "message": {"headers": [
++                ["From", " Customer <cust@example.net>\r\n"],
++                ["Subject", " Support question\r\n"],
++                ["Message-ID", " <mail-1@example.net>\r\n"],
++                ["In-Reply-To", " <prior@example.net>\r\n"],
++                ["Content-Type", " multipart/mixed; boundary=bound\r\n"],
++            ], "contents": contents},
++        }
++
++        result = normalize_stalwart_request(payload)
++        self.assertEqual([item["recipient"] for item in result], ["help@rekov.co", "sales@rekov.co"])
++        self.assertEqual(result[0]["sender"], "cust@example.net")
++        self.assertEqual(result[0]["message_id"], "<mail-1@example.net>")
++        self.assertEqual(result[0]["in_reply_to"], "<prior@example.net>")
++        self.assertEqual(result[0]["subject"], "Support question")
++        self.assertEqual(result[0]["text"], "Need help\n\n[Texto del adjunto details.txt]\ndetails from file")
++        self.assertIn("<p>Need <b>help</b></p>", result[0]["html"])
++        self.assertEqual(result[0]["attachments"][0]["filename"], "details.txt")
++        self.assertEqual(base64.b64decode(result[0]["attachments"][0]["content_base64"]), b"details from file")
++
++    def test_non_data_stage_is_rejected_by_parser(self):
++        with self.assertRaisesRegex(ValueError, "DATA-stage"):
++            normalize_stalwart_request({"context": {"stage": "rcpt"}})
++
++    def test_missing_envelope_recipients_does_not_enqueue(self):
++        payload = {"context": {"stage": "data"}, "envelope": {"from": {"address": "a@b.test"}, "to": []},
++                   "message": {"headers": [], "contents": "plain body"}}
++        self.assertEqual(normalize_stalwart_request(payload), [])
++
++    def test_attachment_only_message_keeps_a_processable_body(self):
++        payload = {
++            "context": {"stage": "data", "queue": {"id": "queue-attachment-only"}},
++            "envelope": {"from": {"address": "customer@example.net"},
++                         "to": [{"address": "support@rekov.co"}]},
++            "message": {"headers": [
++                ["Subject", " Log file\r\n"],
++                ["Content-Type", " application/octet-stream; name=error.log\r\n"],
++                ["Content-Disposition", " attachment; filename=error.log\r\n"],
++                ["Content-Transfer-Encoding", " base64\r\n"],
++            ], "contents": "ZXJyb3I6IGRvd24NCg=="},
++        }
++        result = normalize_stalwart_request(payload)
++        self.assertEqual(result[0]["attachments"][0]["filename"], "error.log")
++        self.assertEqual(base64.b64decode(result[0]["attachments"][0]["content_base64"]), b"error: down\r\n")
+diff --git a/backend/tests/services/test_stalwart_email_ingest.py b/backend/tests/services/test_stalwart_email_ingest.py
+new file mode 100644
+index 00000000..76776072
+--- /dev/null
++++ b/backend/tests/services/test_stalwart_email_ingest.py
+@@ -0,0 +1,47 @@
++"""Retry policy regression tests for the durable Stalwart queue."""
++
++from types import SimpleNamespace
++
++from app.services import stalwart_email_ingest as ingest
++
++
++class _FakeDatabase:
++    def __init__(self):
++        self.parameters = []
++
++    def execute(self, statement, parameters):
++        self.parameters.append(parameters)
++
++
++class _FakeTransaction:
++    def __init__(self, database):
++        self.database = database
++
++    def __enter__(self):
++        return self.database
++
++    def __exit__(self, *_):
++        return False
++
++
++def test_temporary_processing_failure_is_rescheduled_with_backoff(monkeypatch):
++    database = _FakeDatabase()
++    monkeypatch.setattr(ingest, "SessionLocal", SimpleNamespace(begin=lambda: _FakeTransaction(database)))
++    monkeypatch.setattr(ingest.logger, "exception", lambda *_args, **_kwargs: None)
++
++    ingest._retry(7, 3, RuntimeError("temporary database error"))
++
++    assert database.parameters[0]["status"] == "retry"
++    assert database.parameters[0]["delay"] == 8
++    assert database.parameters[0]["error"] == "temporary database error"
++
++
++def test_retry_limit_marks_job_failed(monkeypatch):
++    database = _FakeDatabase()
++    monkeypatch.setattr(ingest, "SessionLocal", SimpleNamespace(begin=lambda: _FakeTransaction(database)))
++    monkeypatch.setattr(ingest.logger, "exception", lambda *_args, **_kwargs: None)
++
++    ingest._retry(8, ingest.MAX_ATTEMPTS, RuntimeError("permanent failure"))
++
++    assert database.parameters[0]["status"] == "failed"
++    assert database.parameters[0]["delay"] == 1024
+diff --git a/frontend/src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts b/frontend/src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts
+new file mode 100644
+index 00000000..02507ecc
+--- /dev/null
++++ b/frontend/src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts
+@@ -0,0 +1,35 @@
++import { describe, expect, it, vi } from 'vitest'
++import { flushPromises, mount } from '@vue/test-utils'
++
++vi.mock('vue-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
++vi.mock('@/services/agent', () => ({
++  agentService: { getOrganizationAgents: vi.fn().mockResolvedValue([{ id: 'agent-1', name: 'Rekov' }]) },
++}))
++
++import ChannelConnectModal from '@/components/integrations/ChannelConnectModal.vue'
++
++describe('Stalwart email integration instructions', () => {
++  it('shows the per-account endpoint and bearer token in email manage mode', async () => {
++    const wrapper = mount(ChannelConnectModal, {
++      props: {
++        channel: 'email',
++        existingAccount: {
++          id: 'email-1', channel_type: 'email', external_account_id: 'support@rekov.co',
++          display_name: 'Rekov Support', is_active: true, agent_id: 'agent-1',
++          stalwart_mta_hook_url: 'https://support.rekov.co/api/v1/webhooks/email/stalwart/email-1',
++          stalwart_mta_hook_token: 'per-account-secret',
++        },
++      },
++      global: { stubs: { 'font-awesome-icon': true } },
++    })
++    await flushPromises()
++
++    expect(wrapper.text()).toContain('Stalwart MTA Hook')
++    expect(wrapper.text()).toContain('TempFail on Error enabled')
++    expect((wrapper.find('#cc-stalwart-hook-url').element as HTMLInputElement).value)
++      .toBe('https://support.rekov.co/api/v1/webhooks/email/stalwart/email-1')
++    expect((wrapper.find('#cc-stalwart-hook-token').element as HTMLInputElement).value)
++      .toBe('per-account-secret')
++    expect(wrapper.find('#cc-webhook-url').exists()).toBe(false)
++  })
++})
+diff --git a/frontend/src/components/integrations/ChannelConnectModal.vue b/frontend/src/components/integrations/ChannelConnectModal.vue
+index be74b558..78fc9115 100644
+--- a/frontend/src/components/integrations/ChannelConnectModal.vue
++++ b/frontend/src/components/integrations/ChannelConnectModal.vue
+@@ -224 +224 @@ const saveAgent = async () => {
+-        <CopyField v-if="account.webhook_url" class="cc-field" field-id="cc-webhook-url"
++        <CopyField v-if="account.webhook_url && channel !== 'email'" class="cc-field" field-id="cc-webhook-url"
+@@ -226,0 +227,16 @@ const saveAgent = async () => {
++        <template v-if="channel === 'email' && account.stalwart_mta_hook_url">
++          <div class="cc-intro">
++            <strong>Stalwart MTA Hook</strong><br>
++            In Stalwart Admin, open Settings → MTA → Filters → MTA Hooks → Create. Set this endpoint,
++            choose DATA as the only stage, select Bearer authentication, paste the token below,
++            keep TempFail on Error enabled so Stalwart retries if ChatterMate cannot durably accept a message, and leave Allow Invalid Certs off. Save and enable the hook.
++            ChatterMate stores each message before returning <code>{"action":"accept"}</code>;
++            the AI reply is sent through this inbox's SMTP settings.
++          </div>
++          <CopyField class="cc-field" field-id="cc-stalwart-hook-url"
++                     label="Endpoint URL" name="Stalwart MTA Hook URL"
++                     :value="account.stalwart_mta_hook_url" />
++          <CopyField class="cc-field" field-id="cc-stalwart-hook-token"
++                     label="Bearer token" name="Stalwart MTA Hook bearer token"
++                     :value="account.stalwart_mta_hook_token || ''" />
++        </template>
+diff --git a/frontend/src/services/channels.ts b/frontend/src/services/channels.ts
+index ab4e8626..7f21aeed 100644
+--- a/frontend/src/services/channels.ts
++++ b/frontend/src/services/channels.ts
+@@ -119,0 +120,3 @@ export interface ChannelAccount {
++  /** Stalwart DATA-stage MTA Hook endpoint and its bearer credential. */
++  stalwart_mta_hook_url?: string
++  stalwart_mta_hook_token?: string

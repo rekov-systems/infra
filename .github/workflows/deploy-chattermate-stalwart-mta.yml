@@ -1,0 +1,127 @@
+name: Deploy ChatterMate Stalwart MTA support
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-support-oci
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Fetch the exact source revision used by production images
+        env:
+          CHATTERMATE_SOURCE_REVISION: 0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
+        run: |
+          source="$RUNNER_TEMP/chattermate-source"
+          mkdir -p "$source"
+          git -C "$source" init -q
+          git -C "$source" remote add origin https://github.com/chattermate/chattermate.chat.git
+          git -C "$source" fetch --quiet --depth=1 origin "$CHATTERMATE_SOURCE_REVISION"
+          git -C "$source" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$source" rev-parse HEAD)" = "$CHATTERMATE_SOURCE_REVISION"
+          git -C "$source" apply --check --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
+          git -C "$source" apply --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
+          printf 'source_revision=%s\n' "$CHATTERMATE_SOURCE_REVISION" > "$source/.rekov-build-metadata"
+          sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch" | awk '{print "patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
+          echo "$source" > "$RUNNER_TEMP/chattermate-source-path"
+
+      - name: Run ChatterMate MTA backend regression tests
+        env:
+          PYTHON_VERSION: '3.12'
+          NO_ENTERPRISE: '1'
+        run: |
+          source="$(cat "$RUNNER_TEMP/chattermate-source-path")"
+          python -m pip install --upgrade pip
+          python -m pip install -r "$source/backend/requirements.txt"
+          python -m pip install pytest pytest-asyncio httpx
+          cd "$source/backend"
+          PYTHONPATH="$source/backend" python -m pytest \
+            tests/channels/test_stalwart_mta.py \
+            tests/services/test_stalwart_email_ingest.py \
+            tests/api/test_stalwart_mta_webhook.py -q
+
+      - name: Run ChatterMate frontend tests and type check
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ runner.temp }}/chattermate-source/frontend/package-lock.json
+
+      - name: Verify frontend integration changes
+        run: |
+          source="$(cat "$RUNNER_TEMP/chattermate-source-path")"
+          cd "$source/frontend"
+          npm install --no-audit --no-fund
+          npm run test:unit -- src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts
+          npm run type-check
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI host from Terraform state
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Prepare SSH key
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Stage tested source and deployment files on OCI
+        run: |
+          source="$(cat "$RUNNER_TEMP/chattermate-source-path")"
+          tar -C "$source" --exclude=.git --exclude=node_modules --exclude=.env \
+            --exclude=__pycache__ --exclude=.pytest_cache --exclude=.coverage \
+            -czf "$RUNNER_TEMP/chattermate-source.tar.gz" .
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-stalwart-mta'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes \
+            "$RUNNER_TEMP/chattermate-source.tar.gz" \
+            overlays/chattermate/docker-compose.override.yml \
+            scripts/deploy-chattermate-stalwart-mta.sh \
+            "ubuntu@$OCI_POS_IP:/tmp/rekov-stalwart-mta/"
+
+      - name: Build and roll out the tested ChatterMate images
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
+            'sudo install -o root -g root -m 0755 /tmp/rekov-stalwart-mta/deploy-chattermate-stalwart-mta.sh /usr/local/sbin/deploy-chattermate-stalwart-mta && sudo mv /tmp/rekov-stalwart-mta/chattermate-source.tar.gz /tmp/chattermate-stalwart-mta-source.tar.gz && sudo mv /tmp/rekov-stalwart-mta/docker-compose.override.yml /tmp/chattermate-stalwart-mta-compose.override.yml && sudo /usr/local/sbin/deploy-chattermate-stalwart-mta'
