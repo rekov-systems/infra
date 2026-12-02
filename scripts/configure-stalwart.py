@@ -98,6 +98,25 @@ def verify_routes():
     print("Verified webmail root and canonical admin/account/webmail routes.")
 
 
+def wait_for_dns_txt(name, expected, seconds=360):
+    url = "https://cloudflare-dns.com/dns-query?" + urllib.parse.urlencode({"name": name, "type": "TXT"})
+    end = time.time() + seconds
+    last_value = "no TXT answer"
+    while time.time() < end:
+        try:
+            req = urllib.request.Request(url, headers={"Accept": "application/dns-json"})
+            with urllib.request.urlopen(req, timeout=10) as response:
+                answers = json.loads(response.read()).get("Answer", [])
+            values = [record.get("data", "") for record in answers if record.get("type") == 16]
+            if any(expected in value for value in values):
+                return
+            last_value = "; ".join(values) or "no TXT answer"
+        except Exception as exc:
+            last_value = str(exc)
+        time.sleep(5)
+    raise RuntimeError(f"Timed out waiting for {name} TXT value containing {expected!r}: {last_value}")
+
+
 def bootstrap(password):
     wait_for("http://127.0.0.1:8080/healthz/live")
     payload = {
@@ -226,6 +245,26 @@ def provision(password):
     }}}, "enable-acme-certificate"]], RECOVERY_USER, password)
     print("Enabled automatic Let's Encrypt TLS for mail and mail-configuration hostnames.")
 
+    dns_record_types = {
+        "autoConfig": True,
+        "autoConfigLegacy": True,
+        "autoDiscover": True,
+        "caa": True,
+        "dkim": True,
+        "dmarc": True,
+        "mtaSts": True,
+        "mx": True,
+        "spf": True,
+        "srv": True,
+        "tlsRpt": True,
+    }
+    request([["x:Task/set", {"create": {"refreshRekovDns": {
+        "@type": "DnsManagement",
+        "domainId": domain_id,
+        "updateRecords": dns_record_types,
+    }}}, "refresh-rekov-dns"]], RECOVERY_USER, password)
+    print("Queued a DNS refresh for all configured mail records.")
+
     responses = request([["x:Account/query", {"filter": {"name": "ops", "domainId": domain_id}}, "ops-query"]], RECOVERY_USER, password)
     ops_ids = []
     for name, args, _tag in responses:
@@ -302,6 +341,8 @@ def provision(password):
     wait_for(f"{BASE}/webmail/")
     wait_for_certificate()
     verify_routes()
+    wait_for_dns_txt("_dmarc.rekov.co", "rua=mailto:ops@rekov.co")
+    print("Verified DMARC reporting is delivered to ops@rekov.co.")
     responses = request([["x:Domain/get", {"ids": domain_ids, "properties": ["name", "dnsZoneFile"]}, "dns"]], RECOVERY_USER, password)
     for name, args, _tag in responses:
         if name == "x:Domain/get":
