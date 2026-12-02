@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_existing_contabo:
-        description: Confirmo instalar/configurar el correo en Contabo sin borrar datos ni cambiar DNS
+        description: Confirmo configurar el correo en Contabo y publicar sus registros DNS (incluido MX), sin borrar datos del servidor
         required: true
         type: boolean
         default: false
@@ -128,8 +128,22 @@ jobs:
           printf '%s' "$STALWART_ADMIN_PASSWORD" > "$RUNNER_TEMP/stalwart-admin-password"
           target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
           scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "$RUNNER_TEMP/stalwart-admin-password" "$target:/tmp/rekov-stalwart-admin-password"
+            -o IdentitiesOnly=yes -p "$RUNNER_TEMP/stalwart-admin-password" "$target:/tmp/rekov-stalwart-admin-password"
           rm -f "$RUNNER_TEMP/stalwart-admin-password"
+
+      - name: Stage the scoped Cloudflare DNS credential securely
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Cloudflare token must allow Zone Read and DNS Edit for rekov.co}"
+          umask 077
+          printf '%s' "$CLOUDFLARE_API_TOKEN" > "$RUNNER_TEMP/stalwart-cloudflare-token"
+          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+          scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes -p "$RUNNER_TEMP/stalwart-cloudflare-token" "$target:/tmp/rekov-stalwart-cloudflare-token"
+          rm -f "$RUNNER_TEMP/stalwart-cloudflare-token"
 
       - name: Install and configure Stalwart + Bulwark Lite automatically
         env:
@@ -143,8 +157,36 @@ jobs:
              sudo install -m 0644 /tmp/docker-compose.yml /opt/rekov/stalwart/docker-compose.yml && \
              sudo install -m 0755 /tmp/configure-stalwart.py /opt/rekov/stalwart/configure-stalwart.py && \
              sudo install -m 0600 /tmp/rekov-stalwart-admin-password /opt/rekov/stalwart/admin-password && \
+             sudo install -m 0600 /tmp/rekov-stalwart-cloudflare-token /opt/rekov/stalwart/cloudflare-api-token && \
              sudo rm -f /tmp/rekov-stalwart-admin-password && \
-             sudo env STALWART_ADMIN_PASSWORD_FILE=/opt/rekov/stalwart/admin-password bash /tmp/deploy-stalwart-contabo.sh' \
+             sudo rm -f /tmp/rekov-stalwart-cloudflare-token && \
+             sudo env STALWART_ADMIN_PASSWORD_FILE=/opt/rekov/stalwart/admin-password CLOUDFLARE_API_TOKEN_FILE=/opt/rekov/stalwart/cloudflare-api-token bash /tmp/deploy-stalwart-contabo.sh' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify mail entry points and MX publication
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            answer="$(curl -fsS -H 'accept: application/dns-json' \
+              'https://cloudflare-dns.com/dns-query?name=rekov.co&type=MX' || true)"
+            if jq -e '.Answer[]? | select(.type == 15 and (.data | test("mail\\.rekov\\.co\\.?$"; "i")))' <<<"$answer" >/dev/null 2>&1; then
+              break
+            fi
+            if [[ "$attempt" == 36 ]]; then
+              echo 'MX for rekov.co did not publish as mail.rekov.co.' >&2
+              exit 1
+            fi
+            sleep 5
+          done
+
+          root_headers="$(curl -fsS -D - -o /dev/null --max-time 15 https://mail.rekov.co/)"
+          grep -qi '^location: /webmail/' <<<"$root_headers"
+          for path in admin account webmail; do
+            headers="$(curl -fsS -D - -o /dev/null --max-time 15 "https://mail.rekov.co/$path")"
+            grep -qi "^location: /$path/" <<<"$headers"
+            curl -fsS -o /dev/null --max-time 15 "https://mail.rekov.co/$path/"
+          done
+          echo 'Webmail root, canonical slash redirects, admin/account routes and MX verified.' \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show next steps
@@ -152,10 +194,11 @@ jobs:
           cat <<'NOTE'
           Stalwart's first-run setup, admin account, and Bulwark Lite installation completed automatically.
           The workflow configured UFW and any Contabo firewall attached to the VPS, set IPv4 PTR when available,
-          but did not change DNS/MX or old mail data.
+          and enabled automatic Cloudflare DNS management for MX, SPF, DKIM, DMARC, TLS reporting,
+          autoconfiguration and related records. It does not delete mailbox data.
 
-          Add the DNS records printed by the deployment to the mail domain. Use DNS-only records, not the
-          orange Cloudflare proxy. After DNS propagation and TLS issuance, use:
-          https://mail.rekov.co/admin/ and https://mail.rekov.co/webmail/
+          The Cloudflare token must be scoped to Zone Read and DNS Edit for rekov.co. Mail protocol records
+          are DNS-only. After propagation and TLS issuance, open https://mail.rekov.co/ for webmail,
+          https://mail.rekov.co/admin/ for server administration, or https://mail.rekov.co/account/ for account settings.
           Login: ops@rekov.co. Password: Infisical secret STALWART_ADMIN_PASSWORD.
           NOTE

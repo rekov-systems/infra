@@ -12,7 +12,11 @@ fi
 
 : "${STALWART_ADMIN_PASSWORD_FILE:?Workflow must stage the admin password file}"
 [[ -s "$STALWART_ADMIN_PASSWORD_FILE" ]] || { echo "Admin password file is empty" >&2; exit 72; }
+[ -n "${CLOUDFLARE_API_TOKEN_FILE:-}" ] || { echo "Workflow must stage the Cloudflare DNS token file" >&2; exit 72; }
+[[ -s "$CLOUDFLARE_API_TOKEN_FILE" ]] || { echo "Cloudflare DNS token file is empty" >&2; exit 72; }
+trap 'rm -f "$root/bootstrap.override.yml" "$STALWART_ADMIN_PASSWORD_FILE" "$CLOUDFLARE_API_TOKEN_FILE"' EXIT
 admin_password="$(cat "$STALWART_ADMIN_PASSWORD_FILE")"
+cloudflare_token="$(cat "$CLOUDFLARE_API_TOKEN_FILE")"
 if [[ ${#admin_password} -lt 16 || "$admin_password" == *$'\n'* ]]; then
   echo "STALWART_ADMIN_PASSWORD must be at least 16 characters and single-line." >&2
   exit 72
@@ -81,7 +85,7 @@ if ! "${compose[@]}" exec -T stalwart test -s /etc/stalwart/config.json 2>/dev/n
   "${compose[@]}" restart stalwart
 fi
 
-if ! STALWART_ADMIN_PASSWORD="$admin_password" BULWARK_LITE_VERSION="$lite_version" python3 "$root/configure-stalwart.py" provision; then
+if ! STALWART_ADMIN_PASSWORD="$admin_password" CLOUDFLARE_API_TOKEN="$cloudflare_token" BULWARK_LITE_VERSION="$lite_version" python3 "$root/configure-stalwart.py" provision; then
   echo "Stalwart provisioning failed; recent server log follows for diagnosis." >&2
   docker logs --tail 120 rekov-stalwart >&2 || true
   docker exec rekov-stalwart sh -c 'tail -n 120 /var/log/stalwart.log 2>/dev/null || true' >&2 || true
@@ -90,10 +94,11 @@ if ! STALWART_ADMIN_PASSWORD="$admin_password" BULWARK_LITE_VERSION="$lite_versi
 fi
 
 # Remove the recovery credential from the live service and the host immediately.
-rm -f "$root/bootstrap.override.yml" "$STALWART_ADMIN_PASSWORD_FILE"
+rm -f "$root/bootstrap.override.yml" "$STALWART_ADMIN_PASSWORD_FILE" "$CLOUDFLARE_API_TOKEN_FILE"
+unset admin_password cloudflare_token
 docker compose -f "$root/docker-compose.yml" up -d
 
-echo "Stalwart and Bulwark Lite are configured. Admin UI: https://mail.rekov.co/admin/"
-echo "Webmail: https://mail.rekov.co/webmail/"
+echo "Stalwart and Bulwark Lite are configured. Webmail: https://mail.rekov.co/"
+echo "Admin UI: https://mail.rekov.co/admin/; account settings: https://mail.rekov.co/account/"
 echo "Login: ops@rekov.co; password is the STALWART_ADMIN_PASSWORD secret in Infisical."
-echo "The DNS zone file was printed above for publication at the DNS provider."
+echo "Stalwart automatically manages Rekov mail DNS through the Cloudflare API."

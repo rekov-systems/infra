@@ -16,6 +16,13 @@ DOMAIN = "rekov.co"
 RECOVERY_USER = "recoveryadmin"
 BASE = "https://127.0.0.1"
 CONTEXT = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+CERTIFICATE_HOSTS = {
+    "mail.rekov.co",
+    "autoconfig.rekov.co",
+    "autodiscover.rekov.co",
+    "mta-sts.rekov.co",
+    "ua-auto-config.rekov.co",
+}
 
 
 def request(method_calls, username, password, base=BASE):
@@ -62,10 +69,10 @@ def wait_for_certificate(seconds=180):
             with socket.create_connection(("127.0.0.1", 443), timeout=5) as sock:
                 with context.wrap_socket(sock, server_hostname=HOSTNAME) as tls:
                     names = {value for kind, value in tls.getpeercert().get("subjectAltName", []) if kind == "DNS"}
-                    if HOSTNAME in names:
-                        print("Valid TLS certificate confirmed for mail.rekov.co.")
+                    if CERTIFICATE_HOSTS.issubset(names):
+                        print("Valid TLS certificate confirmed for mail and automatic mail configuration hosts.")
                         return
-                    last_error = f"certificate does not cover {HOSTNAME}"
+            last_error = "certificate is missing one or more mail configuration hostnames"
         except Exception as exc:
             last_error = str(exc)
         time.sleep(5)
@@ -123,14 +130,81 @@ def provision(password):
     request([["x:AcmeProvider/set", {"update": {provider["id"]: {
         "challengeType": "TlsAlpn01",
     }}}, "set-acme-challenge"]], RECOVERY_USER, password)
+    # Keep the account's everyday URL useful: bare mail.rekov.co opens Bulwark.
+    request([["x:Http/set", {"update": {"singleton": {
+        "redirectRoot": "/webmail/",
+    }}}, "set-webmail-root"]], RECOVERY_USER, password)
+    request([["x:Action/set", {"create": {"reloadHttpSettings": {
+        "@type": "ReloadSettings",
+    }}}, "reload-http-settings"]], RECOVERY_USER, password)
+    print("Configured the hostname root to open Bulwark at /webmail/.")
+
+    cloudflare_token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    if len(cloudflare_token) < 20:
+        raise RuntimeError("CLOUDFLARE_API_TOKEN is required to enable automatic Rekov DNS management")
+    responses = request([["x:DnsServer/query", {}, "dns-servers"]], RECOVERY_USER, password)
+    dns_server_ids = []
+    for name, args, _tag in responses:
+        if name == "x:DnsServer/query":
+            dns_server_ids = args.get("ids", [])
+    dns_servers = []
+    if dns_server_ids:
+        responses = request([["x:DnsServer/get", {"ids": dns_server_ids}, "get-dns-servers"]], RECOVERY_USER, password)
+        for name, args, _tag in responses:
+            if name == "x:DnsServer/get":
+                dns_servers = args.get("list", [])
+    dns_server = next((item for item in dns_servers if item.get("description") == "Rekov Cloudflare DNS"), None)
+    provider_config = {
+        "@type": "Cloudflare",
+        "description": "Rekov Cloudflare DNS",
+        "secret": {"@type": "Value", "secret": cloudflare_token},
+    }
+    if dns_server:
+        dns_server_id = dns_server["id"]
+        request([["x:DnsServer/set", {"update": {dns_server_id: provider_config}}, "update-dns-provider"]], RECOVERY_USER, password)
+    else:
+        responses = request([["x:DnsServer/set", {"create": {"rekovCloudflare": provider_config}}, "create-dns-provider"]], RECOVERY_USER, password)
+        dns_server_id = None
+        for name, args, _tag in responses:
+            if name == "x:DnsServer/set":
+                dns_server_id = args.get("created", {}).get("rekovCloudflare", {}).get("id")
+        if not dns_server_id:
+            raise RuntimeError("Stalwart did not return the Cloudflare DNS provider id")
+    request([["x:Domain/set", {"update": {domain_id: {
+        "dnsManagement": {
+            "@type": "Automatic",
+            "dnsServerId": dns_server_id,
+            "publishRecords": {
+                "autoConfig": True,
+                "autoConfigLegacy": True,
+                "autoDiscover": True,
+                "caa": True,
+                "dkim": True,
+                "dmarc": True,
+                "mtaSts": True,
+                "mx": True,
+                "spf": True,
+                "srv": True,
+                "tlsRpt": True,
+            },
+        },
+    }}}, "enable-automatic-dns"]], RECOVERY_USER, password)
+    print("Enabled Stalwart automatic Cloudflare DNS management for Rekov Systems.")
+
     request([["x:Domain/set", {"update": {domain_id: {
         "certificateManagement": {
             "@type": "Automatic",
             "acmeProviderId": provider["id"],
-            "subjectAlternativeNames": {"mail": True},
+            "subjectAlternativeNames": {
+                "mail": True,
+                "autoconfig": True,
+                "autodiscover": True,
+                "mta-sts": True,
+                "ua-auto-config": True,
+            },
         },
     }}}, "enable-acme-certificate"]], RECOVERY_USER, password)
-    print("Enabled automatic Let's Encrypt TLS for mail.rekov.co.")
+    print("Enabled automatic Let's Encrypt TLS for mail and mail-configuration hostnames.")
 
     responses = request([["x:Account/query", {"filter": {"name": "ops", "domainId": domain_id}}, "ops-query"]], RECOVERY_USER, password)
     ops_ids = []
@@ -212,7 +286,12 @@ def provision(password):
         if name == "x:Domain/get":
             for domain in args.get("list", []):
                 if domain.get("name") == DOMAIN:
-                    print("DNS records to enter at the DNS provider:\n" + domain.get("dnsZoneFile", ""))
+                    zone_file = domain.get("dnsZoneFile", "")
+                    if zone_file:
+                        path = os.environ.get("STALWART_DNS_ZONE_FILE", "/opt/rekov/stalwart/dns-zone-file.txt")
+                        with open(path, "w", encoding="utf-8") as output:
+                            output.write(zone_file)
+                    print("Stalwart DNS zone records are managed automatically through Cloudflare.")
 
 
 def main():
