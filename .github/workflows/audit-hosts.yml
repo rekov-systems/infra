@@ -1,4 +1,4 @@
-name: Diagnose mail intake (read-only)
+name: Apply mail hook settings and diagnose intake
 
 on:
   workflow_dispatch:
@@ -121,7 +121,20 @@ jobs:
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
           REMOTE
 
-      - name: Inspect Stalwart MTA Hook configuration and recent execution logs (read-only)
+      - name: Reload saved Stalwart settings without restarting mail service
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the Stalwart settings reload}"
+          export STALWART_URL=https://mail.rekov.co
+          export STALWART_USER=ops@rekov.co
+          export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
+          docker run --rm -e STALWART_URL -e STALWART_USER -e STALWART_PASSWORD \
+            ghcr.io/stalwartlabs/cli create Action/ReloadSettings
+          echo "Stalwart accepted ReloadSettings; no container restart was performed."
+
+      - name: Inspect Stalwart MTA Hook configuration and recent execution logs
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
