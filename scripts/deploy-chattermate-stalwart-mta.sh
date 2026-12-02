@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly expected_host="rekov-control"
+readonly root="/opt/rekov/chattermate"
+readonly source_dir="$root/stalwart-mta-source-0b015346"
+readonly staged_archive="/tmp/chattermate-stalwart-mta-source.tar.gz"
+readonly staged_override="/tmp/chattermate-stalwart-mta-compose.override.yml"
+readonly override="$root/docker-compose.override.yml"
+readonly backup_override="/tmp/chattermate-stalwart-mta-compose.override.previous"
+readonly backend_image="rekov/chattermate-backend:1.0.35-stalwart-mta"
+readonly frontend_image="rekov/chattermate-frontend:1.0.35-stalwart-mta"
+readonly compose=(docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override")
+readonly services=(backend frontend knowledge_processor crm_sync ticket_investigator)
+
+if [[ "$(hostname)" != "$expected_host" ]]; then
+  echo "Refusing ChatterMate rebuild on unexpected host." >&2
+  exit 70
+fi
+for name in chattermate-backend-1 chattermate-frontend-1; do
+  docker inspect "$name" >/dev/null 2>&1 || {
+    echo "Expected running ChatterMate container $name was not found." >&2
+    exit 71
+  }
+  revision="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")"
+  version="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$name")"
+  if [[ "$revision" != "0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9" || "$version" != "1.0.35" ]]; then
+    echo "Refusing rebuild: $name is not the audited ChatterMate 1.0.35 source revision." >&2
+    exit 72
+  fi
+done
+
+memory_available="$(awk '/MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
+disk_available="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
+if (( memory_available < 6 * 1024 * 1024 * 1024 )); then
+  echo "Refusing build: less than 6 GiB RAM is available; current containers are untouched." >&2
+  exit 73
+fi
+if (( disk_available < 12 * 1024 * 1024 * 1024 )); then
+  echo "Refusing build: less than 12 GiB disk space is available; current containers are untouched." >&2
+  exit 74
+fi
+
+[[ -s "$staged_archive" && -s "$staged_override" ]] || {
+  echo "The tested ChatterMate source archive or compose override is missing." >&2
+  exit 75
+}
+install -d -m 0755 "$root"
+source_stage="${source_dir}.new"
+rm -rf "$source_stage"
+install -d -m 0755 "$source_stage"
+tar -xzf "$staged_archive" -C "$source_stage"
+grep -Fxq 'source_revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9' "$source_stage/.rekov-build-metadata" || {
+  echo "Source archive revision does not match the running ChatterMate source." >&2
+  exit 76
+}
+
+had_override=false
+old_backend_image=""
+old_frontend_image=""
+if docker image inspect "$backend_image" >/dev/null 2>&1; then
+  old_backend_image="$(docker image inspect --format '{{.Id}}' "$backend_image")"
+fi
+if docker image inspect "$frontend_image" >/dev/null 2>&1; then
+  old_frontend_image="$(docker image inspect --format '{{.Id}}' "$frontend_image")"
+fi
+if [[ -f "$override" ]]; then
+  cp -a "$override" "$backup_override"
+  had_override=true
+fi
+rollback() {
+  local rc=$?
+  trap - ERR
+  if [[ "$had_override" == true ]]; then
+    cp -a "$backup_override" "$override"
+  else
+    rm -f "$override"
+  fi
+  if [[ -n "$old_backend_image" ]]; then docker image tag "$old_backend_image" "$backend_image" || true; fi
+  if [[ -n "$old_frontend_image" ]]; then docker image tag "$old_frontend_image" "$frontend_image" || true; fi
+  if [[ -d "${source_dir}.previous" ]]; then
+    rm -rf "$source_dir"
+    mv "${source_dir}.previous" "$source_dir"
+  fi
+  if [[ -f "$override" ]]; then
+    docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override" \
+      up -d --no-deps "${services[@]}" || true
+  elif [[ -f "$root/docker-compose.yml" ]]; then
+    docker compose --project-name chattermate -f "$root/docker-compose.yml" \
+      up -d --no-deps "${services[@]}" || true
+  fi
+  echo "ChatterMate MTA deployment failed; restored the previous Compose config and image references." >&2
+  exit "$rc"
+}
+trap rollback ERR
+
+install -m 0644 "$staged_override" "$override"
+if [[ -d "$source_dir" ]]; then
+  rm -rf "${source_dir}.previous"
+  mv "$source_dir" "${source_dir}.previous"
+fi
+mv "$source_stage" "$source_dir"
+"${compose[@]}" config --quiet
+COMPOSE_PARALLEL_LIMIT=1 "${compose[@]}" build --progress plain backend frontend
+"${compose[@]}" up -d --no-deps "${services[@]}"
+
+backend_id="$("${compose[@]}" ps -q backend)"
+frontend_id="$("${compose[@]}" ps -q frontend)"
+test -n "$backend_id" && test -n "$frontend_id"
+for _ in $(seq 1 60); do
+  if docker exec "$backend_id" curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 && \
+     docker exec "$frontend_id" curl -fsS http://127.0.0.1/ >/dev/null 2>&1; then
+    break
+  fi
+  sleep 5
+done
+docker exec "$backend_id" curl -fsS http://127.0.0.1:8000/health >/dev/null
+docker exec "$frontend_id" curl -fsS http://127.0.0.1/ >/dev/null
+docker exec "$backend_id" python - <<'PY'
+import json
+import urllib.request
+spec = json.load(urllib.request.urlopen("http://127.0.0.1:8000/openapi.json", timeout=10))
+path = "/api/v1/webhooks/email/stalwart/{account_id}"
+if path not in spec.get("paths", {}):
+    raise SystemExit("Stalwart MTA Hook endpoint is missing from the running backend")
+print("Stalwart MTA Hook endpoint is present in the running backend.")
+PY
+
+docker image inspect rekov/chattermate-backend:1.0.35-stalwart-mta \
+  --format 'backend={{index .Config.Labels "org.opencontainers.image.revision"}}'
+docker image inspect rekov/chattermate-frontend:1.0.35-stalwart-mta \
+  --format 'frontend={{index .Config.Labels "org.opencontainers.image.revision"}}'
+"${compose[@]}" ps --format '{{.Name}} | {{.Status}}'
+rm -f "$backup_override" "$staged_archive" "$staged_override"
+trap - ERR
