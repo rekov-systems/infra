@@ -11,7 +11,28 @@ readonly backup_override="/tmp/chattermate-stalwart-mta-compose.override.previou
 readonly backend_image="rekov/chattermate-backend:1.0.35-stalwart-mta"
 readonly frontend_image="rekov/chattermate-frontend:1.0.35-stalwart-mta"
 readonly compose=(docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override")
-readonly services=(backend frontend knowledge_processor crm_sync ticket_investigator)
+readonly service_candidates=(backend frontend knowledge_processor crm_sync ticket_investigator)
+
+case "$(uname -m)" in
+  aarch64|arm64) export BUILDPLATFORM=linux/arm64 ;;
+  x86_64|amd64) export BUILDPLATFORM=linux/amd64 ;;
+  *) echo "Unsupported host architecture: $(uname -m)" >&2; exit 77 ;;
+esac
+
+configured_services() {
+  "${compose[@]}" config --services 2>/dev/null || true
+}
+
+available_app_services() {
+  local available=() selected=() service
+  mapfile -t available < <(configured_services)
+  for service in "${service_candidates[@]}"; do
+    if printf '%s\n' "${available[@]}" | grep -Fxq "$service"; then
+      selected+=("$service")
+    fi
+  done
+  printf '%s\n' "${selected[@]}"
+}
 
 if [[ "$(hostname)" != "$expected_host" ]]; then
   echo "Refusing ChatterMate rebuild on unexpected host." >&2
@@ -83,11 +104,14 @@ rollback() {
     mv "${source_dir}.previous" "$source_dir"
   fi
   if [[ -f "$override" ]]; then
-    docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override" \
-      up -d --no-deps "${services[@]}" || true
+    mapfile -t services < <(available_app_services)
+    if ((${#services[@]})); then
+      docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override" \
+        up -d --no-deps "${services[@]}" || true
+    fi
   elif [[ -f "$root/docker-compose.yml" ]]; then
     docker compose --project-name chattermate -f "$root/docker-compose.yml" \
-      up -d --no-deps "${services[@]}" || true
+      up -d --no-deps frontend backend || true
   fi
   echo "ChatterMate MTA deployment failed; restored the previous Compose config and image references." >&2
   exit "$rc"
@@ -101,6 +125,11 @@ if [[ -d "$source_dir" ]]; then
 fi
 mv "$source_stage" "$source_dir"
 "${compose[@]}" config --quiet
+mapfile -t services < <(available_app_services)
+if ((${#services[@]} < 2)); then
+  echo "Compose config does not contain both ChatterMate frontend and backend services." >&2
+  exit 78
+fi
 COMPOSE_PARALLEL_LIMIT=1 "${compose[@]}" build --progress plain backend frontend
 "${compose[@]}" up -d --no-deps "${services[@]}"
 
