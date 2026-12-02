@@ -44,9 +44,13 @@ jobs:
           sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch" | awk '{print "patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
           echo "$source" > "$RUNNER_TEMP/chattermate-source-path"
 
+      - name: Set up the production Python version
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Run ChatterMate MTA backend regression tests
         env:
-          PYTHON_VERSION: '3.12'
           NO_ENTERPRISE: '1'
         run: |
           source="$(cat "$RUNNER_TEMP/chattermate-source-path")"
