@@ -111,7 +111,7 @@ jobs:
           printf 'queue_table=%s\n' "${table:-unavailable}"
           if [[ "$table" == email_mta_hook_jobs ]]; then
             sudo docker exec chattermate-db-1 psql -U postgres -d chattermate -Atc \
-              "SELECT 'active_email_accounts=' || count(*) FROM channel_accounts WHERE channel_type='email' AND is_active=true; SELECT status || '|jobs=' || count(*) || '|max_attempts=' || max(attempts) || '|with_error=' || count(*) FILTER (WHERE last_error IS NOT NULL) FROM email_mta_hook_jobs GROUP BY status ORDER BY status" 2>/dev/null || true
+              "SELECT 'active_email_accounts=' || count(*) FROM channel_accounts WHERE channel_type='email' AND is_active=true; SELECT 'email_account=' || id::text || '|' || left(split_part(lower(external_account_id), '@', 1), 1) || '***@' || split_part(lower(external_account_id), '@', 2) FROM channel_accounts WHERE channel_type='email' AND is_active=true; SELECT 'queue_total=' || count(*) || '|pending=' || count(*) FILTER (WHERE status='pending') || '|retry=' || count(*) FILTER (WHERE status='retry') || '|done=' || count(*) FILTER (WHERE status='done') || '|failed=' || count(*) FILTER (WHERE status='failed') || '|with_error=' || count(*) FILTER (WHERE last_error IS NOT NULL) FROM email_mta_hook_jobs" 2>/dev/null || true
           fi
           printf '\nCHATTERMATE INTAKE LOGS (redacted)\n'
           sudo docker logs --since 45m chattermate-backend-1 2>&1 | \
