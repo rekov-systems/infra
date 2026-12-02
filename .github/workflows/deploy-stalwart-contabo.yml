@@ -164,6 +164,8 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Verify mail entry points and MX publication
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
         run: |
           set -euo pipefail
           for attempt in $(seq 1 36); do
@@ -179,13 +181,17 @@ jobs:
             sleep 5
           done
 
-          root_headers="$(curl -fsS -D - -o /dev/null --max-time 15 https://mail.rekov.co/)"
+          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$target" 'bash -se' <<'REMOTE'
+          root_headers="$(curl -fsS -D - -o /dev/null --max-time 15 --resolve mail.rekov.co:443:127.0.0.1 https://mail.rekov.co/)"
           grep -qi '^location: /webmail/' <<<"$root_headers"
           for path in admin account webmail; do
-            headers="$(curl -fsS -D - -o /dev/null --max-time 15 "https://mail.rekov.co/$path")"
+            headers="$(curl -fsS -D - -o /dev/null --max-time 15 --resolve mail.rekov.co:443:127.0.0.1 "https://mail.rekov.co/$path")"
             grep -qi "^location: /$path/" <<<"$headers"
-            curl -fsS -o /dev/null --max-time 15 "https://mail.rekov.co/$path/"
+            curl -fsS -o /dev/null --max-time 15 --resolve mail.rekov.co:443:127.0.0.1 "https://mail.rekov.co/$path/"
           done
+          REMOTE
           echo 'Webmail root, canonical slash redirects, admin/account routes and MX verified.' \
             | tee -a "$GITHUB_STEP_SUMMARY"
 

@@ -171,6 +171,7 @@ def provision(password):
         if not dns_server_id:
             raise RuntimeError("Stalwart did not return the Cloudflare DNS provider id")
     request([["x:Domain/set", {"update": {domain_id: {
+        "reportAddressUri": "mailto:ops@rekov.co",
         "dnsManagement": {
             "@type": "Automatic",
             "dnsServerId": dns_server_id,
