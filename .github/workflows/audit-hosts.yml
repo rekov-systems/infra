@@ -148,11 +148,17 @@ jobs:
               safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
               endpoint_account_id = re.search(r"/stalwart/([0-9a-fA-F-]{36})/?$", url.path)
               auth = hook.get("httpAuth") or {}
+              probe = subprocess.run(
+                  ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST",
+                   "-H", "Content-Type: application/json", "--data", "{}", hook.get("url", "")],
+                  check=True, capture_output=True, text=True,
+              )
               print(json.dumps({
                   "hook": index,
                   "id": hook_id,
                   "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
                   "endpoint_matches_active_contact_inbox": bool(endpoint_account_id and endpoint_account_id.group(1).lower() == os.environ.get("EXPECTED_EMAIL_ACCOUNT_ID", "").lower()),
+                  "unauthenticated_endpoint_status": probe.stdout.strip(),
                   "enabled_expression": hook.get("enable"),
                   "stages": hook.get("stages"),
                   "http_auth_type": auth.get("@type", "unknown"),
