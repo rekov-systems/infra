@@ -164,6 +164,38 @@ jobs:
           })().catch((error) => { console.error(error.message); process.exitCode = 1; });'
           REMOTE
 
+      - name: Inspect exact running ChatterMate images and source markers
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          for name in chattermate-backend-1 chattermate-frontend-1; do
+            if ! docker inspect "$name" >/dev/null 2>&1; then
+              echo "container=$name missing"
+              continue
+            fi
+            image_id="$(docker inspect --format '{{.Image}}' "$name")"
+            echo "--- $name ---"
+            docker inspect --format 'configured_image={{.Config.Image}} image_id={{.Image}} created={{.Created}}' "$name"
+            docker image inspect --format 'repo_tags={{json .RepoTags}} repo_digests={{json .RepoDigests}} labels={{json .Config.Labels}}' "$image_id"
+          done
+          printf '\nCOMPOSE IMAGE REFERENCES\n'
+          grep -n -E 'image: chattermate/(backend|frontend)' /opt/rekov/chattermate/docker-compose.yml || true
+          printf '\nBACKEND SOURCE GIT-BLOB HASHES\n'
+          docker exec chattermate-backend-1 python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          for name in (
+              "app/main.py", "app/api/webhooks/email.py", "app/channels/email.py",
+              "app/services/channel_chat.py", "app/models/schemas/channel.py",
+          ):
+              path = Path("/app") / name
+              data = path.read_bytes()
+              blob = b"blob " + str(len(data)).encode() + b"\0" + data
+              print(f"{name} {hashlib.sha1(blob).hexdigest()}")
+          PY
+          REMOTE
+
       - name: Read current support DNS only
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
