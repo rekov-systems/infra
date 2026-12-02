@@ -131,7 +131,7 @@ jobs:
           docker run --rm \
             -e STALWART_URL=https://mail.rekov.co \
             -e STALWART_USER=ops@rekov.co \
-            -e STALWART_PASSWORD \
+            -e "STALWART_PASSWORD=$STALWART_ADMIN_PASSWORD" \
             ghcr.io/stalwartlabs/cli query MtaHook --json > "$raw"
           python3 - "$raw" <<'PY'
           import json, re, sys
