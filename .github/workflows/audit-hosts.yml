@@ -213,9 +213,9 @@ jobs:
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
-          printf '\nSTALWART MTA HOOK LOGS (redacted)\n'
-          docker logs --since 2h rekov-stalwart 2>&1 | \
-            grep -Ei 'mta[- ]hook|hook.*(error|fail)|HTTP.*(401|403|404|5[0-9]{2})' | tail -80 | \
+          printf '\nSTALWART SMTP AND MTA HOOK LOGS (redacted)\n'
+          docker logs --timestamps --since 30m rekov-stalwart 2>&1 | \
+            grep -Ei 'mta[- ]hook|hook.*(error|fail)|smtp|message.*(ingest|queue|deliver|reject|defer)|queue.*(message|deliver)' | tail -100 | \
             sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
