@@ -131,7 +131,7 @@ jobs:
           export STALWART_USER=ops@rekov.co
           export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
           docker run --rm -e STALWART_URL -e STALWART_USER -e STALWART_PASSWORD \
-            ghcr.io/stalwartlabs/cli create Action/ReloadSettings
+            ghcr.io/stalwartlabs/cli create Action/ReloadSettings --json '{"@type":"ReloadSettings"}'
           echo "Stalwart accepted ReloadSettings; no container restart was performed."
 
       - name: Inspect Stalwart MTA Hook configuration and recent execution logs
