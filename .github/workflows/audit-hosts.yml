@@ -1,4 +1,4 @@
-name: Read-only host inventory
+name: Diagnose mail intake (read-only)
 
 on:
   workflow_dispatch:
@@ -121,86 +121,32 @@ jobs:
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
           REMOTE
 
-      - name: Verify and synchronize Stalwart MTA Hook authentication
+      - name: Inspect Stalwart MTA Hook configuration and recent execution logs (read-only)
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
           set -euo pipefail
           : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
-          expected_email_account_id="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
-            "sudo docker exec chattermate-db-1 psql -U postgres -d chattermate -Atc \"SELECT id FROM channel_accounts WHERE channel_type='email' AND is_active=true AND lower(external_account_id)='contact@rekov.co' LIMIT 1\"")"
-          export EXPECTED_EMAIL_ACCOUNT_ID="$expected_email_account_id"
           export STALWART_URL=https://mail.rekov.co
           export STALWART_USER=ops@rekov.co
           export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
           python3 <<'PY'
-          import json, os, re, subprocess, urllib.error, urllib.request
+          import json, re, subprocess
           from urllib.parse import urlsplit
 
           prefix = ["docker", "run", "--rm", "-e", "STALWART_URL", "-e", "STALWART_USER", "-e", "STALWART_PASSWORD", "ghcr.io/stalwartlabs/cli"]
           query = subprocess.run(prefix + ["query", "MtaHook", "--json"], check=True, capture_output=True, text=True)
           ids = [json.loads(line)["id"] for line in query.stdout.splitlines() if line.strip()]
-          expected_id = os.environ.get("EXPECTED_EMAIL_ACCOUNT_ID", "")
-          db_secret = ""
-          if re.fullmatch(r"[0-9a-fA-F-]{36}", expected_id):
-              remote_sql = f"sudo docker exec chattermate-db-1 psql -U postgres -d chattermate -Atc \"SELECT webhook_secret FROM channel_accounts WHERE id='{expected_id}'\""
-              db_result = subprocess.run(
-                  ["ssh", "-i", os.path.join(os.environ["RUNNER_TEMP"], "oci_key"), "-o", "BatchMode=yes",
-                   "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentitiesOnly=yes",
-                   "ubuntu@" + os.environ["OCI_POS_IP"], remote_sql],
-                  check=True, capture_output=True, text=True,
-              )
-              db_secret = db_result.stdout.strip()
           for index, hook_id in enumerate(ids, 1):
               result = subprocess.run(prefix + ["get", "MtaHook", hook_id, "--json"], check=True, capture_output=True, text=True)
               hook = json.loads(result.stdout)
               url = urlsplit(hook.get("url", ""))
               safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
-              endpoint_account_id = re.search(r"/stalwart/([0-9a-fA-F-]{36})/?$", url.path)
               auth = hook.get("httpAuth") or {}
-              bearer = auth.get("bearerToken")
-              hook_secret = bearer.get("secret", "") if isinstance(bearer, dict) else ""
-              is_contact_hook = bool(endpoint_account_id and endpoint_account_id.group(1).lower() == expected_id.lower())
-              token_synchronized = False
-              if is_contact_hook and db_secret and hook_secret != db_secret:
-                  auth_json = json.dumps({
-                      "@type": "Bearer",
-                      "bearerToken": {"@type": "Value", "secret": db_secret},
-                  }, separators=(",", ":"))
-                  subprocess.run(
-                      prefix + ["update", "MtaHook", hook_id, "--field", "httpAuth=" + auth_json],
-                      check=True, capture_output=True, text=True,
-                  )
-                  verified = subprocess.run(
-                      prefix + ["get", "MtaHook", hook_id, "--json"],
-                      check=True, capture_output=True, text=True,
-                  )
-                  hook = json.loads(verified.stdout)
-                  auth = hook.get("httpAuth") or {}
-                  token_synchronized = True
-                  print("ChatterMate inbox token synchronized in Stalwart.")
-                  probe_payload = json.dumps({
-                      "context": {"stage": "data", "queue": {"id": "auth-check-no-recipient"}},
-                      "envelope": {"from": {"address": "auth-check@example.invalid"}, "to": []},
-                      "message": {"headers": [], "contents": ""},
-                  }).encode()
-                  request = urllib.request.Request(
-                      hook.get("url", ""), data=probe_payload, method="POST",
-                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + db_secret},
-                  )
-                  try:
-                      with urllib.request.urlopen(request, timeout=20) as response:
-                          print("Authenticated no-recipient endpoint check: HTTP " + str(response.status))
-                  except urllib.error.HTTPError as error:
-                      print("Authenticated no-recipient endpoint check: HTTP " + str(error.code))
-                      raise RuntimeError("ChatterMate rejected the canonical inbox token") from None
               print(json.dumps({
                   "hook": index,
                   "id": hook_id,
                   "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
-                  "endpoint_matches_active_contact_inbox": is_contact_hook,
-                  "token_synchronized": token_synchronized,
                   "enabled_expression": hook.get("enable"),
                   "stages": hook.get("stages"),
                   "http_auth_type": auth.get("@type", "unknown"),
