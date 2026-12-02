@@ -129,7 +129,7 @@ jobs:
           : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
           export STALWART_URL=https://mail.rekov.co
           export STALWART_USER=ops@rekov.co
-          export STALWART_PASSWORD
+          export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
           python3 <<'PY'
           import json, os, re, subprocess
           from urllib.parse import urlsplit
