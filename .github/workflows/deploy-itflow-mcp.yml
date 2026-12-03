@@ -55,19 +55,14 @@ jobs:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
           ITFLOW_BASE_URL: ${{ env.ITFLOW_BASE_URL }}
           ITFLOW_API_KEY: ${{ env.ITFLOW_API_KEY }}
-          ITFLOW_PUBLIC_INTAKE_CLIENT_ID: ${{ env.ITFLOW_PUBLIC_INTAKE_CLIENT_ID }}
+          ITFLOW_API_KEY_PASSWORD: ${{ env.ITFLOW_API_KEY_PASSWORD }}
           MCP_API_KEY: ${{ env.MCP_API_KEY }}
-          CONVERSATION_SECRET_KEY: ${{ env.CONVERSATION_SECRET_KEY }}
-          JCFLOW_TEST_API_KEY: ${{ env.JCFLOW_TEST_API_KEY }}
-          JCFLOW_TEST_COMPANY_ID: ${{ env.JCFLOW_TEST_COMPANY_ID }}
-          JCFLOW_LIVE_API_KEY: ${{ env.JCFLOW_LIVE_API_KEY }}
-          JCFLOW_LIVE_COMPANY_ID: ${{ env.JCFLOW_LIVE_COMPANY_ID }}
         run: |
           : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
           : "${MCP_API_KEY:?Set the MCP bearer token in Infisical}"
           ITFLOW_BASE_URL=https://management.rekov.co
           missing=()
-          for name in ITFLOW_API_KEY ITFLOW_PUBLIC_INTAKE_CLIENT_ID CONVERSATION_SECRET_KEY JCFLOW_TEST_API_KEY JCFLOW_TEST_COMPANY_ID; do
+          for name in ITFLOW_API_KEY ITFLOW_API_KEY_PASSWORD; do
             [[ -n "${!name:-}" ]] || missing+=("$name")
           done
           if ((${#missing[@]})); then
@@ -75,20 +70,15 @@ jobs:
             exit 1
           fi
           [[ "$ITFLOW_BASE_URL" == "https://management.rekov.co" ]]
-          [[ "$JCFLOW_TEST_API_KEY" == sk_test_* && "$JCFLOW_TEST_COMPANY_ID" =~ ^[1-9][0-9]*$ ]]
-          if [[ -n "$JCFLOW_LIVE_API_KEY" || -n "$JCFLOW_LIVE_COMPANY_ID" ]]; then
-            [[ "$JCFLOW_LIVE_API_KEY" == sk_live_* && "$JCFLOW_LIVE_COMPANY_ID" =~ ^[1-9][0-9]*$ ]]
-          fi
-          MCP_IDENTITY_SIGNING_SECRET="$(python -c 'import hashlib,hmac,os; k=os.environ["CONVERSATION_SECRET_KEY"].encode(); assert len(k)>=32, "CONVERSATION_SECRET_KEY must be at least 32 bytes"; print(hmac.new(k,b"rekov-itflow-mcp-identity-v1",hashlib.sha256).hexdigest())')"
+          MCP_IDENTITY_SIGNING_SECRET="$(python -c 'import hashlib,hmac,os; k=os.environ["MCP_API_KEY"].encode(); assert len(k)>=32, "MCP_API_KEY must be at least 32 bytes"; print(hmac.new(k,b"rekov-itflow-mcp-identity-v1",hashlib.sha256).hexdigest())')"
           umask 077
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
           mkdir -p "$RUNNER_TEMP/itflow-mcp"
-          printf 'ITFLOW_BASE_URL=%s\nITFLOW_API_KEY=%s\nITFLOW_PUBLIC_INTAKE_CLIENT_ID=%s\nMCP_API_KEY=%s\nMCP_IDENTITY_SIGNING_SECRET=%s\nMCP_VERIFICATION_MAILER_URL=%s\nJCFLOW_TEST_API_KEY=%s\nJCFLOW_TEST_COMPANY_ID=%s\nJCFLOW_LIVE_API_KEY=%s\nJCFLOW_LIVE_COMPANY_ID=%s\nJCFLOW_MODULE_API_KEY=%s\nMCP_TOOL_PROFILE=public\nMCP_TOOL_PERMISSIONS=read,write\nITFLOW_MCP_CONTAINER=rekov-itflow-mcp\n' \
-            "$ITFLOW_BASE_URL" "$ITFLOW_API_KEY" "$ITFLOW_PUBLIC_INTAKE_CLIENT_ID" "$MCP_API_KEY" \
+          printf 'ITFLOW_BASE_URL=%s\nITFLOW_API_KEY=%s\nITFLOW_API_KEY_PASSWORD=%s\nMCP_API_KEY=%s\nMCP_IDENTITY_SIGNING_SECRET=%s\nMCP_VERIFICATION_MAILER_URL=%s\nMCP_TOOL_PROFILE=public\nMCP_TOOL_PERMISSIONS=read,write\nITFLOW_MCP_CONTAINER=rekov-itflow-mcp\n' \
+            "$ITFLOW_BASE_URL" "$ITFLOW_API_KEY" "$ITFLOW_API_KEY_PASSWORD" "$MCP_API_KEY" \
             "$MCP_IDENTITY_SIGNING_SECRET" "http://backend:8000/api/v1/internal/email-verification/send" \
-            "$JCFLOW_TEST_API_KEY" "$JCFLOW_TEST_COMPANY_ID" "$JCFLOW_LIVE_API_KEY" \
-            "${JCFLOW_LIVE_COMPANY_ID:-0}" "$MCP_API_KEY" > "$RUNNER_TEMP/itflow-mcp/.env"
+            > "$RUNNER_TEMP/itflow-mcp/.env"
           cp support/itflow-mcp/docker-compose.yml support/itflow-mcp/Dockerfile support/itflow-mcp/itflow-mcp.patch "$RUNNER_TEMP/itflow-mcp/"
           cp overlays/chattermate/docker-compose.override.yml scripts/register-itflow-mcp-chat-agent.py "$RUNNER_TEMP/itflow-mcp/"
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \

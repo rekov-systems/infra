@@ -13,7 +13,8 @@ contracts, quotes, recurring invoices, invoice line items, discounts, tax rates,
 and payment recording. JCFlow stays the issuer of DIAN documents. The ITFlow
 admin-only `JCFlow DIAN` page previews a draft invoice, lets authorized staff
 choose an environment and document type, and records status, CUFE/consecutive,
-PDF, and XML when JCFlow returns them. Production requires typing a confirmation
+PDF, and XML when JCFlow returns them. The same page stores the test/live API key
+and company ID encrypted; choosing the environment uses that pair immediately. Production requires typing a confirmation
 phrase after reviewing the exact preview. Credit/debit notes require the
 original JCFlow document ID and DIAN reason code.
 
@@ -29,9 +30,9 @@ this integration does not add a payment gateway or card-data storage.
 
 ## ChatterMate and customer privacy
 
-One Rekov ChatterMate agent connects to the `public` MCP profile. Public
-customers can submit support tickets; access to a private project, task, or
-ticket requires email ownership verification. ChatterMate signs the verified
+One Rekov ChatterMate agent connects to the `public` MCP profile. ITFlow keeps all Rekov customers; no single-customer intake ID is used. Unverified
+visitors only receive knowledge-based public answers. All customer-specific
+reads and ticket/task creation require email verification. ChatterMate signs the verified
 conversation identity; the MCP resolves that email to the ITFlow contact and
 applies the resulting client ID on the server. The LLM cannot choose a client
 ID. Finance, invoice, contract, customer-list, and JCFlow tools are not exposed
@@ -39,8 +40,8 @@ to the public profile. The MCP key is held server-side in ChatterMate and is
 never sent to the browser.
 
 The email code uses the already-connected ChatterMate `contact@rekov.co` inbox;
-no SMTP password is needed in Infisical. The MCP's verification state and
-JCFlow idempotency ledger persist in its Docker volume.
+no SMTP password is needed in Infisical. The MCP's verification state, JCFlow idempotency ledger, encrypted JCFlow keys,
+and encryption key persist in its Docker volume. Preserve that volume in backups.
 
 ## Deployment
 
@@ -54,7 +55,8 @@ JCFlow idempotency ledger persist in its Docker volume.
 - `Back up ITFlow` encrypts its database and files before uploading to R2.
 
 After installing ITFlow, create a least-privilege API key in the ITFlow admin UI
-and store it as `ITFLOW_API_KEY` in Infisical. Add the deployed MCP to the
+and store both generated values as `ITFLOW_API_KEY` and
+`ITFLOW_API_KEY_PASSWORD` in Infisical. Add the deployed MCP to the
 Rekov agent's MCP tools using Streamable HTTP at
 `http://rekov-itflow-mcp:8700/mcp`, with `Authorization: Bearer <MCP_API_KEY>`.
 The ChatterMate backend's `ITFLOW_MCP_URL` must match this URL so it adds signed
@@ -63,10 +65,12 @@ identity context only to this connector.
 ## Infisical secrets
 
 Required for ITFlow install: `ITFLOW_ADMIN_PASSWORD` and `MCP_API_KEY`.
-Required for MCP deployment: `ITFLOW_API_KEY`, `ITFLOW_PUBLIC_INTAKE_CLIENT_ID`, `MCP_API_KEY`,
-`CONVERSATION_SECRET_KEY`, `JCFLOW_TEST_API_KEY` (`sk_test_`), and
-`JCFLOW_TEST_COMPANY_ID`. Production fiscal issuance additionally needs
-`JCFLOW_LIVE_API_KEY` (`sk_live_`) and `JCFLOW_LIVE_COMPANY_ID`.
+Required for MCP deployment: `ITFLOW_API_KEY`, `ITFLOW_API_KEY_PASSWORD`, and
+`MCP_API_KEY`. The MCP identity-signing key is derived from `MCP_API_KEY`.
+JCFlow test/production API keys and company IDs are
+entered in ITFlow → Admin → JCFlow DIAN, encrypted in the persistent MCP volume,
+and never placed in Infisical. The environment selector uses those saved pairs
+immediately; changing environment or credentials does not require a deployment.
 Infrastructure secrets (`OCI_NEXT_SSH_PRIVATE_KEY`, Cloudflare DNS token/zone,
 Terraform R2 state access, and encrypted-backup settings) are already used by
 the existing workflows. Do not put JCFlow issuer tax-profile data in ITFlow or

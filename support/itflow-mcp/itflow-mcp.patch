@@ -1,5 +1,5 @@
 diff --git a/itflow_mcp_server/__main__.py b/itflow_mcp_server/__main__.py
-index 500f907..b0112a4 100644
+index 500f907..5259073 100644
 --- a/itflow_mcp_server/__main__.py
 +++ b/itflow_mcp_server/__main__.py
 @@ -99,12 +99,14 @@ def _run_http(config: Config) -> int:
@@ -17,7 +17,7 @@ index 500f907..b0112a4 100644
  
      transport_security = None
      if config.allowed_hosts or config.allowed_origins:
-@@ -135,9 +137,82 @@ def _run_http(config: Config) -> int:
+@@ -135,9 +137,97 @@ def _run_http(config: Config) -> int:
                  )
              return await call_next(request)
  
@@ -51,7 +51,7 @@ index 500f907..b0112a4 100644
          return JSONResponse({"status": "ok", "server": SERVER_NAME, "version": __version__})
  
 +    async def billing_module_auth(request: Request) -> bool:
-+        secret = config.jcflow_module_api_key or config.mcp_api_key
++        secret = config.mcp_api_key
 +        scheme, _, token = request.headers.get("authorization", "").partition(" ")
 +        return bool(secret and scheme.lower() == "bearer" and hmac.compare_digest(token, secret))
 +
@@ -79,6 +79,21 @@ index 500f907..b0112a4 100644
 +            logging.getLogger(SERVER_NAME).exception("Internal JCFlow module request failed")
 +            return JSONResponse({"error": str(exc)}, status_code=502)
 +
++    async def billing_settings(request: Request):
++        if not await billing_module_auth(request):
++            return JSONResponse({"error": "unauthorized"}, status_code=401)
++        from .jcflow import get_jcflow_settings, save_jcflow_settings
++        try:
++            if request.method == "GET":
++                return JSONResponse(get_jcflow_settings(config))
++            body = await request.json()
++            return JSONResponse(save_jcflow_settings(config, body))
++        except (TypeError, ValueError) as exc:
++            return JSONResponse({"error": str(exc)}, status_code=400)
++        except Exception:
++            logging.getLogger(SERVER_NAME).exception("Internal JCFlow settings request failed")
++            return JSONResponse({"error": "Could not save JCFlow settings"}, status_code=500)
++
 +    async def billing_status(request: Request):
 +        if not await billing_module_auth(request):
 +            return JSONResponse({"error": "unauthorized"}, status_code=401)
@@ -100,7 +115,7 @@ index 500f907..b0112a4 100644
      @asynccontextmanager
      async def lifespan(app):
          # The mounted streamable-HTTP sub-app's lifespan never runs; the host
-@@ -146,9 +221,14 @@ def _run_http(config: Config) -> int:
+@@ -146,9 +236,15 @@ def _run_http(config: Config) -> int:
              yield
  
      app = Starlette(
@@ -109,6 +124,7 @@ index 500f907..b0112a4 100644
 +            Route("/health", health),
 +            Route("/internal/jcflow/issue", billing_issue, methods=["POST"]),
 +            Route("/internal/jcflow/status", billing_status, methods=["POST"]),
++            Route("/internal/jcflow/settings", billing_settings, methods=["GET", "POST"]),
 +            Mount("/", mcp_app),
 +        ],
          lifespan=lifespan,
@@ -118,74 +134,56 @@ index 500f907..b0112a4 100644
  
      print(
 diff --git a/itflow_mcp_server/config.py b/itflow_mcp_server/config.py
-index de5fd9a..7ff6278 100644
+index de5fd9a..0004312 100644
 --- a/itflow_mcp_server/config.py
 +++ b/itflow_mcp_server/config.py
-@@ -31,6 +31,18 @@ ENV_HTTP_PORT = "MCP_HTTP_PORT"
+@@ -31,6 +31,12 @@ ENV_HTTP_PORT = "MCP_HTTP_PORT"
  ENV_ALLOWED_HOSTS = "MCP_ALLOWED_HOSTS"
  ENV_ALLOWED_ORIGINS = "MCP_ALLOWED_ORIGINS"
  ENV_TOOL_PERMISSIONS = "MCP_TOOL_PERMISSIONS"
 +ENV_TOOL_PROFILE = "MCP_TOOL_PROFILE"
-+ENV_PUBLIC_INTAKE_CLIENT_ID = "ITFLOW_PUBLIC_INTAKE_CLIENT_ID"
 +ENV_IDENTITY_SIGNING_SECRET = "MCP_IDENTITY_SIGNING_SECRET"
 +ENV_VERIFICATION_STATE_PATH = "MCP_VERIFICATION_STATE_PATH"
 +ENV_VERIFICATION_MAILER_URL = "MCP_VERIFICATION_MAILER_URL"
-+ENV_JCFLOW_TEST_API_KEY = "JCFLOW_TEST_API_KEY"
-+ENV_JCFLOW_LIVE_API_KEY = "JCFLOW_LIVE_API_KEY"
 +ENV_JCFLOW_STATE_PATH = "JCFLOW_STATE_PATH"
-+ENV_JCFLOW_TEST_COMPANY_ID = "JCFLOW_TEST_COMPANY_ID"
-+ENV_JCFLOW_LIVE_COMPANY_ID = "JCFLOW_LIVE_COMPANY_ID"
 +ENV_JCFLOW_ARTIFACTS_PATH = "JCFLOW_ARTIFACTS_PATH"
-+ENV_JCFLOW_MODULE_API_KEY = "JCFLOW_MODULE_API_KEY"
  
  # Tool permission levels, in escalating order. Each level gates a set of
  # tools based on what the underlying ITFlow call does to an object:
-@@ -100,6 +112,13 @@ class Config:
+@@ -100,6 +106,8 @@ class Config:
      itflow_base_url: str
      itflow_api_key: str
      itflow_api_key_password: str = ""
-+    jcflow_test_api_key: str = ""
-+    jcflow_live_api_key: str = ""
 +    jcflow_state_path: str = "/data/jcflow-issuances.sqlite3"
-+    jcflow_test_company_id: int = 0
-+    jcflow_live_company_id: int = 0
 +    jcflow_artifacts_path: str = "/data/jcflow-artifacts"
-+    jcflow_module_api_key: str = ""
      mcp_api_key: str = ""
      verify_ssl: bool = True
      timeout_seconds: float = 30.0
-@@ -109,6 +128,11 @@ class Config:
+@@ -109,6 +117,10 @@ class Config:
      allowed_hosts: tuple[str, ...] = ()
      allowed_origins: tuple[str, ...] = ()
      tool_permissions: tuple[str, ...] = DEFAULT_TOOL_PERMISSIONS
 +    tool_profile: str = "public"
-+    public_intake_client_id: int = 0
 +    identity_signing_secret: str = ""
 +    verification_state_path: str = "/data/email-verification.sqlite3"
 +    verification_mailer_url: str = "http://backend:8000/api/v1/internal/email-verification/send"
  
      def allows_action(self, action: str) -> bool:
          """Whether a tool whose action tier is ``action`` (read/write/delete) is permitted."""
-@@ -191,6 +215,13 @@ def load_config() -> Config:
+@@ -191,6 +203,8 @@ def load_config() -> Config:
          itflow_base_url=base_url,
          itflow_api_key=_env_str(ENV_API_KEY, "") or "",
          itflow_api_key_password=_env_str(ENV_API_KEY_PASSWORD, "") or "",
-+        jcflow_test_api_key=_env_str(ENV_JCFLOW_TEST_API_KEY, "") or "",
-+        jcflow_live_api_key=_env_str(ENV_JCFLOW_LIVE_API_KEY, "") or "",
 +        jcflow_state_path=_env_str(ENV_JCFLOW_STATE_PATH, "/data/jcflow-issuances.sqlite3") or "/data/jcflow-issuances.sqlite3",
-+        jcflow_test_company_id=_env_int(ENV_JCFLOW_TEST_COMPANY_ID, 0),
-+        jcflow_live_company_id=_env_int(ENV_JCFLOW_LIVE_COMPANY_ID, 0),
 +        jcflow_artifacts_path=_env_str(ENV_JCFLOW_ARTIFACTS_PATH, "/data/jcflow-artifacts") or "/data/jcflow-artifacts",
-+        jcflow_module_api_key=_env_str(ENV_JCFLOW_MODULE_API_KEY, "") or "",
          mcp_api_key=_env_str(ENV_MCP_API_KEY, "") or "",
          verify_ssl=_env_bool(ENV_VERIFY_SSL, True),
          timeout_seconds=_env_float(ENV_TIMEOUT, 30.0),
-@@ -200,4 +231,9 @@ def load_config() -> Config:
+@@ -200,4 +214,8 @@ def load_config() -> Config:
          allowed_hosts=_env_list(ENV_ALLOWED_HOSTS),
          allowed_origins=_env_list(ENV_ALLOWED_ORIGINS),
          tool_permissions=_env_permissions(ENV_TOOL_PERMISSIONS),
 +        tool_profile=_env_str(ENV_TOOL_PROFILE, "public") or "public",
-+        public_intake_client_id=_env_int(ENV_PUBLIC_INTAKE_CLIENT_ID, 0),
 +        identity_signing_secret=_env_str(ENV_IDENTITY_SIGNING_SECRET, "") or "",
 +        verification_state_path=_env_str(ENV_VERIFICATION_STATE_PATH, "/data/email-verification.sqlite3") or "/data/email-verification.sqlite3",
 +        verification_mailer_url=_env_str(ENV_VERIFICATION_MAILER_URL, "http://backend:8000/api/v1/internal/email-verification/send") or "http://backend:8000/api/v1/internal/email-verification/send",
@@ -336,10 +334,10 @@ index 8c616c3..d22425f 100644
          if data:
 diff --git a/itflow_mcp_server/jcflow.py b/itflow_mcp_server/jcflow.py
 new file mode 100644
-index 0000000..abd5884
+index 0000000..7523980
 --- /dev/null
 +++ b/itflow_mcp_server/jcflow.py
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,391 @@
 +"""JCFlow fiscal invoice issuance from an ITFlow draft.
 +
 +The issuer profile is owned by JCFlow. Only customer and line data are read
@@ -359,6 +357,7 @@ index 0000000..abd5884
 +from typing import Any
 +
 +import httpx
++from cryptography.fernet import Fernet
 +
 +from .config import Config
 +from .server import ServerState
@@ -378,6 +377,9 @@ index 0000000..abd5884
 +    path.parent.mkdir(parents=True, exist_ok=True)
 +    db = sqlite3.connect(path, timeout=30)
 +    db.execute("PRAGMA journal_mode=WAL")
++    db.execute("""CREATE TABLE IF NOT EXISTS jcflow_settings (
++        setting_key TEXT PRIMARY KEY, encrypted_value TEXT NOT NULL, updated_at INTEGER NOT NULL
++    )""")
 +    db.execute("""CREATE TABLE IF NOT EXISTS jcflow_issuances (
 +        invoice_id INTEGER NOT NULL, environment TEXT NOT NULL, document_type INTEGER NOT NULL,
 +        reference TEXT NOT NULL UNIQUE,
@@ -387,21 +389,92 @@ index 0000000..abd5884
 +    return db
 +
 +
++def _fernet(config: Config) -> Fernet:
++    key_path = Path(config.jcflow_state_path).with_name("jcflow-settings.key")
++    key_path.parent.mkdir(parents=True, exist_ok=True)
++    try:
++        fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
++    except FileExistsError:
++        pass
++    else:
++        with os.fdopen(fd, "wb") as handle:
++            handle.write(Fernet.generate_key())
++    return Fernet(key_path.read_bytes().strip())
++
++
++def get_jcflow_settings(config: Config) -> dict[str, Any]:
++    db = _db(config)
++    try:
++        rows = dict(db.execute("SELECT setting_key, encrypted_value FROM jcflow_settings"))
++        values = {}
++        for name, encrypted in rows.items():
++            values[name] = _fernet(config).decrypt(encrypted.encode()).decode()
++        return {
++            "test_configured": bool(values.get("test_api_key") and values.get("test_company_id")),
++            "production_configured": bool(values.get("production_api_key") and values.get("production_company_id")),
++            "test_company_id": values.get("test_company_id", ""),
++            "production_company_id": values.get("production_company_id", ""),
++            "test_key_set": bool(values.get("test_api_key")),
++            "production_key_set": bool(values.get("production_api_key")),
++        }
++    finally:
++        db.close()
++
++
++def save_jcflow_settings(config: Config, values: dict[str, str]) -> dict[str, Any]:
++    db = _db(config)
++    try:
++        stored = dict(db.execute("SELECT setting_key, encrypted_value FROM jcflow_settings"))
++        existing = {name: _fernet(config).decrypt(value.encode()).decode() for name, value in stored.items()}
++    finally:
++        db.close()
++    normalized = {}
++    for name in ("test_api_key", "test_company_id", "production_api_key", "production_company_id"):
++        submitted = str(values.get(name, "")).strip()
++        normalized[name] = submitted or existing.get(name, "")
++    for env, prefix in (("test", "sk_test_"), ("production", "sk_live_")):
++        key = normalized[f"{env}_api_key"]
++        company = normalized[f"{env}_company_id"]
++        if key and not key.startswith(prefix):
++            raise ValueError(f"JCFlow {env} key must begin with {prefix}")
++        if company and (not company.isdigit() or int(company) <= 0):
++            raise ValueError(f"JCFlow {env} company ID must be a positive number")
++        if bool(key) != bool(company):
++            raise ValueError(f"Provide both the JCFlow {env} API key and company ID")
++    cipher = _fernet(config)
++    db = _db(config)
++    try:
++        for name, value in normalized.items():
++            if value:
++                db.execute("INSERT INTO jcflow_settings(setting_key, encrypted_value, updated_at) VALUES(?,?,?) "
++                           "ON CONFLICT(setting_key) DO UPDATE SET encrypted_value=excluded.encrypted_value, updated_at=excluded.updated_at",
++                           (name, cipher.encrypt(value.encode()).decode(), int(time.time())))
++        db.commit()
++    finally:
++        db.close()
++    return get_jcflow_settings(config)
++
++
 +def _credentials(config: Config, environment: str) -> tuple[str, int, str]:
 +    environment = environment.strip().lower()
-+    if environment == "test":
-+        key, company_id, dian_environment = config.jcflow_test_api_key, config.jcflow_test_company_id, "2"
-+        expected_prefix = "sk_test_"
-+    elif environment == "production":
-+        key, company_id, dian_environment = config.jcflow_live_api_key, config.jcflow_live_company_id, "1"
-+        expected_prefix = "sk_live_"
-+    else:
++    if environment not in {"test", "production"}:
 +        raise ValueError("JCFlow environment must be 'test' or 'production'")
-+    if not key or not key.startswith(expected_prefix):
-+        raise ValueError(f"JCFlow {environment} API key is missing or has the wrong key prefix")
-+    if company_id <= 0:
-+        raise ValueError(f"JCFlow {environment} company ID is required for status and artifact lookup")
-+    return key, company_id, dian_environment
++    db = _db(config)
++    try:
++        rows = dict(db.execute("SELECT setting_key, encrypted_value FROM jcflow_settings"))
++        values = {name: _fernet(config).decrypt(value.encode()).decode() for name, value in rows.items()}
++    finally:
++        db.close()
++    key = values.get(f"{environment}_api_key", "")
++    company_raw = values.get(f"{environment}_company_id", "")
++    if not key:
++        raise ValueError(f"Configure JCFlow {environment} credentials in ITFlow → Admin → JCFlow DIAN")
++    prefix = "sk_test_" if environment == "test" else "sk_live_"
++    if not key.startswith(prefix):
++        raise ValueError(f"JCFlow {environment} API key has the wrong prefix")
++    if not company_raw.isdigit() or int(company_raw) <= 0:
++        raise ValueError(f"JCFlow {environment} company ID is not configured")
++    return key, int(company_raw), "2" if environment == "test" else "1"
 +
 +
 +async def _draft_payload(config: Config, state: ServerState, invoice_id: int,
@@ -657,7 +730,7 @@ index 0000000..abd5884
 +    finally:
 +        db.close()
 diff --git a/itflow_mcp_server/server.py b/itflow_mcp_server/server.py
-index 5710ed4..e4ea441 100644
+index 5710ed4..d197f3d 100644
 --- a/itflow_mcp_server/server.py
 +++ b/itflow_mcp_server/server.py
 @@ -31,6 +31,7 @@ from __future__ import annotations
@@ -688,22 +761,52 @@ index 5710ed4..e4ea441 100644
      "delete": "delete",
  }
  
-@@ -133,6 +140,34 @@ def _decrypt_password(config: Config) -> dict[str, Any] | None:
+@@ -133,6 +140,64 @@ def _decrypt_password(config: Config) -> dict[str, Any] | None:
  def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Callable:
      async def impl(**kwargs: Any) -> dict[str, Any]:
          args = {k: v for k, v in kwargs.items() if v is not None}
 +        if state.config.tool_profile == "public":
 +            if module.name == "tickets" and fn.name == "create":
++                require_identity()
++                verified = verified_contact(state.config)
 +                args = {key: value for key, value in args.items()
-+                        if key in {"ticket_subject", "ticket_details", "ticket_priority"}}
-+                verified = _verified_contact_or_none(state.config)
-+                if verified:
-+                    args["client_id"] = verified["client_id"]
-+                    args["ticket_contact_id"] = verified["contact_id"]
-+                else:
-+                    if state.config.public_intake_client_id <= 0:
-+                        raise ToolError("Public ticket intake is not configured")
-+                    args["client_id"] = state.config.public_intake_client_id
++                        if key in {"ticket_subject", "ticket_details", "ticket_priority", "ticket_project_id"}}
++                client_id = int(verified["client_id"])
++                if args.get("ticket_project_id"):
++                    project_id = int(args["ticket_project_id"])
++                    try:
++                        project_result = await (await state.get_client()).read("projects", {
++                            "project_id": project_id, "client_id": client_id,
++                        })
++                        project_rows = project_result.get("data", [])
++                        project_rows = [project_rows] if isinstance(project_rows, dict) else project_rows
++                        if not isinstance(project_rows, list) or len(project_rows) != 1 or int(project_rows[0].get("project_client_id", 0)) != client_id:
++                            raise ToolError("The project is not available in the verified customer's account")
++                    except ToolError:
++                        raise
++                    except (KeyError, TypeError, ValueError, ITFlowError, ConfigError) as exc:
++                        raise ToolError("Could not validate the project against the verified customer") from exc
++                args["client_id"] = client_id
++                args["ticket_contact_id"] = int(verified["contact_id"])
++            elif module.name == "tasks" and fn.name == "create":
++                require_identity()
++                verified = verified_contact(state.config)
++                args = {key: value for key, value in args.items()
++                        if key in {"ticket_id", "task_name", "task_completion_estimate"}}
++                try:
++                    ticket = await (await state.get_client()).read("tickets", {
++                        "ticket_id": int(args["ticket_id"]), "client_id": int(verified["client_id"]),
++                    })
++                    rows = ticket.get("data", [])
++                    rows = [rows] if isinstance(rows, dict) else rows
++                    if (not isinstance(rows, list) or len(rows) != 1
++                            or int(rows[0].get("ticket_client_id", 0)) != int(verified["client_id"])):
++                        raise ToolError("The ticket is not available in the verified customer's account")
++                except ToolError:
++                    raise
++                except (KeyError, TypeError, ValueError, ITFlowError, ConfigError) as exc:
++                    raise ToolError("Could not validate the ticket against the verified customer") from exc
++                args["client_id"] = int(verified["client_id"])
 +            elif (module.name, fn.name) in {
 +                ("projects", "read"), ("tasks", "read"), ("tickets", "read")
 +            }:
@@ -715,7 +818,7 @@ index 5710ed4..e4ea441 100644
 +                    payload = await (await state.get_client()).read(module.name, args)
 +                except (ITFlowError, ConfigError) as exc:
 +                    raise ToolError(str(exc)) from exc
-+                return _public_read_result(module.name, payload)
++                return _public_read_result(module.name, _scope_public_rows(module.name, payload, int(verified["client_id"])))
 +            else:
 +                raise ToolError("This operation is unavailable to the public Rekov assistant")
 +        elif state.config.tool_profile != "internal":
@@ -723,15 +826,20 @@ index 5710ed4..e4ea441 100644
          client = await state.get_client()
          try:
              if fn.name == "read":
-@@ -155,13 +190,64 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
+@@ -155,13 +220,69 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
      return impl
  
  
-+def _verified_contact_or_none(config: Config) -> dict[str, Any] | None:
-+    try:
-+        return verified_contact(config)
-+    except ToolError:
-+        return None
++def _scope_public_rows(module: str, payload: dict[str, Any], client_id: int) -> dict[str, Any]:
++    """Enforce tenant scope even when the ITFlow API key itself sees every client."""
++    data = payload.get("data", [])
++    rows = [data] if isinstance(data, dict) else data if isinstance(data, list) else []
++    owner_field = "project_client_id" if module == "projects" else "ticket_client_id"
++    scoped = [row for row in rows if isinstance(row, dict) and str(row.get(owner_field, "")) == str(client_id)]
++    result = dict(payload)
++    result["count"] = len(scoped)
++    result["data"] = scoped
++    return result
 +
 +
 +def _public_read_result(module: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -789,14 +897,12 @@ index 5710ed4..e4ea441 100644
          return ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
      return ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True)
  
-@@ -174,6 +260,14 @@ def _permission_summary(config: Config) -> str:
+@@ -174,6 +295,12 @@ def _permission_summary(config: Config) -> str:
  
  def build_server(config: Config) -> tuple[MCPServer, ServerState]:
      """Create the MCPServer with all ITFlow tools registered."""
 +    if config.tool_profile not in {"public", "internal"}:
 +        raise ConfigError("MCP_TOOL_PROFILE must be public or internal")
-+    if config.tool_profile == "public" and config.public_intake_client_id <= 0:
-+        raise ConfigError("ITFLOW_PUBLIC_INTAKE_CLIENT_ID must be set for public ticket intake")
 +    if config.tool_profile == "public" and len(config.identity_signing_secret.encode()) < 32:
 +        raise ConfigError("MCP_IDENTITY_SIGNING_SECRET must be at least 32 bytes for public contact verification")
 +    if config.tool_profile == "public" and not config.verification_mailer_url.startswith(("http://", "https://")):
@@ -804,7 +910,7 @@ index 5710ed4..e4ea441 100644
      state = ServerState(config)
  
      @asynccontextmanager
-@@ -191,11 +285,25 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
+@@ -191,11 +318,26 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
          ),
          instructions=(
              "Tools are named {module}_{function} and mirror ITFlow v1 API endpoints "
@@ -812,8 +918,9 @@ index 5710ed4..e4ea441 100644
 -            "use limit/offset to paginate. When the API key has all-client scope, "
 -            "pass client_id on create/update/delete calls. Use itflow_status to "
 +            "(https://docs.itflow.org/api). Customer data requires a signed and "
-+            "Public profile exposes ticket intake plus email verification and scoped "
-+            "read-only project/task/ticket lookup. The customer ID is resolved from "
++            "Public profile enables public knowledge replies without ITFlow access. "
++            "After email verification it exposes scoped project/task/ticket reads and ticket/task creation only. "
++            "The customer ID is resolved from "
 +            "the verified ITFlow contact and cannot be supplied by the model. "
 +            "For a private project question, ask for the email address registered "
 +            "on the ITFlow contact, call itflow_request_email_code, then ask the "
@@ -834,16 +941,21 @@ index 5710ed4..e4ea441 100644
          ),
          version=SERVER_VERSION,
          lifespan=lifespan,
-@@ -204,6 +312,17 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
+@@ -204,6 +346,22 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
      registered: list[str] = []
      for module, fn in all_functions():
          tier = ACTION_TIER[fn.name]
-+        public_ops = {("tickets", "create"), ("projects", "read"), ("tasks", "read"), ("tickets", "read")}
++        public_ops = {("tickets", "create"), ("tasks", "create"), ("projects", "read"), ("tasks", "read"), ("tickets", "read")}
 +        if config.tool_profile == "public" and (module.name, fn.name) not in public_ops:
 +            continue
 +        if config.tool_profile == "public" and module.name == "tickets" and fn.name == "create":
 +            public_fields = tuple(field for field in fn.fields if field.name in {
-+                "ticket_subject", "ticket_details", "ticket_priority"
++                "ticket_subject", "ticket_details", "ticket_priority", "ticket_project_id"
++            })
++            fn = FunctionSpec(fn.name, fn.description, fields=public_fields, notes=fn.notes)
++        if config.tool_profile == "public" and module.name == "tasks" and fn.name == "create":
++            public_fields = tuple(field for field in fn.fields if field.name in {
++                "ticket_id", "task_name", "task_completion_estimate"
 +            })
 +            fn = FunctionSpec(fn.name, fn.description, fields=public_fields, notes=fn.notes)
 +        if config.tool_profile == "public" and fn.name == "read":
@@ -852,7 +964,7 @@ index 5710ed4..e4ea441 100644
          if not config.allows_action(tier):
              logger.info(
                  "Skipping tool %s_%s: requires '%s' permission (MCP_TOOL_PERMISSIONS=%s)",
-@@ -228,6 +347,30 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
+@@ -228,6 +386,30 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
              annotations=_tool_annotations(module, fn),
          )
          registered.append(name)
@@ -874,8 +986,8 @@ index 5710ed4..e4ea441 100644
 +            "Verify the six-digit code the customer entered in this same ChatterMate "
 +            "conversation. Pass the same registered email address and the code; "
 +            "the code may have been requested from another Rekov channel. On success, "
-+            "the customer may read their own project, task and support ticket status "
-+            "for 30 minutes."
++            "the customer may read their own project, task and support ticket status, "
++            "create tickets linked to their own projects, and add tasks only to their own tickets for 30 minutes."
 +        ))
 +        async def itflow_verify_email_code(email: str, code: str) -> dict[str, Any]:
 +            require_identity()
@@ -883,7 +995,7 @@ index 5710ed4..e4ea441 100644
      logger.info(
          "Registered %d ITFlow tools (MCP_TOOL_PERMISSIONS=%s)",
          len(registered),
-@@ -253,7 +396,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
+@@ -253,7 +435,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
              "timeout_seconds": cfg.timeout_seconds,
              "ready": bool(cfg.itflow_base_url and cfg.itflow_api_key),
          }
@@ -892,13 +1004,13 @@ index 5710ed4..e4ea441 100644
              try:
                  client = await state.get_client()
                  payload = await client.read("clients", {"limit": 1})
-@@ -295,10 +438,71 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
+@@ -295,10 +477,71 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
                          }
                          for f in m.functions
                          if cfg.allows_action(ACTION_TIER[f.name])
 +                        and (cfg.tool_profile == "internal" or (m.name, f.name) in {
 +                            ("tickets", "create"), ("projects", "read"),
-+                            ("tasks", "read"), ("tickets", "read"),
++                            ("tasks", "read"), ("tasks", "create"), ("tickets", "read"),
 +                        })
                      ],
                  }
@@ -906,7 +1018,7 @@ index 5710ed4..e4ea441 100644
              ]
          }
  
-+    if config.tool_profile == "internal" and (config.jcflow_test_api_key or config.jcflow_live_api_key) and config.allows_action("write"):
++    if config.tool_profile == "internal" and config.allows_action("write"):
 +        from .jcflow import check_itflow_invoice_status, issue_itflow_invoice
 +
 +        @mcp.tool(
@@ -965,7 +1077,7 @@ index 5710ed4..e4ea441 100644
 +
      return mcp, state
 diff --git a/itflow_mcp_server/specs.py b/itflow_mcp_server/specs.py
-index 806d57c..ce45251 100644
+index 806d57c..7035cbd 100644
 --- a/itflow_mcp_server/specs.py
 +++ b/itflow_mcp_server/specs.py
 @@ -74,6 +74,7 @@ MODULES: tuple[ModuleSpec, ...] = (
@@ -1089,6 +1201,14 @@ index 806d57c..ce45251 100644
      ModuleSpec(
          name="locations",
          purpose="Manage client office/site locations. Update/delete are not implemented.",
+@@ -584,6 +669,7 @@ MODULES: tuple[ModuleSpec, ...] = (
+                     f("ticket_details", "str", "Ticket description."),
+                     f("ticket_priority", "str", "Priority (Low, Medium, High). Defaults to Low."),
+                     f("ticket_contact_id", "int", "Contact ID (auto-selects primary contact if omitted)."),
++                    f("ticket_project_id", "int", "Optional related project ID; the public agent must verify it belongs to the authenticated contact's client."),
+                     f("ticket_asset_id", "int", "Related asset ID."),
+                     f("ticket_vendor_id", "int", "Escalation vendor ID."),
+                     f("ticket_vendor_ticket_id", "int", "Vendor's ticket number."),
 diff --git a/itflow_mcp_server/verification.py b/itflow_mcp_server/verification.py
 new file mode 100644
 index 0000000..7d8bda0
@@ -1274,6 +1394,18 @@ index 0000000..7d8bda0
 +def _code_hash(config: Config, org_id: str, email: str, code: str) -> str:
 +    return hmac.new(config.identity_signing_secret.encode(),
 +                    f"{org_id}:{email}:{code}".encode(), hashlib.sha256).hexdigest()
+diff --git a/pyproject.toml b/pyproject.toml
+index 123687b..cf0fd50 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -18,6 +18,7 @@ dependencies = [
+     "httpx>=0.27.0",
+     "uvicorn>=0.30.0",
+     "python-dotenv>=1.0.0",
++    "cryptography>=44.0.0",
+ ]
+ 
+ [project.optional-dependencies]
 diff --git a/tests/mock_itflow.py b/tests/mock_itflow.py
 index 25103cc..2a7f16e 100644
 --- a/tests/mock_itflow.py
@@ -1363,20 +1495,19 @@ index 25103cc..2a7f16e 100644
              {"success": "False", "message": "Authentication failed. API key is invalid or has expired."},
              status_code=401,
 diff --git a/tests/test_e2e.py b/tests/test_e2e.py
-index 4b9bcef..7ceaa97 100644
+index 4b9bcef..ee144b0 100644
 --- a/tests/test_e2e.py
 +++ b/tests/test_e2e.py
-@@ -65,6 +65,9 @@ def _env(mock: MockITFlow, **extra) -> dict[str, str]:
+@@ -65,6 +65,8 @@ def _env(mock: MockITFlow, **extra) -> dict[str, str]:
          ITFLOW_BASE_URL=mock.base_url,
          ITFLOW_API_KEY="mock-itflow-key",
          ITFLOW_API_KEY_PASSWORD="mock-decrypt-pwd",
 +        MCP_TOOL_PROFILE="internal",
 +        MCP_IDENTITY_SIGNING_SECRET="x" * 64,
-+        ITFLOW_PUBLIC_INTAKE_CLIENT_ID="99",
          MCP_LOG_LEVEL="WARNING",
      )
      env.update({k: v for k, v in extra.items() if v is not None})
-@@ -108,38 +111,20 @@ async def test_stdio_tool_list_and_calls(mock):
+@@ -108,38 +110,20 @@ async def test_stdio_tool_list_and_calls(mock):
              "credentials_create",
              "domains_read",
              "invoices_read",
@@ -1421,7 +1552,7 @@ index 4b9bcef..7ceaa97 100644
  
          # module discovery
          data = _tool_text(await client.call_tool("itflow_list_modules", {}))
-@@ -157,9 +142,9 @@ async def test_stdio_missing_required_arg_rejected(mock):
+@@ -157,9 +141,9 @@ async def test_stdio_missing_required_arg_rejected(mock):
  async def test_stdio_bad_itflow_key_returns_tool_error(mock):
      env = _env(mock, ITFLOW_API_KEY="wrong-key")
      async with Client(_server_params(env)) as client:
@@ -1434,7 +1565,7 @@ index 4b9bcef..7ceaa97 100644
  
  
  # ---------------------------------------------------------------------------
-@@ -179,6 +164,8 @@ READ_ONLY_TOOLS = {
+@@ -179,6 +163,8 @@ READ_ONLY_TOOLS = {
      "domains_read",
      "expenses_read",
      "invoices_read",
@@ -1443,7 +1574,7 @@ index 4b9bcef..7ceaa97 100644
      "invoice_items_read",
      "locations_read",
      "networks_read",
-@@ -206,23 +193,27 @@ async def test_stdio_read_only_by_default(mock):
+@@ -206,6 +192,7 @@ async def test_stdio_read_only_by_default(mock):
      assert names == READ_ONLY_TOOLS
      assert "tickets_create" not in names
      assert "assets_delete" not in names
@@ -1451,10 +1582,7 @@ index 4b9bcef..7ceaa97 100644
  
  
  async def test_stdio_read_write_permissions(mock):
--    names = await _tool_names(mock, MCP_TOOL_PERMISSIONS="read,write")
-+    names = await _tool_names(mock, MCP_TOOL_PERMISSIONS="read,write", JCFLOW_TEST_API_KEY="sk_test_fake", JCFLOW_TEST_COMPANY_ID="1")
-     # write-tier tools are exposed ...
-     assert {"tickets_create", "clients_update", "contacts_archive", "tickets_resolve"} <= names
+@@ -215,14 +202,17 @@ async def test_stdio_read_write_permissions(mock):
      # ...but delete-tier tools are still hidden
      assert "assets_delete" not in names
      assert "contacts_delete" not in names
@@ -1474,7 +1602,7 @@ index 4b9bcef..7ceaa97 100644
  
  
  async def test_stdio_status_reports_permissions(mock):
-@@ -310,10 +301,100 @@ async def test_http_requires_bearer_key(mock):
+@@ -310,10 +300,98 @@ async def test_http_requires_bearer_key(mock):
              ):
                  async with ClientSession(read, write) as session:
                      await session.initialize()
@@ -1493,14 +1621,14 @@ index 4b9bcef..7ceaa97 100644
 +            proc.wait()
 +
 +
-+async def test_public_profile_exposes_only_pinned_ticket_intake(mock):
-+    env = _env(mock, MCP_TOOL_PROFILE="public", MCP_TOOL_PERMISSIONS="read,write", JCFLOW_TEST_API_KEY="sk_test_fake", JCFLOW_TEST_COMPANY_ID="1")
++async def test_public_profile_requires_verified_contact_for_customer_records(mock):
++    env = _env(mock, MCP_TOOL_PROFILE="public", MCP_TOOL_PERMISSIONS="read,write")
 +    async with Client(_server_params(env)) as client:
 +        listed = await client.list_tools()
 +        by_name = {tool.name: tool for tool in listed.tools}
 +        assert set(by_name) == {
 +            "itflow_status", "itflow_list_modules", "tickets_create",
-+            "projects_read", "tasks_read", "tickets_read",
++            "projects_read", "tasks_read", "tasks_create", "tickets_read",
 +            "itflow_request_email_code", "itflow_verify_email_code",
 +        }
 +        ticket = by_name["tickets_create"]
@@ -1517,10 +1645,8 @@ index 4b9bcef..7ceaa97 100644
 +            "ticket_details": "Please contact me",
 +            "ticket_priority": "High",
 +        })
-+        assert not result.is_error
-+        assert not result.is_error
-+        assert mock_itflow.LAST_CREATE["client_id"] == 99
-+        assert "ticket_contact_id" not in mock_itflow.LAST_CREATE
++        assert result.is_error
++        assert mock_itflow.LAST_CREATE is None
 +
 +
 +async def test_public_project_read_requires_identity_and_forces_verified_client(mock):
@@ -1621,7 +1747,7 @@ index b915933..b24d69a 100644
  
 diff --git a/tests/test_jcflow.py b/tests/test_jcflow.py
 new file mode 100644
-index 0000000..acdc8f3
+index 0000000..cb35d97
 --- /dev/null
 +++ b/tests/test_jcflow.py
 @@ -0,0 +1,186 @@
@@ -1632,7 +1758,7 @@ index 0000000..acdc8f3
 +import pytest
 +
 +from itflow_mcp_server.config import Config
-+from itflow_mcp_server.jcflow import _db, _draft_payload, _credentials, check_itflow_invoice_status, issue_itflow_invoice
++from itflow_mcp_server.jcflow import _db, _draft_payload, _credentials, save_jcflow_settings, check_itflow_invoice_status, issue_itflow_invoice
 +import itflow_mcp_server.jcflow as jcflow
 +
 +
@@ -1660,14 +1786,14 @@ index 0000000..acdc8f3
 +@pytest.mark.asyncio
 +async def test_jcflow_invoice_tool_preview_is_read_only(tmp_path: Path):
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                    jcflow_test_api_key="sk_test_demo", jcflow_test_company_id=11,
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
 +    result = await issue_itflow_invoice(config, FakeState(), 12, 1, False, 7, "test")
 +    assert result["preview_only"] is True
 +    assert result["customer"]["identification_number"] == "900123456"
 +    assert result["customer"]["email"] == "billing@example.test"
 +    assert result["amount"] == "119000"
-+    assert not (tmp_path / "state.sqlite").exists()
++    assert (tmp_path / "state.sqlite").exists()
 +
 +
 +@pytest.mark.asyncio
@@ -1684,8 +1810,8 @@ index 0000000..acdc8f3
 +            return SentClient()
 +
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                    jcflow_test_api_key="sk_test_demo", jcflow_test_company_id=11,
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
 +    with pytest.raises(ValueError, match="Draft"):
 +        await issue_itflow_invoice(config, SentState(), 12, 1, False, 7, "test")
 +
@@ -1705,8 +1831,8 @@ index 0000000..acdc8f3
 +            return ZeroTaxClient()
 +
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                    jcflow_test_api_key="sk_test_demo", jcflow_test_company_id=11,
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
 +    with pytest.raises(ValueError, match="Zero-rate/exempt tax"):
 +        await issue_itflow_invoice(config, ZeroTaxState(), 12, 1, False, 7, "test")
 +
@@ -1746,24 +1872,24 @@ index 0000000..acdc8f3
 +    assert payload["invoice_lines"][0]["tax_totals"][0]["percent"] == 5
 +
 +
-+def test_jcflow_selects_independent_test_and_live_credentials():
++def test_jcflow_selects_independent_test_and_live_credentials(tmp_path: Path):
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                    jcflow_test_api_key="sk_test_one", jcflow_test_company_id=1,
-+                    jcflow_live_api_key="sk_live_two", jcflow_live_company_id=2)
++                    jcflow_state_path=str(tmp_path / "state.sqlite"))
++    save_jcflow_settings(config, {"test_api_key": "sk_test_one", "test_company_id": "1",
++                                  "production_api_key": "sk_live_two", "production_company_id": "2"})
 +    assert _credentials(config, "test") == ("sk_test_one", 1, "2")
 +    assert _credentials(config, "production") == ("sk_live_two", 2, "1")
-+    wrong = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                   jcflow_live_api_key="sk_test_wrong", jcflow_live_company_id=2)
-+    with pytest.raises(ValueError, match="wrong key prefix"):
-+        _credentials(wrong, "production")
++    with pytest.raises(ValueError, match="must begin with sk_live_"):
++        save_jcflow_settings(config, {"test_api_key": "sk_test_one", "test_company_id": "1",
++                                      "production_api_key": "sk_test_wrong", "production_company_id": "2"})
 +
 +
 +@pytest.mark.asyncio
 +async def test_accepted_jcflow_status_uploads_artifacts_to_itflow(tmp_path: Path, monkeypatch):
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
-+                    jcflow_test_api_key="sk_test_demo", jcflow_test_company_id=9,
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"),
 +                    jcflow_artifacts_path=str(tmp_path / "artifacts"))
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "9"})
 +    db = _db(config)
 +    db.execute("INSERT INTO jcflow_issuances VALUES(?,?,?,?,?,?,?,?)", (
 +        12, "test", 1, "ITFLOW-12-1-TEST", "hash", "submitted",
@@ -1813,7 +1939,7 @@ index 0000000..acdc8f3
 +    assert "cufe-1" in mark_sent[2]["note"]
 diff --git a/tests/test_verification.py b/tests/test_verification.py
 new file mode 100644
-index 0000000..e0075f2
+index 0000000..16c05ae
 --- /dev/null
 +++ b/tests/test_verification.py
 @@ -0,0 +1,95 @@
@@ -1839,7 +1965,7 @@ index 0000000..e0075f2
 +def make_config(tmp_path):
 +    return Config(
 +        itflow_base_url="https://itflow.example.test", itflow_api_key="test",
-+        tool_profile="public", public_intake_client_id=99,
++        tool_profile="public",
 +        identity_signing_secret="s" * 64,
 +        verification_state_path=str(tmp_path / "verify.sqlite3"),
 +    )
