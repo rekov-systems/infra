@@ -21,6 +21,7 @@ services:
         org.opencontainers.image.revision: 0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
     environment:
       PYTHONPATH: /opt/rekov/mcp-compat
+      ITFLOW_MCP_URL: ${ITFLOW_MCP_URL:-http://rekov-itflow-mcp:8700/mcp}
     volumes:
       - ./mcp-compat:/opt/rekov/mcp-compat:ro
   knowledge_processor:

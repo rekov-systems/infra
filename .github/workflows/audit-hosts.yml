@@ -1,4 +1,4 @@
-name: Read-only host inventory
+name: Apply mail hook settings and diagnose intake
 
 on:
   workflow_dispatch:
@@ -114,18 +114,67 @@ jobs:
               "SELECT 'active_email_accounts=' || count(*) FROM channel_accounts WHERE channel_type='email' AND is_active=true; SELECT 'email_account=' || id::text || '|' || left(split_part(lower(external_account_id), '@', 1), 1) || '***@' || split_part(lower(external_account_id), '@', 2) FROM channel_accounts WHERE channel_type='email' AND is_active=true; SELECT 'queue_total=' || count(*) || '|pending=' || count(*) FILTER (WHERE status='pending') || '|retry=' || count(*) FILTER (WHERE status='retry') || '|done=' || count(*) FILTER (WHERE status='done') || '|failed=' || count(*) FILTER (WHERE status='failed') || '|with_error=' || count(*) FILTER (WHERE last_error IS NOT NULL) FROM email_mta_hook_jobs" 2>/dev/null || true
           fi
           printf '\nCHATTERMATE INTAKE LOGS (redacted)\n'
-          sudo docker logs --since 45m chattermate-backend-1 2>&1 | \
-            grep -Ei 'stalwart|email_mta_hook_jobs|queue poll failed|email.*(hook|webhook)|Traceback' | tail -60 | \
+          sudo docker logs --timestamps --since 2h chattermate-backend-1 2>&1 | \
+            grep -Ei '/api/v1/webhooks/email/stalwart|stalwart|email_mta_hook_jobs|queue poll failed|email.*(hook|webhook)|Traceback' | tail -80 | \
             sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
           REMOTE
+
+      - name: Reload saved Stalwart settings without restarting mail service
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the Stalwart settings reload}"
+          export STALWART_URL=https://mail.rekov.co
+          export STALWART_USER=ops@rekov.co
+          export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
+          docker run --rm -e STALWART_URL -e STALWART_USER -e STALWART_PASSWORD \
+            ghcr.io/stalwartlabs/cli create Action/ReloadSettings --json '{"@type":"ReloadSettings"}'
+          echo "Stalwart accepted ReloadSettings; no container restart was performed."
+
+      - name: Inspect Stalwart MTA Hook configuration and recent execution logs
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
+          export STALWART_URL=https://mail.rekov.co
+          export STALWART_USER=ops@rekov.co
+          export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
+          python3 <<'PY'
+          import json, re, subprocess
+          from urllib.parse import urlsplit
+
+          prefix = ["docker", "run", "--rm", "-e", "STALWART_URL", "-e", "STALWART_USER", "-e", "STALWART_PASSWORD", "ghcr.io/stalwartlabs/cli"]
+          query = subprocess.run(prefix + ["query", "MtaHook", "--json"], check=True, capture_output=True, text=True)
+          ids = [json.loads(line)["id"] for line in query.stdout.splitlines() if line.strip()]
+          for index, hook_id in enumerate(ids, 1):
+              result = subprocess.run(prefix + ["get", "MtaHook", hook_id, "--json"], check=True, capture_output=True, text=True)
+              hook = json.loads(result.stdout)
+              url = urlsplit(hook.get("url", ""))
+              safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
+              auth = hook.get("httpAuth") or {}
+              print(json.dumps({
+                  "hook": index,
+                  "id": hook_id,
+                  "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
+                  "enabled_expression": hook.get("enable"),
+                  "stages": hook.get("stages"),
+                  "http_auth_type": auth.get("@type", "unknown"),
+                  "temp_fail_on_error": hook.get("tempFailOnError"),
+                  "allow_invalid_certs": hook.get("allowInvalidCerts"),
+              }, ensure_ascii=False))
+          if not ids:
+              print("No MTA Hook objects configured.")
+          PY
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
-          printf '\nSTALWART MTA HOOK LOGS (redacted)\n'
-          docker logs --since 45m rekov-stalwart 2>&1 | \
-            grep -Ei 'mta[- ]hook|hook.*(error|fail)|HTTP.*(401|403|404|5[0-9]{2})' | tail -80 | \
+          printf '\nSTALWART SMTP AND MTA HOOK LOGS (redacted)\n'
+          docker logs --timestamps --since 30m rekov-stalwart 2>&1 | \
+            grep -Ei 'mta[- ]hook|hook.*(error|fail)|smtp|message.*(ingest|queue|deliver|reject|defer)|queue.*(message|deliver)' | tail -100 | \
             sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
