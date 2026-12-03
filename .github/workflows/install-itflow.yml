@@ -156,7 +156,9 @@ jobs:
               "management.rekov.co {",
               "  encode gzip",
               "  tls {",
-              "    dns cloudflare {env.CLOUDFLARE_API_TOKEN}",
+              "    issuer acme {",
+              "      dns cloudflare {env.CLOUDFLARE_API_TOKEN}",
+              "    }",
               "  }",
               f"  reverse_proxy {gateway}:8091",
               "}",
@@ -176,6 +178,8 @@ jobs:
           caddy="$(docker compose -p chattermate -f "$compose" ps -q caddy)"
           test -n "$caddy"
           docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker exec "$caddy" wget -qO- http://127.0.0.1:2019/config/apps/tls/automation/policies | \
+            python3 -c 'import json,sys; d=json.load(sys.stdin); p=d.get("policies",[]) if isinstance(d,dict) else d; assert any("management.rekov.co" in x.get("subjects",[]) for x in p), "Caddy did not activate a TLS policy for management.rekov.co"; print("Caddy TLS policy for management.rekov.co is active.")'
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/itflow-admin-password" "$RUNNER_TEMP/itflow-mcp-admin-token"
 
