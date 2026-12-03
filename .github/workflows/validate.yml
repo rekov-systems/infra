@@ -38,3 +38,15 @@ jobs:
           ITFLOW_MCP_CONTAINER: itflow-mcp-validation
           MCP_TOOL_PROFILE: public
         run: docker compose -f support/itflow-mcp/docker-compose.yml config --quiet
+      - name: Validate ITFlow JCFlow admin page
+        run: |
+          awk '
+            /^+++ b\/admin\/jcflow.php$/ { capture=1; next }
+            capture && /^diff --git / { exit }
+            capture && /^@@ / { body=1; next }
+            body { sub(/^\+/, ""); print }
+          ' support/itflow/jcflow-admin.patch > "$RUNNER_TEMP/jcflow-from-patch.php"
+          cmp support/itflow/jcflow.php "$RUNNER_TEMP/jcflow-from-patch.php"
+          docker run --rm -v "$GITHUB_WORKSPACE/support/itflow:/src:ro" \
+            php:8.3-cli php -l /src/jcflow.php
+          bash -n scripts/update-itflow-jcflow-admin.sh

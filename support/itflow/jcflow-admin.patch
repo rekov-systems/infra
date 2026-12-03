@@ -24,10 +24,10 @@ index 8766677..156ae0f 100644
 +</aside>
 diff --git a/admin/jcflow.php b/admin/jcflow.php
 new file mode 100644
-index 0000000..65ebb26
+index 0000000..df2af68
 --- /dev/null
 +++ b/admin/jcflow.php
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,162 @@
 +<?php
 +
 +require_once "includes/inc_all_admin.php";
@@ -38,8 +38,10 @@ index 0000000..65ebb26
 +$result = null;
 +$error = '';
 +$invoice_id = intval($_POST['invoice_id'] ?? 0);
-+$environment = in_array($_POST['environment'] ?? 'test', ['test', 'production'], true) ? $_POST['environment'] : 'test';
-+$document_type = in_array(intval($_POST['document_type'] ?? 1), [1, 4, 5], true) ? intval($_POST['document_type']) : 1;
++$posted_environment = $_POST['environment'] ?? 'test';
++$environment = in_array($posted_environment, ['test', 'production'], true) ? $posted_environment : 'test';
++$posted_document_type = intval($_POST['document_type'] ?? 1);
++$document_type = in_array($posted_document_type, [1, 4, 5], true) ? $posted_document_type : 1;
 +$reference_document_id = intval($_POST['reference_document_id'] ?? 0);
 +$reason_code = trim((string) ($_POST['reason_code'] ?? ''));
 +$action = (string) ($_POST['action'] ?? '');
@@ -144,7 +146,6 @@ index 0000000..65ebb26
 +        if ($error === '') $error = $exception->getMessage();
 +    }
 +}
-+require_once "includes/header.php";
 +?>
 +<div class="container-fluid">
 +  <div class="row"><div class="col-12">

@@ -179,3 +179,20 @@ jobs:
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[[:xdigit:]]{8}-[[:xdigit:]-]{27,}/[uuid]/Ig' || true
           REMOTE
+
+      - name: Diagnose ITFlow JCFlow blank page (read-only)
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'JCFlow page file and PHP syntax\n'
+          sudo stat -c 'path=%n bytes=%s modified=%y' /opt/rekov/itflow/admin/jcflow.php 2>&1 || true
+          sudo php -l /opt/rekov/itflow/admin/jcflow.php 2>&1 || true
+          printf '\nRelevant Apache/PHP errors\n'
+          sudo grep -hEi 'jcflow|PHP (Fatal|Parse|Warning|Notice)|Uncaught|undefined function' \
+            /var/log/apache2/itflow-error.log /var/log/apache2/error.log 2>/dev/null | tail -60 | \
+            sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
+                   -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
+                   -e 's/sk_(test|live)_[A-Za-z0-9_-]+/[JCFlow key redacted]/g' || true
+          REMOTE
