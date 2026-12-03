@@ -196,6 +196,33 @@ jobs:
             -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash -s' <<'REMOTE'
           set -Eeuo pipefail
           caddy="$(docker compose -p chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)"
+          caddyfile=/opt/rekov/chattermate/Caddyfile
+          cp -p "$caddyfile" /tmp/rekov-caddyfile-debug-backup
+          restore_caddyfile() {
+            cp -p /tmp/rekov-caddyfile-debug-backup "$caddyfile"
+            docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || true
+            rm -f /tmp/rekov-caddyfile-debug-backup
+          }
+          trap restore_caddyfile EXIT
+          python3 - "$caddyfile" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          text = path.read_text()
+          start = text.index("{")
+          end = text.index("}", start)
+          if "debug" not in text[start:end]:
+              text = text[:start + 1] + "\n  debug" + text[start + 1:]
+          path.write_text(text)
+          PY
+          docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || true
+          curl --silent --show-error --insecure --max-time 30 \
+            --resolve management.rekov.co:443:"$OCI_IP" \
+            https://management.rekov.co/login.php -o /dev/null || true
+          echo '--- Caddy ACME diagnostics with temporary debug logging ---'
+          docker logs --since 2m --tail 150 "$caddy" 2>&1 || true
+          restore_caddyfile
+          trap - EXIT
           echo '--- Caddy recent logs ---'
           docker logs --since 15m --tail 100 "$caddy" 2>&1 || true
           echo '--- Caddy container and DNS provider ---'
