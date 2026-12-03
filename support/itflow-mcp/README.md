@@ -63,8 +63,7 @@ identity context only to this connector.
 ## Infisical secrets
 
 Required for ITFlow install: `ITFLOW_ADMIN_PASSWORD` and `MCP_API_KEY`.
-Required for MCP deployment: `ITFLOW_BASE_URL` (`https://management.rekov.co`),
-`ITFLOW_API_KEY`, `ITFLOW_PUBLIC_INTAKE_CLIENT_ID`, `MCP_API_KEY`,
+Required for MCP deployment: `ITFLOW_API_KEY`, `ITFLOW_PUBLIC_INTAKE_CLIENT_ID`, `MCP_API_KEY`,
 `CONVERSATION_SECRET_KEY`, `JCFLOW_TEST_API_KEY` (`sk_test_`), and
 `JCFLOW_TEST_COMPANY_ID`. Production fiscal issuance additionally needs
 `JCFLOW_LIVE_API_KEY` (`sk_live_`) and `JCFLOW_LIVE_COMPANY_ID`.

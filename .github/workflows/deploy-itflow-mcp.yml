@@ -64,12 +64,16 @@ jobs:
           JCFLOW_LIVE_COMPANY_ID: ${{ env.JCFLOW_LIVE_COMPANY_ID }}
         run: |
           : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
-          : "${ITFLOW_API_KEY:?Create an ITFlow API key in the admin UI and store it in Infisical}"
           : "${MCP_API_KEY:?Set the MCP bearer token in Infisical}"
-          : "${ITFLOW_PUBLIC_INTAKE_CLIENT_ID:?Set the internal ITFlow client ID used for anonymous support intake}"
-          : "${CONVERSATION_SECRET_KEY:?ChatterMate conversation signing secret is required for email verification}"
-          : "${JCFLOW_TEST_API_KEY:?Set JCFlow's sk_test_ key}"
-          : "${JCFLOW_TEST_COMPANY_ID:?Set JCFlow's test company ID}"
+          ITFLOW_BASE_URL=https://management.rekov.co
+          missing=()
+          for name in ITFLOW_API_KEY ITFLOW_PUBLIC_INTAKE_CLIENT_ID CONVERSATION_SECRET_KEY JCFLOW_TEST_API_KEY JCFLOW_TEST_COMPANY_ID; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if ((${#missing[@]})); then
+            printf 'Add these values to Infisical before deploying the ITFlow MCP: %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
           [[ "$ITFLOW_BASE_URL" == "https://management.rekov.co" ]]
           [[ "$JCFLOW_TEST_API_KEY" == sk_test_* && "$JCFLOW_TEST_COMPANY_ID" =~ ^[1-9][0-9]*$ ]]
           if [[ -n "$JCFLOW_LIVE_API_KEY" || -n "$JCFLOW_LIVE_COMPANY_ID" ]]; then
