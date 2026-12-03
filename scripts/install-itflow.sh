@@ -22,6 +22,7 @@ if [[ ! -s "$admin_password_file" ]]; then echo 'ITFLOW_ADMIN_PASSWORD_FILE is r
 if [[ ! -s "$admin_patch" ]]; then echo 'The reviewed JCFlow admin module patch is missing.' >&2; exit 1; fi
 
 install -d -o root -g root -m 0750 /opt/rekov "$root"
+chmod 0711 /opt/rekov
 
 # Prevent apt package post-install scripts from starting services before the
 # loopback-only Apache configuration is installed. Restore the prior policy.
@@ -126,7 +127,24 @@ SQL
       --company-name='Rekov Systems' --country=Colombi \
       --company-email=ops@rekov.co --website=https://rekov.co \
       --locale=es_CO --currency=COP --timezone=America/Bogota \
-      --non-interactive --skip-get-started --json
+      --non-interactive --skip-get-started --json \
+      > /tmp/itflow-setup-output 2>&1
+  python3 - /tmp/itflow-setup-output <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+output = Path(sys.argv[1]).read_text()
+match = re.search(r'(?m)^\{\s*"ok"\s*:', output)
+if match:
+    summary = json.loads(output[match.start():])
+    key = summary.get("backup_key")
+    if key:
+        output = output.replace(key, "[masked]")
+Path(sys.argv[1]).unlink(missing_ok=True)
+print(output, end="")
+PY
   chown -R www-data:www-data "$root"
   # This pinned upstream revision misspells Colombia as "Colombi" in its
   # setup country list. Setup requires that label, so normalize the company
@@ -149,7 +167,13 @@ for attempt in $(seq 1 30); do
   code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 3 \
     -H "Host: $domain" "http://$bind_ip:8091/login.php" || true)"
   if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then break; fi
-  if [[ $attempt == 30 ]]; then echo 'ITFlow health check failed.' >&2; exit 1; fi
+  if [[ $attempt == 30 ]]; then
+    echo "ITFlow health check failed (last HTTP status: ${code:-none})." >&2
+    apache2ctl -S >&2 || true
+    ss -lntp '( sport = :8091 )' >&2 || true
+    tail -n 80 /var/log/apache2/itflow-error.log /var/log/apache2/error.log >&2 || true
+    exit 1
+  fi
   sleep 2
 done
 echo "ITFlow initialized at https://$domain; admin is ops@rekov.co."
