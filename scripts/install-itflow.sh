@@ -90,7 +90,8 @@ service cron start
 service apache2 start
 
 git -C "$root" fetch --depth 1 origin "$commit"
-git -C "$root" checkout --detach FETCH_HEAD
+git -C "$root" checkout --detach "$commit"
+git -C "$root" reset --hard "$commit"
 test "$(git -C "$root" rev-parse HEAD)" = "$commit"
 rm -f "$root/admin/jcflow.php"
 git -C "$root" apply --check "$admin_patch"
@@ -107,6 +108,7 @@ if [[ ! -f "$root/config.php" ]]; then
   mariadb --protocol=socket <<SQL
 CREATE DATABASE IF NOT EXISTS \`$db_name\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$db_user'@'localhost' IDENTIFIED BY '$db_password';
+ALTER USER '$db_user'@'localhost' IDENTIFIED BY '$db_password';
 GRANT ALL PRIVILEGES ON \`$db_name\`.* TO '$db_user'@'localhost';
 FLUSH PRIVILEGES;
 SQL
@@ -114,8 +116,7 @@ SQL
   [[ ${#admin_password} -ge 16 ]] || { echo 'ITFlow admin password must be at least 16 characters.' >&2; exit 1; }
   chown -R www-data:www-data "$root"
   chmod 0750 "$root"
-  runuser -u www-data -- env \
-    ITFLOW_SETUP_PASSWORD="$db_password" \
+  ITFLOW_SETUP_PASSWORD="$db_password" \
     ITFLOW_SETUP_USER_PASSWORD="$admin_password" \
     php "$root/scripts/setup_cli.php" \
       --host=localhost --username="$db_user" --database="$db_name" \
@@ -125,6 +126,7 @@ SQL
       --company-email=ops@rekov.co --website=https://rekov.co \
       --locale=es_CO --currency=COP --timezone=America/Bogota \
       --non-interactive --skip-get-started --json
+  chown -R www-data:www-data "$root"
   # This pinned upstream revision misspells Colombia as "Colombi" in its
   # setup country list. Setup requires that label, so normalize the company
   # record immediately afterward without forking upstream code.
