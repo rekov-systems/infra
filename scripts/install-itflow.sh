@@ -58,6 +58,7 @@ apt-get install -y --no-install-recommends \
 if [[ ! -d "$root/.git" ]]; then
   git clone --no-checkout "$repo" "$root"
 fi
+git_safe() { git -c "safe.directory=$root" -C "$root" "$@"; }
 
 # Keep Apache private to the host. Caddy remains the only public HTTP/TLS entry.
 printf 'Listen %s:8091\n' "$bind_ip" > /etc/apache2/ports.conf
@@ -89,13 +90,13 @@ service mariadb start
 service cron start
 service apache2 start
 
-git -C "$root" fetch --depth 1 origin "$commit"
-git -C "$root" checkout --detach "$commit"
-git -C "$root" reset --hard "$commit"
-test "$(git -C "$root" rev-parse HEAD)" = "$commit"
+git_safe fetch --depth 1 origin "$commit"
+git_safe checkout --detach "$commit"
+git_safe reset --hard "$commit"
+test "$(git_safe rev-parse HEAD)" = "$commit"
 rm -f "$root/admin/jcflow.php"
-git -C "$root" apply --check "$admin_patch"
-git -C "$root" apply "$admin_patch"
+git_safe apply --check "$admin_patch"
+git_safe apply "$admin_patch"
 grep -q 'JCFlow · Facturación electrónica DIAN' "$root/admin/jcflow.php"
 
 if [[ ! -f "$root/config.php" ]]; then
