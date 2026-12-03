@@ -13,8 +13,10 @@ contracts, quotes, recurring invoices, invoice line items, discounts, tax rates,
 and payment recording. JCFlow stays the issuer of DIAN documents. The ITFlow
 admin-only `JCFlow DIAN` page previews a draft invoice, lets authorized staff
 choose an environment and document type, and records status, CUFE/consecutive,
-PDF, and XML when JCFlow returns them. The same page stores the test/live API key
-and company ID encrypted; choosing the environment uses that pair immediately. Production requires typing a confirmation
+PDF, and XML when JCFlow returns them. The same page stores the test/live API keys
+encrypted; JCFlow associates each key with its company. The adapter reads
+the company ID from JCFlow's issuance response and reuses it for status and
+artifact requests. Production requires typing a confirmation
 phrase after reviewing the exact preview. Credit/debit notes require the
 original JCFlow document ID and DIAN reason code.
 
@@ -67,9 +69,9 @@ identity context only to this connector.
 Required for ITFlow install: `ITFLOW_ADMIN_PASSWORD` and `MCP_API_KEY`.
 Required for MCP deployment: `ITFLOW_API_KEY`, `ITFLOW_API_KEY_PASSWORD`, and
 `MCP_API_KEY`. The MCP identity-signing key is derived from `MCP_API_KEY`.
-JCFlow test/production API keys and company IDs are
+JCFlow test/production API keys are
 entered in ITFlow → Admin → JCFlow DIAN, encrypted in the persistent MCP volume,
-and never placed in Infisical. The environment selector uses those saved pairs
+and never placed in Infisical. The environment selector uses the saved key
 immediately; changing environment or credentials does not require a deployment.
 Infrastructure secrets (`OCI_NEXT_SSH_PRIVATE_KEY`, Cloudflare DNS token/zone,
 Terraform R2 state access, and encrypted-backup settings) are already used by

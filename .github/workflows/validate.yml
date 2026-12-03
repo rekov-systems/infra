@@ -50,3 +50,19 @@ jobs:
           docker run --rm -v "$GITHUB_WORKSPACE/support/itflow:/src:ro" \
             php:8.3-cli php -l /src/jcflow.php
           bash -n scripts/update-itflow-jcflow-admin.sh
+      - name: Test JCFlow adapter against pinned ITFlow MCP upstream
+        run: |
+          set -euo pipefail
+          commit="$(sed -n 's/^ARG ITFLOW_MCP_COMMIT=//p' support/itflow-mcp/Dockerfile)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          upstream="$(mktemp -d)"
+          trap 'rm -rf "$upstream"' EXIT
+          git -C "$upstream" init -q
+          git -C "$upstream" remote add origin https://github.com/asrrin29/itflow-mcp-server.git
+          git -C "$upstream" fetch --depth 1 origin "$commit"
+          git -C "$upstream" checkout -q --detach FETCH_HEAD
+          git -C "$upstream" apply --check "$GITHUB_WORKSPACE/support/itflow-mcp/itflow-mcp.patch"
+          git -C "$upstream" apply "$GITHUB_WORKSPACE/support/itflow-mcp/itflow-mcp.patch"
+          python -m venv "$upstream/.venv"
+          "$upstream/.venv/bin/pip" install --quiet -e "$upstream[dev]"
+          "$upstream/.venv/bin/pytest" -q "$upstream/tests/test_jcflow.py"

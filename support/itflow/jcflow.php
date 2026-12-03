@@ -16,8 +16,6 @@ $reference_document_id = intval($_POST['reference_document_id'] ?? 0);
 $reason_code = trim((string) ($_POST['reason_code'] ?? ''));
 $action = (string) ($_POST['action'] ?? '');
 $settings = null;
-$test_company_id = trim((string) ($_POST['test_company_id'] ?? ''));
-$production_company_id = trim((string) ($_POST['production_company_id'] ?? ''));
 
 function rekovJcflowPost(string $url, string $token, array $payload, string $method = 'POST'): array
 {
@@ -60,9 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'save_credentials') {
             $settings = rekovJcflowPost($api_url . '/settings', $token, [
                 'test_api_key' => trim((string) ($_POST['test_api_key'] ?? '')),
-                'test_company_id' => $test_company_id,
                 'production_api_key' => trim((string) ($_POST['production_api_key'] ?? '')),
-                'production_company_id' => $production_company_id,
             ]);
         } else {
         if ($invoice_id < 1) {
@@ -109,8 +105,6 @@ if ($settings === null) {
         $token = trim((string) @file_get_contents($token_file));
         if ($token !== '') {
             $settings = rekovJcflowPost($api_url . '/settings', $token, [], 'GET');
-            $test_company_id = (string) ($settings['test_company_id'] ?? '');
-            $production_company_id = (string) ($settings['production_company_id'] ?? '');
         }
     } catch (Throwable $exception) {
         if ($error === '') $error = $exception->getMessage();
@@ -125,13 +119,11 @@ if ($settings === null) {
         <p>Emite desde un borrador de ITFlow. Elige el ambiente; la emisión real requiere revisar la vista previa y escribir la frase de confirmación.</p>
         <?php if ($error !== '') { ?><div class="alert alert-danger"><?= escapeHtml($error) ?></div><?php } ?>
         <div class="card card-outline card-info"><div class="card-header"><h4 class="card-title">Credenciales JCFlow por ambiente</h4></div><div class="card-body">
-          <p>Se guardan cifradas en el almacenamiento persistente de esta instalación ITFlow. Los campos de clave quedan vacíos al cargar; déjalos vacíos para conservar la clave existente. No se almacenan en Infisical.</p>
+          <p>Guarda una API key de JCFlow por ambiente. La clave determina la empresa; el módulo guarda automáticamente el ID que JCFlow devuelve al emitir. Las claves se cifran en el almacenamiento persistente de esta instalación y no se guardan en Infisical. Deja los campos vacíos para conservar las claves actuales.</p>
           <form method="post" class="row g-3">
             <input type="hidden" name="csrf_token" value="<?= escapeHtml($_SESSION['csrf_token']) ?>">
             <div class="col-md-6"><h5>Pruebas</h5><label class="form-label">Clave JCFlow <small><?= !empty($settings['test_key_set']) ? 'Configurada' : 'Sin configurar' ?></small></label><input class="form-control" type="password" name="test_api_key" autocomplete="new-password" placeholder="sk_test_… (vacío conserva la actual)"></div>
             <div class="col-md-6"><h5>Producción</h5><label class="form-label">Clave JCFlow <small><?= !empty($settings['production_key_set']) ? 'Configurada' : 'Sin configurar' ?></small></label><input class="form-control" type="password" name="production_api_key" autocomplete="new-password" placeholder="sk_live_… (vacío conserva la actual)"></div>
-            <div class="col-md-6"><label class="form-label">ID de empresa en JCFlow · pruebas</label><input class="form-control" name="test_company_id" inputmode="numeric" value="<?= escapeHtml($test_company_id) ?>"></div>
-            <div class="col-md-6"><label class="form-label">ID de empresa en JCFlow · producción</label><input class="form-control" name="production_company_id" inputmode="numeric" value="<?= escapeHtml($production_company_id) ?>"></div>
             <div class="col-12"><button class="btn btn-primary" name="action" value="save_credentials">Guardar credenciales JCFlow</button></div>
           </form>
         </div></div>
