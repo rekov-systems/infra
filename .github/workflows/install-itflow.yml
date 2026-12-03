@@ -202,6 +202,9 @@ jobs:
           echo '--- Caddy container and DNS provider ---'
           docker inspect --format 'status={{.State.Status}} restart_count={{.RestartCount}} log_driver={{.HostConfig.LogConfig.Type}}' "$caddy"
           docker exec "$caddy" caddy list-modules | grep -E '^dns\.providers\.cloudflare$' || true
+          docker exec "$caddy" sh -c 'test -n "$CLOUDFLARE_API_TOKEN" && echo "Cloudflare DNS token is present in Caddy" || echo "Cloudflare DNS token is missing in Caddy"'
+          docker exec "$caddy" wget -qO- http://127.0.0.1:2019/config/apps/tls/automation/policies 2>/dev/null | \
+            python3 -c 'import json,sys; d=json.load(sys.stdin); p=d.get("policies",[]) if isinstance(d,dict) else d; print(json.dumps([{"subjects":x.get("subjects"),"issuers":[i.get("module") for i in x.get("issuers",[])],"on_demand":x.get("on_demand")} for x in p]))' || true
           caddy_data="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$caddy")"
           find "$caddy_data/caddy/certificates" -type f \
             \( -name '*.crt' -o -name '*.json' \) -printf '%P\n' 2>/dev/null | head -n 40 || true
