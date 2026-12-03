@@ -3,9 +3,7 @@ set -Eeuo pipefail
 
 readonly expected_host="rekov-control"
 readonly support_domain="support.rekov.co"
-readonly itsm_domain="itsm.rekov.co"
 readonly chattermate_version="2.2.1"
-readonly freeitsm_version="5.14.0"
 readonly root="/opt/rekov"
 
 if [[ "$(hostname)" != "$expected_host" ]]; then
@@ -85,131 +83,46 @@ else
   (cd "$root/chattermate" && docker compose up -d)
 fi
 
-freeitsm_root="$root/freeitsm"
-install -d -m 0700 "$freeitsm_root/mcp-bridge"
-install -m 0644 /tmp/rekov-support-deploy/freeitsm-compose.yml \
-  "$freeitsm_root/docker-compose.yml"
-install -m 0644 /tmp/rekov-support-deploy/mcp-bridge.Dockerfile \
-  "$freeitsm_root/mcp-bridge/Dockerfile"
+# Keep the existing Caddy Cloudflare DNS provider for the ChatterMate domain.
+# Remove a legacy FreeITSM route if this is a redeployment after ITFlow cutover.
 install -d -m 0755 "$root/chattermate/caddy-cloudflare"
 install -m 0644 /tmp/rekov-support-deploy/caddy-cloudflare.Dockerfile \
   "$root/chattermate/caddy-cloudflare/Dockerfile"
 install -m 0600 /tmp/rekov-support-deploy/caddy.env \
   "$root/chattermate/.env.cloudflare"
-if [[ ! -s "$freeitsm_root/freeitsm.sql" ]]; then
-  curl --fail --location --silent --show-error \
-    "https://raw.githubusercontent.com/edmozley/freeitsm/v${freeitsm_version}/database/freeitsm.sql" \
-    --output "$freeitsm_root/freeitsm.sql"
-fi
-if [[ ! -s "$freeitsm_root/.env" ]]; then
-  umask 077
-  db_password="$(openssl rand -hex 32)"
-  root_password="$(openssl rand -hex 32)"
-  cat > "$freeitsm_root/.env" <<EOF
-FREEITSM_DB_PASSWORD=$db_password
-MYSQL_ROOT_PASSWORD=$root_password
-EOF
-  unset db_password root_password
-fi
-if [[ ! -s "$freeitsm_root/.env.mcp" ]]; then
-  cat > "$freeitsm_root/.env.mcp" <<'EOF'
-FREEITSM_API_KEY=
-FREEITSM_READ_ONLY=true
-EOF
-fi
-chmod 0600 "$freeitsm_root/.env" "$freeitsm_root/.env.mcp"
-
-(cd "$freeitsm_root" && docker compose up -d)
-
-# Give FreeITSM its own HTTPS host and login. Its container remains private on
-# ChatterMate's Docker network; the loopback port is retained for SSH tunnels.
 caddyfile="$root/chattermate/Caddyfile"
-python3 - "$caddyfile" <<'PY'
+python3 - "$caddyfile" <<'PYREMOVE'
 from pathlib import Path
 import sys
-
 path = Path(sys.argv[1])
 content = path.read_text()
 marker = "# Rekov FreeITSM at itsm.rekov.co"
-if marker not in content:
-    anchor = "http://localhost {"
-    if content.count(anchor) != 1:
-        raise SystemExit("Could not identify the generated ChatterMate Caddy routes safely.")
-    route = "\n".join([
-        marker,
-        "itsm.rekov.co {",
-        "\tencode gzip",
-        "\ttls {",
-        "\t\tissuer acme",
-        "\t}",
-        "\treverse_proxy freeitsm-app:80",
-        "}",
-        "",
-        anchor,
-    ])
-    path.write_text(content.replace(anchor, route, 1))
-
-# ChatterMate's generated catch-all enables on-demand TLS for verified Help
-# Center custom domains. FreeITSM is a separate, explicitly configured host and
-# uses the ACME issuer directly instead of that verification endpoint.
-content = path.read_text()
-on_demand_gate = "\n".join([
-    "\t# On-demand TLS gate: Caddy asks the backend whether a hostname is a Help",
-    "\t# Center host we actually serve before issuing a certificate for it.",
-    "\ton_demand_tls {",
-    "\t\task http://backend:8000/health/help-center-domain",
-    "\t}",
-])
-if content.count(on_demand_gate) > 1:
-    raise SystemExit("Found multiple generated Caddy on-demand TLS gates; refusing to edit them.")
-content = content.replace(on_demand_gate, "", 1)
-host_marker = "itsm.rekov.co {"
-if content.count(host_marker) != 1:
-    raise SystemExit("Could not identify the FreeITSM Caddy site safely.")
-host_block_start = content.index(host_marker)
-host_block_end = content.index("}", host_block_start)
-host_block = content[host_block_start:host_block_end]
-if "dns cloudflare" not in host_block:
-    content = content.replace(
-        "\t\tissuer acme",
-        "\t\tdns cloudflare {env.CLOUDFLARE_API_TOKEN}",
-        1,
-    )
-    path.write_text(content)
-
-compose_path = path.parent / "docker-compose.yml"
-compose = compose_path.read_text()
-stock_caddy = "  caddy:\n    image: caddy:2-alpine\n"
-custom_caddy = "  caddy:\n    build:\n      context: ./caddy-cloudflare\n    image: rekov/caddy-cloudflare:2\n    env_file:\n      - .env.cloudflare\n"
-if "image: rekov/caddy-cloudflare:2" not in compose:
-    if compose.count(stock_caddy) != 1:
-        raise SystemExit("Could not safely configure the ChatterMate Caddy service.")
-    compose = compose.replace(stock_caddy, custom_caddy, 1)
-    compose_path.write_text(compose)
-catch_all_start = content.find("https:// {")
-if catch_all_start >= 0:
-    block_start = content.rfind("\n", 0, catch_all_start) + 1
-    previous_end = max(0, block_start - 1)
-    previous_start = content.rfind("\n", 0, previous_end) + 1
-    if content[previous_start:previous_end].strip() == "# Certificates are issued on demand, but only for hostnames the backend approves.":
-        block_start = previous_start
+if marker in content:
+    start = content.index(marker)
+    opening = content.index("{", start)
     depth = 0
-    block_end = None
-    for index in range(catch_all_start, len(content)):
-        if content[index] == "{":
-            depth += 1
-        elif content[index] == "}":
+    end = None
+    for i in range(opening, len(content)):
+        if content[i] == "{": depth += 1
+        elif content[i] == "}":
             depth -= 1
             if depth == 0:
-                block_end = index + 1
+                end = i + 1
                 break
-    if block_end is None:
-        raise SystemExit("Could not safely remove the generated Caddy TLS catch-all.")
-    if block_end < len(content) and content[block_end] == "\n":
-        block_end += 1
-    content = content[:block_start] + content[block_end:]
+    if end is None:
+        raise SystemExit("Malformed legacy FreeITSM route; refusing unsafe Caddy edit")
+    while end < len(content) and content[end] == "\n": end += 1
+    content = content[:start] + content[end:]
 path.write_text(content)
-PY
+compose_path = path.parent / "docker-compose.yml"
+compose = compose_path.read_text()
+stock = "  caddy:\n    image: caddy:2-alpine\n"
+custom = "  caddy:\n    build:\n      context: ./caddy-cloudflare\n    image: rekov/caddy-cloudflare:2\n    env_file:\n      - .env.cloudflare\n"
+if "image: rekov/caddy-cloudflare:2" not in compose:
+    if compose.count(stock) != 1:
+        raise SystemExit("Could not safely configure ChatterMate Caddy service")
+    compose_path.write_text(compose.replace(stock, custom, 1))
+PYREMOVE
 
 chattermate_compose="$root/chattermate/docker-compose.yml"
 docker compose -p chattermate -f "$chattermate_compose" build caddy
@@ -228,7 +141,7 @@ for attempt in $(seq 1 24); do
     break
   fi
   if [[ "$attempt" == 24 ]]; then
-    echo "FreeITSM did not answer on its loopback-only admin port." >&2
+    echo "ChatterMate did not answer on its local health port." >&2
     exit 77
   fi
   sleep 5
@@ -236,10 +149,5 @@ done
 
 curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
   --retry-all-errors --output /dev/null "https://${support_domain}/"
-curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
-  --retry-all-errors --output /dev/null "https://${itsm_domain}/"
-
-echo "SUPPORT DEPLOYED: ChatterMate at https://${support_domain}/; FreeITSM at https://${itsm_domain}/."
-echo "FreeITSM is available through Caddy and the private Docker network. The MCP bridge stays disabled until a company-scoped API key is created."
+echo "SUPPORT DEPLOYED: ChatterMate at https://${support_domain}/."
 docker compose -f "$root/chattermate/docker-compose.yml" ps --format '{{.Name}} | {{.Status}}'
-(cd "$freeitsm_root" && docker compose ps --format '{{.Name}} | {{.Status}}')

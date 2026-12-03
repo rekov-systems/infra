@@ -95,44 +95,6 @@ jobs:
           fi
           echo 'support.rekov.co now resolves directly to the existing OCI VM for Caddy HTTPS.'
 
-          response="$(curl -fsS --get \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'name=itsm.rekov.co' \
-            --data-urlencode 'per_page=100' \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
-          if [[ "$(jq -r '.success' <<<"$response")" != true ]]; then
-            echo 'Cloudflare ITSM DNS lookup failed.' >&2
-            exit 1
-          fi
-          if [[ "$(jq '.result | length' <<<"$response")" == 0 ]]; then
-            result="$(jq -n --arg ip "$OCI_POS_IP" '{type:"A",name:"itsm.rekov.co",content:$ip,ttl:1,proxied:false}')"
-            response="$(curl -fsS --request POST \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              --header 'Content-Type: application/json' \
-              --data "$result" \
-              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
-          else
-            if [[ "$(jq '[.result[] | select(.type != "A")] | length' <<<"$response")" != 0 || \
-                  "$(jq '.result | length' <<<"$response")" != 1 ]]; then
-              echo 'itsm.rekov.co has an unexpected DNS record; refusing to replace it.' >&2
-              exit 1
-            fi
-            record_id="$(jq -r '.result[0].id' <<<"$response")"
-            result="$(jq -n --arg ip "$OCI_POS_IP" '{content:$ip,ttl:1,proxied:false}')"
-            response="$(curl -fsS --request PATCH \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              --header 'Content-Type: application/json' \
-              --data "$result" \
-              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
-          fi
-          if [[ "$(jq -r '.success' <<<"$response")" != true || \
-                "$(jq -r '.result.content' <<<"$response")" != "$OCI_POS_IP" || \
-                "$(jq -r '.result.proxied' <<<"$response")" != false ]]; then
-            echo 'Could not confirm the ITSM DNS record.' >&2
-            exit 1
-          fi
-          echo 'itsm.rekov.co now resolves directly to the existing OCI VM for Caddy HTTPS.'
-
       - name: Prepare existing OCI SSH key
         env:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
@@ -141,13 +103,11 @@ jobs:
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
 
-      - name: Stage the FreeITSM production configuration
+      - name: Stage ChatterMate Caddy Cloudflare support files
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
         run: |
           mkdir -p "$RUNNER_TEMP/rekov-support-deploy"
-          cp support/freeitsm/docker-compose.yml "$RUNNER_TEMP/rekov-support-deploy/freeitsm-compose.yml"
-          cp support/freeitsm/mcp-bridge/Dockerfile "$RUNNER_TEMP/rekov-support-deploy/mcp-bridge.Dockerfile"
           cp deploy/caddy-cloudflare.Dockerfile "$RUNNER_TEMP/rekov-support-deploy/caddy-cloudflare.Dockerfile"
           umask 077
           printf 'CLOUDFLARE_API_TOKEN=%s\n' "$CLOUDFLARE_API_TOKEN" > "$RUNNER_TEMP/rekov-support-deploy/caddy.env"
@@ -157,7 +117,7 @@ jobs:
             -o IdentitiesOnly=yes "$RUNNER_TEMP/rekov-support-deploy/"* \
             "ubuntu@$OCI_POS_IP:/tmp/rekov-support-deploy/"
 
-      - name: Install ChatterMate and FreeITSM on the existing VM
+      - name: Install ChatterMate only
         run: |
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo bash -s' < scripts/deploy-support-stack.sh

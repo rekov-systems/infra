@@ -61,6 +61,7 @@ jobs:
           PYTHONPATH="$source/backend" python -m pytest \
             tests/channels/test_stalwart_mta.py \
             tests/services/test_stalwart_email_ingest.py \
+            tests/services/test_email_verification_relay.py \
             tests/api/test_stalwart_mta_webhook.py -q
 
       - name: Run ChatterMate frontend tests and type check
@@ -113,6 +114,7 @@ jobs:
           tar -C "$source" --exclude=.git --exclude=node_modules --exclude=.env \
             --exclude=__pycache__ --exclude=.pytest_cache --exclude=.coverage \
             -czf "$RUNNER_TEMP/chattermate-source.tar.gz" .
+          umask 077
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-stalwart-mta'
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \

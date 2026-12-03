@@ -1,0 +1,44 @@
+services:
+  itflow-mcp:
+    container_name: ${ITFLOW_MCP_CONTAINER:?Set the single ITFlow MCP container name}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rekov/itflow-mcp:1.0.0
+    restart: unless-stopped
+    environment:
+      ITFLOW_BASE_URL: ${ITFLOW_BASE_URL:?Set the management.rekov.co ITFlow URL}
+      ITFLOW_API_KEY: ${ITFLOW_API_KEY:?Set a scoped ITFlow API key}
+      MCP_API_KEY: ${MCP_API_KEY:?Set a separate MCP bearer secret for this environment}
+      MCP_TOOL_PROFILE: ${MCP_TOOL_PROFILE:-public}
+      MCP_TOOL_PERMISSIONS: ${MCP_TOOL_PERMISSIONS:-read,write}
+      ITFLOW_PUBLIC_INTAKE_CLIENT_ID: ${ITFLOW_PUBLIC_INTAKE_CLIENT_ID:-0}
+      MCP_IDENTITY_SIGNING_SECRET: ${MCP_IDENTITY_SIGNING_SECRET:-}
+      MCP_VERIFICATION_MAILER_URL: ${MCP_VERIFICATION_MAILER_URL:-http://backend:8000/api/v1/internal/email-verification/send}
+      JCFLOW_TEST_API_KEY: ${JCFLOW_TEST_API_KEY:-}
+      JCFLOW_LIVE_API_KEY: ${JCFLOW_LIVE_API_KEY:-}
+      JCFLOW_TEST_COMPANY_ID: ${JCFLOW_TEST_COMPANY_ID:-0}
+      JCFLOW_LIVE_COMPANY_ID: ${JCFLOW_LIVE_COMPANY_ID:-0}
+      JCFLOW_MODULE_API_KEY: ${MCP_API_KEY:?Set MCP_API_KEY for the admin billing module}
+      ITFLOW_VERIFY_SSL: "true"
+      MCP_ALLOWED_HOSTS: ${ITFLOW_MCP_CONTAINER},${ITFLOW_MCP_CONTAINER}:8700,localhost,localhost:8700,127.0.0.1,127.0.0.1:8700
+    volumes:
+      - jcflow-issuances:/data
+    networks:
+      - chattermate-network
+    ports:
+      - "127.0.0.1:8700:8700"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8700/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  chattermate-network:
+    external: true
+    name: chattermate_chattermate-network
+
+volumes:
+  jcflow-issuances:

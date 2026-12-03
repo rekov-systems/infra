@@ -1,0 +1,208 @@
+name: Install ITFlow on Rekov OCI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-itflow-install
+  cancel-in-progress: false
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load production and infrastructure secrets from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI VM
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Point only management.rekov.co to OCI
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          response="$(curl -fsS --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=management.rekov.co' --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          [[ "$(jq -r '.success' <<<"$response")" == true ]]
+          count="$(jq '.result | length' <<<"$response")"
+          if [[ "$count" == 0 ]]; then
+            body="$(jq -n --arg ip "$OCI_IP" '{type:"A",name:"management.rekov.co",content:$ip,ttl:1,proxied:false}')"
+            response="$(curl -fsS --request POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H 'Content-Type: application/json' --data "$body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          else
+            if [[ "$count" != 1 || "$(jq -r '.result[0].type' <<<"$response")" != A ]]; then
+              echo 'Unexpected DNS records for management.rekov.co; refusing to replace them.' >&2; exit 1
+            fi
+            id="$(jq -r '.result[0].id' <<<"$response")"
+            body="$(jq -n --arg ip "$OCI_IP" '{content:$ip,ttl:1,proxied:false}')"
+            response="$(curl -fsS --request PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H 'Content-Type: application/json' --data "$body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$id")"
+          fi
+          [[ "$(jq -r '.success' <<<"$response")" == true ]]
+
+      - name: Stage one-time setup password and installer
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+          ITFLOW_ADMIN_PASSWORD: ${{ env.ITFLOW_ADMIN_PASSWORD }}
+          MCP_API_KEY: ${{ env.MCP_API_KEY }}
+        run: |
+          : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
+          : "${ITFLOW_ADMIN_PASSWORD:?Add ITFLOW_ADMIN_PASSWORD to Infisical production}"
+          : "${MCP_API_KEY:?Add MCP_API_KEY to Infisical production}"
+          [[ ${#ITFLOW_ADMIN_PASSWORD} -ge 16 ]]
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          printf '%s' "$ITFLOW_ADMIN_PASSWORD" > "$RUNNER_TEMP/itflow-admin-password"
+          printf '%s' "$MCP_API_KEY" > "$RUNNER_TEMP/itflow-mcp-admin-token"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes scripts/install-itflow.sh "ubuntu@$OCI_IP:/tmp/install-itflow.sh"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes support/itflow/jcflow-admin.patch "ubuntu@$OCI_IP:/tmp/itflow-jcflow-admin.patch"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes scripts/remove-freeitsm-after-itflow.sh "ubuntu@$OCI_IP:/tmp/remove-freeitsm-after-itflow.sh"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$RUNNER_TEMP/itflow-admin-password" "ubuntu@$OCI_IP:/tmp/itflow-admin-password"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$RUNNER_TEMP/itflow-mcp-admin-token" "ubuntu@$OCI_IP:/tmp/itflow-mcp-admin-token"
+
+      - name: Install pinned ITFlow and add its management Caddy route
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          trap 'rm -f /tmp/install-itflow.sh /tmp/install-itflow-root.sh /tmp/itflow-jcflow-admin.patch /tmp/remove-freeitsm-after-itflow.sh /tmp/itflow-admin-password /opt/rekov/itflow-admin-password /tmp/itflow-mcp-admin-token' EXIT
+          test -d /opt/rekov/chattermate
+          docker network inspect chattermate_chattermate-network >/dev/null
+          bind_ip="$(docker network inspect chattermate_chattermate-network --format '{{(index .IPAM.Config 0).Gateway}}')"
+          [[ "$bind_ip" =~ ^10\.|^172\.(1[6-9]|2[0-9]|3[0-1])\.|^192\.168\. ]]
+          install -m 0755 /tmp/install-itflow.sh /tmp/install-itflow-root.sh
+          install -m 0600 /tmp/itflow-admin-password /opt/rekov/itflow-admin-password
+          install -m 0644 /tmp/itflow-jcflow-admin.patch /opt/rekov/itflow-jcflow-admin.patch
+          install -d -o root -g www-data -m 0750 /etc/rekov
+          install -o root -g www-data -m 0640 /tmp/itflow-mcp-admin-token /etc/rekov/itflow-mcp-admin.token
+          rm -f /tmp/install-itflow.sh /tmp/itflow-jcflow-admin.patch /tmp/itflow-admin-password /tmp/itflow-mcp-admin-token
+          if ! ITFLOW_BIND_IP="$bind_ip" ITFLOW_ADMIN_PASSWORD_FILE=/opt/rekov/itflow-admin-password \
+            bash /tmp/install-itflow-root.sh; then
+            exit 1
+          fi
+          python3 - "$bind_ip" /opt/rekov/chattermate/Caddyfile <<'PY'
+          from pathlib import Path
+          import sys
+          gateway, filename = sys.argv[1:]
+          path = Path(filename)
+          text = path.read_text()
+          marker = "# Rekov ITFlow"
+          anchor = "http://localhost {"
+          if text.count(anchor) != 1:
+              raise SystemExit("Could not safely locate the existing Caddy route insertion point")
+          route = "\n".join([
+              marker,
+              "management.rekov.co {",
+              "  encode gzip",
+              "  tls {",
+              "    issuer acme",
+              "    dns cloudflare {env.CLOUDFLARE_API_TOKEN}",
+              "  }",
+              f"  reverse_proxy {gateway}:8091",
+              "}",
+              "",
+          ])
+          if marker in text:
+              start = text.index(marker)
+              end = text.index(anchor, start)
+              text = text[:start] + route + text[end:]
+          else:
+              text = text.replace(anchor, route + anchor, 1)
+          path.write_text(text)
+          PY
+          compose=/opt/rekov/chattermate/docker-compose.yml
+          docker compose -p chattermate -f "$compose" run --rm --no-deps \
+            --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          caddy="$(docker compose -p chattermate -f "$compose" ps -q caddy)"
+          test -n "$caddy"
+          docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+          REMOTE
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/itflow-admin-password" "$RUNNER_TEMP/itflow-mcp-admin-token"
+
+      - name: Verify ITFlow before removing FreeITSM
+        run: |
+          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
+            --retry-all-errors --output /dev/null https://management.rekov.co/login.php
+          echo 'ITFlow is reachable at management.rekov.co.'
+
+      - name: Retire FreeITSM after ITFlow health check
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes scripts/remove-freeitsm-after-itflow.sh "ubuntu@$OCI_IP:/tmp/remove-freeitsm-after-itflow.sh"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          trap 'rm -f /tmp/remove-freeitsm-after-itflow.sh /tmp/remove-freeitsm-root.sh' EXIT
+          install -m 0755 /tmp/remove-freeitsm-after-itflow.sh /tmp/remove-freeitsm-root.sh
+          rm -f /tmp/remove-freeitsm-after-itflow.sh
+          bash /tmp/remove-freeitsm-root.sh
+          REMOTE
+          records="$(curl -fsS --get -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=itsm.rekov.co' --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          [[ "$(jq -r '.success' <<<"$records")" == true ]]
+          count="$(jq '.result | length' <<<"$records")"
+          if [[ "$count" == 1 ]]; then
+            record_id="$(jq -r '.result[0].id' <<<"$records")"
+            result="$(curl -fsS --request DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
+            [[ "$(jq -r '.success' <<<"$result")" == true ]]
+          elif [[ "$count" != 0 ]]; then
+            echo 'Unexpected multiple DNS records for itsm.rekov.co; refusing broad deletion.' >&2
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/oci_key"
+

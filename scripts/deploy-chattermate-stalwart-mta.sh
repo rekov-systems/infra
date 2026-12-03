@@ -152,7 +152,10 @@ spec = json.load(urllib.request.urlopen("http://127.0.0.1:8000/openapi.json", ti
 path = "/api/v1/webhooks/email/stalwart/{account_id}"
 if path not in spec.get("paths", {}):
     raise SystemExit("Stalwart MTA Hook endpoint is missing from the running backend")
-print("Stalwart MTA Hook endpoint is present in the running backend.")
+relay = "/api/v1/internal/email-verification/send"
+if relay not in spec.get("paths", {}):
+    raise SystemExit("Private email verification relay is missing from the running backend")
+print("Stalwart MTA Hook and private email verification relay are present in the running backend.")
 PY
 
 docker image inspect rekov/chattermate-backend:1.0.35-stalwart-mta \

@@ -2,26 +2,115 @@ diff --git a/backend/app/api/channels/accounts.py b/backend/app/api/channels/acc
 index d41de2c5..98531b71 100644
 --- a/backend/app/api/channels/accounts.py
 +++ b/backend/app/api/channels/accounts.py
-@@ -86,0 +87,4 @@ def to_account_out(
+@@ -84,6 +84,10 @@ def to_account_out(
+     out = ChannelAccountOut.model_validate(account)
+     out.agent_id = config.agent_id if config and config.is_active else None
+     out.webhook_url = channel_webhook_url(account) if include_webhook_url else None
 +    if include_webhook_url and account.channel_type == ChannelType.EMAIL.value:
 +        base = webhooks_base_url()
 +        out.stalwart_mta_hook_url = f"{base}/email/stalwart/{account.id}"
 +        out.stalwart_mta_hook_token = account.webhook_secret
+     out.needs_reconnect = needs_reconnect(account)
+     out.send_problem = send_problem(account)
+     # Meta asks for this token when the customer points their app at us
+diff --git a/backend/app/api/internal_email.py b/backend/app/api/internal_email.py
+new file mode 100644
+index 00000000..e36627eb
+--- /dev/null
++++ b/backend/app/api/internal_email.py
+@@ -0,0 +1,62 @@
++"""Private relay for one-time verification email sent through the connected inbox."""
++import asyncio
++import hashlib
++import hmac
++import secrets
++from uuid import UUID
++from email.message import EmailMessage
++
++from fastapi import APIRouter, Depends, Header, HTTPException
++from pydantic import BaseModel, Field
++from sqlalchemy.orm import Session
++
++from app.channels.email import send_smtp, smtp_config
++from app.core.config import settings
++from app.database import get_db
++from app.repositories.channels.accounts import ChannelAccountRepository
++
++router = APIRouter()
++
++
++class EmailCodeRequest(BaseModel):
++    organization_id: str
++    recipient: str = Field(min_length=5, max_length=254)
++    code: str = Field(pattern=r"^\d{6}$")
++
++
++@router.post("/email-verification/send", status_code=202)
++async def send_email_code(payload: EmailCodeRequest, authorization: str = Header(default=""),
++                          db: Session = Depends(get_db)):
++    master = settings.CONVERSATION_SECRET_KEY
++    if len(master.encode()) < 32:
++        raise HTTPException(status_code=503, detail="Internal email relay is not configured")
++    secret = hmac.new(master.encode(), b"rekov-itflow-mcp-identity-v1", hashlib.sha256).hexdigest()
++    scheme, _, supplied = authorization.partition(" ")
++    if len(secret.encode()) < 32 or scheme.lower() != "bearer" or not secrets.compare_digest(supplied, secret):
++        raise HTTPException(status_code=401, detail="Unauthorized")
++    if "@" not in payload.recipient or any(char.isspace() for char in payload.recipient):
++        raise HTTPException(status_code=400, detail="Invalid recipient")
++    try:
++        organization_id = UUID(payload.organization_id)
++    except ValueError as exc:
++        raise HTTPException(status_code=400, detail="Invalid organization") from exc
++    accounts = ChannelAccountRepository(db).list_by_org(organization_id, "email")
++    expected_from = settings.EMAIL_VERIFICATION_FROM_EMAIL.strip().casefold()
++    account = next((item for item in accounts if item.is_active and
++                    str(item.external_account_id or "").strip().casefold() == expected_from), None)
++    if account is None:
++        raise HTTPException(status_code=503, detail="Connected verification inbox is unavailable")
++    message = EmailMessage()
++    message["From"] = expected_from
++    message["To"] = str(payload.recipient)
++    message["Subject"] = "Código de verificación de Rekov Systems"
++    message.set_content(
++        f"Tu código de verificación de Rekov Systems es: {payload.code}\n\n"
++        "Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje."
++    )
++    try:
++        await asyncio.to_thread(send_smtp, smtp_config(account), message)
++    except Exception as exc:
++        # Do not log the address, message body, or one-time code.
++        raise HTTPException(status_code=503, detail="Could not send verification email") from exc
++    return {"accepted": True}
 diff --git a/backend/app/api/webhooks/email.py b/backend/app/api/webhooks/email.py
 index 6a8e1e36..42ce7935 100644
 --- a/backend/app/api/webhooks/email.py
 +++ b/backend/app/api/webhooks/email.py
-@@ -16,0 +17,3 @@ limitations under the License.
+@@ -14,16 +14,19 @@ See the License for the specific language governing permissions and
+ limitations under the License.
+ """
+ 
 +import asyncio
 +import hmac
 +import json
-@@ -19 +22 @@ from uuid import UUID
+ from uuid import UUID
+ 
 -from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 +from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
-@@ -26 +29 @@ from app.core.logger import get_logger
+ from sqlalchemy.orm import Session
+ 
+ from app.api.webhooks.common import is_duplicate_message
+ from app.channels import get_adapter
+ from app.channels.email import verify_webhook_token
+ from app.core.logger import get_logger
 -from app.database import get_db
 +from app.database import get_db, release_connection
-@@ -78,0 +82,41 @@ async def email_webhook(
+ from app.models.channels import ChannelType
+ from app.repositories.channels import ChannelAccountRepository
+ from app.services.channel_chat import process_channel_message
+@@ -76,3 +79,44 @@ async def email_webhook(
+         background_tasks.add_task(process_channel_message, account.id, inbound)
+ 
+     return {"status": "ok"}
 +
 +
 +@router.post("/stalwart/{account_id}")
@@ -64,22 +153,194 @@ index 6a8e1e36..42ce7935 100644
 +    # makes an accepted event durable before Stalwart gets this response.
 +    return {"action": "accept"}
 diff --git a/backend/app/channels/email.py b/backend/app/channels/email.py
-index bc9f39da..dbf3e2c8 100644
+index bc9f39da..95bb0e50 100644
 --- a/backend/app/channels/email.py
 +++ b/backend/app/channels/email.py
-@@ -198,0 +199 @@ class EmailAdapter(ChannelAdapter):
+@@ -21,8 +21,13 @@ import json
+ import re
+ import smtplib
+ import ssl
++import base64
++import urllib.error
++import urllib.parse
++import urllib.request
+ from email.message import EmailMessage
+-from email.utils import parseaddr, make_msgid
++from email.utils import parseaddr, make_msgid, format_datetime
++from datetime import datetime, timezone
+ from typing import ClassVar, List, Optional
+ 
+ from app.channels.base import ChannelAdapter, InboundMessage, SendResult
+@@ -196,8 +201,12 @@ class EmailAdapter(ChannelAdapter):
+         if not sender_email:
+             return []
+ 
 +        attachments = payload.get("attachments") or []
-@@ -200,0 +202,3 @@ class EmailAdapter(ChannelAdapter):
+         text = payload.get("text") or payload.get("RawTextBody") or payload.get("body") or ""
+         text = strip_quoted_reply(str(text))
 +        if not text and attachments:
 +            names = [str(item.get("filename") or "attachment") for item in attachments]
 +            text = "Email received with attachment(s): " + ", ".join(names)
-@@ -220 +224,5 @@ class EmailAdapter(ChannelAdapter):
+         if not text:
+             return []
+ 
+@@ -217,7 +226,11 @@ class EmailAdapter(ChannelAdapter):
+                      # Threading headers, kept raw — ticket reply matching
+                      # reads the Message-IDs we minted back out of them.
+                      "in_reply_to": self._threading_header(payload, "In-Reply-To"),
 -                     "references": self._threading_header(payload, "References")},
 +                     "references": self._threading_header(payload, "References"),
 +                     "html": payload.get("html") or "",
 +                     "attachments": payload.get("attachments") or [],
 +                     "stalwart_mta_hook": bool(payload.get("stalwart_mta_hook"))},
 +            attachments=attachments,
+         )]
+ 
+     def conversation_state(self, inbound: InboundMessage) -> dict:
+@@ -240,6 +253,7 @@ class EmailAdapter(ChannelAdapter):
+         message["To"] = conversation.external_conversation_id
+         message["Subject"] = subject
+         message["Message-ID"] = make_msgid()
++        message["Date"] = format_datetime(datetime.now(timezone.utc))
+         last_inbound_id = extra.get("last_message_id")
+         if last_inbound_id:
+             message["In-Reply-To"] = last_inbound_id
+@@ -248,6 +262,16 @@ class EmailAdapter(ChannelAdapter):
+ 
+         try:
+             await asyncio.to_thread(self._smtp_send, cfg, message)
++            # SMTP delivery does not put a copy in the sender's mailbox. Save
++            # the exact MIME message into Stalwart's Sent mailbox over JMAP,
++            # after SMTP accepted it. This is best-effort: never retry SMTP
++            # merely because the archival copy failed (that could duplicate
++            # a customer reply).
++            if cfg.get("host") and cfg.get("username") and cfg.get("password"):
++                try:
++                    await asyncio.to_thread(save_sent_copy, cfg, message)
++                except Exception as archive_error:
++                    logger.error("Email delivered but Sent copy could not be saved: %s", archive_error)
+             return SendResult(ok=True, external_message_id=message["Message-ID"])
+         except Exception as e:
+             logger.error(f"Email send failed: {e}")
+@@ -258,6 +282,118 @@ class EmailAdapter(ChannelAdapter):
+         with open_smtp(cfg) as smtp:
+             smtp.send_message(message)
+ 
++
++def _jmap_call(session: dict, cfg: dict, account_id: str, calls: list) -> dict:
++    """Execute one JMAP request using the connected inbox's credentials."""
++    url = session.get("apiUrl")
++    if not url:
++        raise RuntimeError("JMAP session has no apiUrl")
++    auth = base64.b64encode(f"{cfg['username']}:{cfg['password']}".encode()).decode()
++    body = json.dumps({
++        "using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
++        "methodCalls": calls,
++    }).encode()
++    request = urllib.request.Request(url, data=body, headers={
++        "Authorization": f"Basic {auth}",
++        "Accept": "application/json",
++        "Content-Type": "application/json",
++    })
++    with urllib.request.urlopen(request, timeout=SMTP_TIMEOUT_SECONDS) as response:
++        result = json.loads(response.read())
++    for name, payload, call_id in result.get("methodResponses", []):
++        if name == "error":
++            raise RuntimeError(f"JMAP {payload.get('type', 'error')}: {payload.get('description', '')}")
++    return result
++
++
++def save_sent_copy(cfg: dict, message: EmailMessage) -> None:
++    """Import the successfully sent MIME message into Stalwart's Sent mailbox.
++
++    JMAP is discovered per RFC 8620. Message-ID is used to make retries
++    idempotent; if SMTP succeeded but this copy failed, a later attempt won't
++    create duplicate Sent messages.
++    """
++    host = cfg["host"]
++    if "://" in host or "/" in host:
++        raise RuntimeError("JMAP discovery requires smtp_host to be a hostname")
++    session_url = f"https://{host}/.well-known/jmap"
++    auth = base64.b64encode(f"{cfg['username']}:{cfg['password']}".encode()).decode()
++    request = urllib.request.Request(session_url, headers={
++        "Authorization": f"Basic {auth}", "Accept": "application/json",
++    })
++    with urllib.request.urlopen(request, timeout=SMTP_TIMEOUT_SECONDS) as response:
++        session = json.loads(response.read())
++    account_id = (session.get("primaryAccounts") or {}).get("urn:ietf:params:jmap:mail")
++    if not account_id:
++        accounts = session.get("accounts") or {}
++        account_id = next((key for key, value in accounts.items() if value.get("isPrimary")), None)
++        account_id = account_id or next(iter(accounts), None)
++    if not account_id:
++        raise RuntimeError("JMAP session has no mail account")
++
++    message_id = str(message["Message-ID"])
++    query = _jmap_call(session, cfg, account_id, [[
++        "Mailbox/query", {"accountId": account_id, "filter": {"role": "sent"}}, "sent-mailboxes"
++    ]])
++    mailbox = next((payload for name, payload, call_id in query.get("methodResponses", [])
++                    if name == "Mailbox/query"), {})
++    mailbox_ids = mailbox.get("ids") or []
++    if mailbox_ids:
++        sent_id = mailbox_ids[0]
++    else:
++        created = _jmap_call(session, cfg, account_id, [[
++            "Mailbox/set", {"accountId": account_id,
++                            "create": {"sent": {"name": "Sent", "role": "sent"}}},
++            "create-sent-mailbox",
++        ]])
++        response = next((payload for name, payload, call_id in created.get("methodResponses", [])
++                         if name == "Mailbox/set"), {})
++        sent_id = ((response.get("created") or {}).get("sent") or {}).get("id")
++        if not sent_id:
++            # Another client may have created the special-use mailbox between
++            # query and set. Re-query before returning an error.
++            refreshed = _jmap_call(session, cfg, account_id, [[
++                "Mailbox/query", {"accountId": account_id, "filter": {"role": "sent"}}, "sent-mailboxes-retry"
++            ]])
++            data = next((payload for name, payload, call_id in refreshed.get("methodResponses", [])
++                         if name == "Mailbox/query"), {})
++            sent_id = next(iter(data.get("ids") or []), None)
++        if not sent_id:
++            raise RuntimeError("Could not find or create the Sent mailbox")
++
++    existing = _jmap_call(session, cfg, account_id, [[
++        "Email/query", {"accountId": account_id, "filter": {
++            "inMailbox": sent_id, "header": {"name": "Message-ID", "value": message_id}
++        }, "limit": 1}, "find-sent-copy"
++    ]])
++    data = next((payload for name, payload, call_id in existing.get("methodResponses", [])
++                 if name == "Email/query"), {})
++    if data.get("ids"):
++        return
++
++    upload_url = session.get("uploadUrl", "").replace("{accountId}", urllib.parse.quote(account_id, safe=""))
++    if not upload_url:
++        raise RuntimeError("JMAP session has no uploadUrl")
++    upload = urllib.request.Request(
++        urllib.parse.urljoin(session_url, upload_url), data=message.as_bytes(),
++        headers={"Authorization": f"Basic {auth}", "Content-Type": "message/rfc822"},
++        method="POST",
++    )
++    with urllib.request.urlopen(upload, timeout=SMTP_TIMEOUT_SECONDS) as response:
++        blob = json.loads(response.read())
++    blob_id = blob.get("blobId")
++    if not blob_id:
++        raise RuntimeError("JMAP upload did not return a blobId")
++    imported = _jmap_call(session, cfg, account_id, [[
++        "Email/import", {"accountId": account_id, "emails": {"sent-copy": {
++            "blobId": blob_id, "mailboxIds": {sent_id: True}, "keywords": {"$seen": True}
++        }}}, "import-sent-copy"
++    ]])
++    result = next((payload for name, payload, call_id in imported.get("methodResponses", [])
++                   if name == "Email/import"), {})
++    if (result.get("notCreated") or {}).get("sent-copy"):
++        raise RuntimeError("JMAP rejected the sent copy")
++
+     @staticmethod
+     def _is_auto_generated(payload: dict) -> bool:
+         """True for autoresponders/bounces (Auto-Submitted, Precedence bulk,
 diff --git a/backend/app/channels/stalwart_mta.py b/backend/app/channels/stalwart_mta.py
 new file mode 100644
 index 00000000..fda8bd40
@@ -199,39 +460,99 @@ index 00000000..fda8bd40
 +    if not plain and not attachments:
 +        return []
 +    return [{**item, "recipient": recipient} for recipient in dict.fromkeys(recipients)]
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 89bbeb5a..192c388e 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -92,6 +92,7 @@ class Settings(BaseSettings):
+     SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "your-password")
+     FROM_EMAIL: str = os.getenv("FROM_EMAIL", "noreply@chattermate.chat")
+     FROM_NAME: str = os.getenv("FROM_NAME", "ChatterMate")
++    EMAIL_VERIFICATION_FROM_EMAIL: str = os.getenv("EMAIL_VERIFICATION_FROM_EMAIL", "contact@rekov.co")
+ 
+     # Shopify
+     SHOPIFY_API_KEY: str = os.getenv("SHOPIFY_API_KEY", "")
 diff --git a/backend/app/main.py b/backend/app/main.py
-index f2894409..271605e8 100644
+index f2894409..f813b728 100644
 --- a/backend/app/main.py
 +++ b/backend/app/main.py
-@@ -138,0 +139,4 @@ async def startup_event(api: FastAPI):
+@@ -136,6 +136,10 @@ async def startup_event(api: FastAPI):
+     api.state.shopify_token_keepalive_task = asyncio.create_task(run_keepalive_loop())
+     # Closed widget chats get a short title for the visitor's history.
+     api.state.conversation_titler_task = asyncio.create_task(run_titler_loop())
 +    # Durable Stalwart MTA intake shares this backend and the existing
 +    # PostgreSQL database; it does not add a service or container.
 +    from app.services.stalwart_email_ingest import run_worker as run_stalwart_email_worker
 +    api.state.stalwart_email_worker_task = asyncio.create_task(run_stalwart_email_worker())
+ 
+ # Include routers
+ app.include_router(
+@@ -176,6 +180,15 @@ app.include_router(
+     tags=["tickets"]
+ )
+ 
++# Restricted relay for one-time ITFlow contact verification messages. Uses the
++# existing connected email channel credentials; no SMTP secret is copied to MCP.
++from app.api import internal_email
++app.include_router(
++    internal_email.router,
++    prefix=f"{settings.API_V1_STR}/internal",
++    tags=["internal"],
++)
++
+ app.include_router(
+     channel_webhooks.router,
+     prefix=f"{settings.API_V1_STR}/webhooks",
 diff --git a/backend/app/models/schemas/channel.py b/backend/app/models/schemas/channel.py
 index 6668035a..5c8cbf37 100644
 --- a/backend/app/models/schemas/channel.py
 +++ b/backend/app/models/schemas/channel.py
-@@ -39,0 +40,4 @@ class ChannelAccountOut(BaseModel):
+@@ -37,6 +37,10 @@ class ChannelAccountOut(BaseModel):
+     # Meta accounts from the customer's own app): the exact webhook URL to
+     # configure on their provider, and the verify token Meta asks for.
+     webhook_url: Optional[str] = None
 +    # Stalwart DATA-stage MTA Hook setup; the bearer secret is shown only to
 +    # organization admins in the Email integration settings.
 +    stalwart_mta_hook_url: Optional[str] = None
 +    stalwart_mta_hook_token: Optional[str] = None
+     # The platform refused the account's credentials; replies fail until the
+     # account is reconnected
+     needs_reconnect: bool = False
 diff --git a/backend/app/services/channel_chat.py b/backend/app/services/channel_chat.py
-index 7835d9b3..657167da 100644
+index 7835d9b3..9cd06eb0 100644
 --- a/backend/app/services/channel_chat.py
 +++ b/backend/app/services/channel_chat.py
-@@ -225,0 +226,5 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
+@@ -223,6 +223,11 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
+         await _send_channel_prompts(db, adapter, account, conversation, response)
+     except Exception as e:
+         logger.error(f"Error processing channel message: {e}", exc_info=True)
 +        # Stalwart's durable queue owns retry state; propagate its failures so
 +        # the job is rescheduled. Existing provider webhooks keep their
 +        # historical log-and-return behavior.
 +        if (inbound.profile or {}).get("stalwart_mta_hook"):
 +            raise
+     finally:
+         db.close()
+ 
+@@ -495,6 +500,10 @@ async def _run_chat_agent(db: Session, account: ChannelAccount, ai_config,
+         customer_id=customer_id,
+         session_id=session_id,
+         channel=channel,
++        mcp_identity_context={
++            "org_id": str(org_id), "channel": str(channel),
++            "subject": str(inbound.external_user_id), "session_id": str(session_id),
++        },
+         extra_context=extra_context,
+         choice_limits=choice_limits,
+     )
 diff --git a/backend/app/services/channel_replies.py b/backend/app/services/channel_replies.py
 index ea9cf61b..16f48a4e 100644
 --- a/backend/app/services/channel_replies.py
 +++ b/backend/app/services/channel_replies.py
-@@ -52,0 +53,7 @@ def inbound_attributes(inbound: InboundMessage, channel_type: str) -> dict:
+@@ -50,6 +50,13 @@ def inbound_attributes(inbound: InboundMessage, channel_type: str) -> dict:
+         }
+     if inbound.reply_to_message_id:
+         attributes["reply_to_message_id"] = inbound.reply_to_message_id
 +    if inbound.attachments:
 +        attributes["email_attachments"] = [
 +            {"filename": item.get("filename"),
@@ -239,6 +560,52 @@ index ea9cf61b..16f48a4e 100644
 +             "size": item.get("size")}
 +            for item in inbound.attachments
 +        ]
+     return attributes
+ 
+ 
+diff --git a/backend/app/services/mcp_identity.py b/backend/app/services/mcp_identity.py
+new file mode 100644
+index 00000000..a79f5710
+--- /dev/null
++++ b/backend/app/services/mcp_identity.py
+@@ -0,0 +1,37 @@
++"""Create short lived, server signed conversation context for the Rekov ITFlow MCP."""
++from __future__ import annotations
++
++import base64
++import hashlib
++import hmac
++import hashlib
++import json
++import logging
++import os
++import time
++
++from app.core.config import settings
++
++logger = logging.getLogger(__name__)
++
++
++def signed_identity_header(context: dict) -> dict[str, str]:
++    master = settings.CONVERSATION_SECRET_KEY
++    if len(master.encode()) < 32:
++        logger.error("Conversation signing secret is missing or too short for ITFlow MCP identity")
++        return {}
++    secret = hmac.new(master.encode(), b"rekov-itflow-mcp-identity-v1", hashlib.sha256).hexdigest()
++    try:
++        def enc(value):
++            return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
++        header = enc({"alg": "HS256", "typ": "JWT"})
++        claims = enc({"iss": "chattermate", "aud": "itflow-mcp", "iat": int(time.time()),
++                      "exp": int(time.time()) + 120, "org_id": str(context["org_id"]),
++                      "channel": str(context["channel"]), "subject": str(context["subject"]),
++                      "session_id": str(context["session_id"])})
++        signing = f"{header}.{claims}".encode()
++        token = f"{header}.{claims}.{base64.urlsafe_b64encode(hmac.new(secret.encode(), signing, hashlib.sha256).digest()).decode().rstrip('=')}"
++    except (KeyError, TypeError, ValueError):
++        logger.exception("Could not sign ITFlow MCP conversation context")
++        return {}
++    return {"X-ChatterMate-Identity": token}
 diff --git a/backend/app/services/stalwart_email_ingest.py b/backend/app/services/stalwart_email_ingest.py
 new file mode 100644
 index 00000000..9a1d048d
@@ -431,6 +798,130 @@ index 00000000..9a1d048d
 +        except Exception:
 +            logger.exception("Stalwart email queue poll failed")
 +            await asyncio.sleep(POLL_SECONDS)
+diff --git a/backend/app/services/widget_reply.py b/backend/app/services/widget_reply.py
+index ac895a3d..533bb178 100644
+--- a/backend/app/services/widget_reply.py
++++ b/backend/app/services/widget_reply.py
+@@ -83,6 +83,10 @@ def widget_agent_kwargs(session: dict, host_actions: Iterable[AgentAction] = (),
+         agent_id=session['agent_id'],
+         customer_id=session['customer_id'],
+         session_id=session['session_id'],
++        mcp_identity_context={
++            'org_id': str(session['org_id']), 'channel': 'web',
++            'subject': str(session['customer_id']), 'session_id': str(session['session_id']),
++        },
+         source=session.get('source'),
+         extra_context=_joined(
+             # First: it stays the same every turn, so the prompt's cached prefix
+diff --git a/backend/app/tools/mcp_manager.py b/backend/app/tools/mcp_manager.py
+index d8e0a090..e8fd394c 100644
+--- a/backend/app/tools/mcp_manager.py
++++ b/backend/app/tools/mcp_manager.py
+@@ -15,6 +15,7 @@ limitations under the License.
+ """
+ 
+ import asyncio
++import os
+ from datetime import timedelta
+ from time import monotonic
+ from typing import List, Optional
+@@ -31,6 +32,7 @@ from app.services.feature_gate import MCP_TOOLS_FEATURE, plan_feature_on
+ from app.tools.mcp_connection import HeldConnection
+ from app.tools.mcp_outbound import remote_params_classes
+ from app.core.config import settings
++from app.services.mcp_identity import signed_identity_header
+ 
+ logger = get_logger(__name__)
+ 
+@@ -173,7 +175,8 @@ class MCPToolsManager:
+                 })
+         return await self._initialize_from_configs(configs)
+ 
+-    async def initialize_mcp_tools(self, agent_id: str, org_id: str) -> List[MCPTools]:
++    async def initialize_mcp_tools(self, agent_id: str, org_id: str,
++                                   identity_context: dict | None = None) -> List[MCPTools]:
+         """
+         Initialize MCP tools for an agent asynchronously.
+         Returns a list of connected MCPTools instances.
+@@ -191,9 +194,9 @@ class MCPToolsManager:
+         except Exception as e:
+             logger.error(f"Failed to get MCP tools for agent {agent_id}: {e}")
+             return self.mcp_tools
+-        return await self._initialize_from_configs(agent_mcp_tools)
++        return await self._initialize_from_configs(agent_mcp_tools, identity_context=identity_context)
+ 
+-    async def _initialize_from_configs(self, configs) -> List[MCPTools]:
++    async def _initialize_from_configs(self, configs, identity_context: dict | None = None) -> List[MCPTools]:
+         """Build + connect each configured tool, keeping only the ones that
+         come up with functions available."""
+         deadline = self._deadline()
+@@ -212,7 +215,7 @@ class MCPToolsManager:
+                         })
+                         continue
+                     logger.debug(f"Initializing MCP tool: {mcp_tool_config.name}")
+-                    mcp_tool = self._build_tool(mcp_tool_config)
++                    mcp_tool = self._build_tool(mcp_tool_config, identity_context=identity_context)
+                     await self._connect_and_register(
+                         mcp_tool, mcp_tool_config.name, connect_timeout,
+                         config=mcp_tool_config,
+@@ -246,13 +249,13 @@ class MCPToolsManager:
+         return min(connect_timeout, deadline - monotonic())
+ 
+     @classmethod
+-    def _build_tool(cls, config) -> Optional[MCPTools]:
++    def _build_tool(cls, config, identity_context: dict | None = None) -> Optional[MCPTools]:
+         """MCPTools for a config of any transport, or None (with a logged
+         reason) when the config is unusable."""
+         if config.transport_type == MCPTransportType.STDIO:
+             return cls._build_stdio_tool(config)
+         if config.transport_type in (MCPTransportType.SSE, MCPTransportType.HTTP):
+-            return cls._build_remote_tool(config)
++            return cls._build_remote_tool(config, identity_context=identity_context)
+         logger.warning(f"MCP tool {config.name} has unsupported transport {config.transport_type}, skipping")
+         return None
+ 
+@@ -329,7 +332,7 @@ class MCPToolsManager:
+         return {"success": False, "functions": [], "error": error}
+ 
+     @staticmethod
+-    def _build_remote_tool(config) -> Optional[MCPTools]:
++    def _build_remote_tool(config, identity_context: dict | None = None) -> Optional[MCPTools]:
+         """MCPTools for a remote MCP server. HTTP uses the streamable-HTTP
+         transport; SSE is kept for servers that only speak the older
+         transport."""
+@@ -340,7 +343,11 @@ class MCPToolsManager:
+         check_outbound_target(config.url, MCP_URL_LABEL)
+         # Under public_only these also pin every connect to a vetted address.
+         sse_params_cls, http_params_cls = remote_params_classes()
+-        headers = config.headers or None
++        headers = dict(config.headers or {})
++        expected_url = os.getenv("ITFLOW_MCP_URL", "").rstrip("/")
++        if identity_context and expected_url and config.url.rstrip("/") == expected_url:
++            headers.update(signed_identity_header(identity_context))
++        headers = headers or None
+         timeout = _session_timeout(config)
+         sse_read_timeout = config.sse_read_timeout or 300
+         if config.transport_type == MCPTransportType.SSE:
+@@ -492,7 +499,7 @@ class ChatAgentMCPMixin:
+                           channel: str = None, extra_context: str = None, base_url: str = None,
+                           choice_limits: Optional[InteractiveLimits] = None,
+                           host_action_functions: Optional[list] = None,
+-                          turn_events=None):
++                          turn_events=None, mcp_identity_context: dict | None = None):
+         """
+         Async factory method to create a ChatAgent with MCP tools initialized.
+         """
+@@ -504,7 +511,9 @@ class ChatAgentMCPMixin:
+                 mcp_manager = MCPToolsManager(
+                     connect_budget=CHAT_CONNECT_BUDGET_SECONDS
+                 )
+-                mcp_tools = await mcp_manager.initialize_mcp_tools(agent_id, org_id)
++                mcp_tools = await mcp_manager.initialize_mcp_tools(
++                    agent_id, org_id, identity_context=mcp_identity_context
++                )
+             except Exception as e:
+                 logger.error(f"Failed to initialize MCP tools: {e}")
+ 
 diff --git a/backend/tests/api/test_stalwart_mta_webhook.py b/backend/tests/api/test_stalwart_mta_webhook.py
 new file mode 100644
 index 00000000..b9029d5c
@@ -509,6 +1000,77 @@ index 00000000..b9029d5c
 +    assert response.status_code == 200
 +    assert response.json() == {"action": "accept"}
 +    enqueue.assert_not_called()
+diff --git a/backend/tests/channels/test_email_sent_copy.py b/backend/tests/channels/test_email_sent_copy.py
+new file mode 100644
+index 00000000..1ed4c4fd
+--- /dev/null
++++ b/backend/tests/channels/test_email_sent_copy.py
+@@ -0,0 +1,65 @@
++from types import SimpleNamespace
++from unittest.mock import patch
++
++import pytest
++
++from app.channels.email import EmailAdapter
++
++
++@pytest.mark.asyncio
++async def test_email_reply_saves_sent_copy_after_smtp_delivery():
++    account = SimpleNamespace(external_account_id="contact@example.test")
++    conversation = SimpleNamespace(
++        extra={"subject": "Support request", "last_message_id": "<inbound@example.test>"},
++        external_conversation_id="customer@example.test",
++    )
++    cfg = {"host": "mail.example.test", "port": 465, "username": "contact@example.test",
++           "password": "secret", "from_email": "contact@example.test", "use_ssl": True}
++
++    with patch("app.channels.email.smtp_config", return_value=cfg), \
++         patch.object(EmailAdapter, "_smtp_send") as smtp_send, \
++         patch("app.channels.email.save_sent_copy") as save_copy:
++        result = await EmailAdapter().send_text(account, conversation, "Reply body")
++
++    assert result.ok
++    assert result.external_message_id
++    smtp_send.assert_called_once()
++    save_copy.assert_called_once_with(cfg, smtp_send.call_args.args[1])
++    message = smtp_send.call_args.args[1]
++    assert message["To"] == "customer@example.test"
++    assert message["In-Reply-To"] == "<inbound@example.test>"
++    assert message["Message-ID"] == result.external_message_id
++    assert message["Date"]
++
++
++@pytest.mark.asyncio
++async def test_sent_copy_failure_does_not_resend_or_mark_delivered_email_failed():
++    account = SimpleNamespace(external_account_id="contact@example.test")
++    conversation = SimpleNamespace(extra={}, external_conversation_id="customer@example.test")
++    cfg = {"host": "mail.example.test", "port": 465, "username": "contact@example.test",
++           "password": "secret", "from_email": "contact@example.test", "use_ssl": True}
++
++    with patch("app.channels.email.smtp_config", return_value=cfg), \
++         patch.object(EmailAdapter, "_smtp_send") as smtp_send, \
++         patch("app.channels.email.save_sent_copy", side_effect=RuntimeError("JMAP unavailable")):
++        result = await EmailAdapter().send_text(account, conversation, "Reply body")
++
++    assert result.ok
++    assert result.external_message_id
++    smtp_send.assert_called_once()
++
++
++@pytest.mark.asyncio
++async def test_sent_copy_is_not_attempted_when_smtp_delivery_fails():
++    account = SimpleNamespace(external_account_id="contact@example.test")
++    conversation = SimpleNamespace(extra={}, external_conversation_id="customer@example.test")
++    cfg = {"host": "mail.example.test", "port": 465, "username": "contact@example.test",
++           "password": "secret", "from_email": "contact@example.test", "use_ssl": True}
++
++    with patch("app.channels.email.smtp_config", return_value=cfg), \
++         patch.object(EmailAdapter, "_smtp_send", side_effect=RuntimeError("SMTP unavailable")), \
++         patch("app.channels.email.save_sent_copy") as save_copy:
++        result = await EmailAdapter().send_text(account, conversation, "Reply body")
++
++    assert not result.ok
++    save_copy.assert_not_called()
 diff --git a/backend/tests/channels/test_stalwart_mta.py b/backend/tests/channels/test_stalwart_mta.py
 new file mode 100644
 index 00000000..00c69a87
@@ -582,6 +1144,63 @@ index 00000000..00c69a87
 +        result = normalize_stalwart_request(payload)
 +        self.assertEqual(result[0]["attachments"][0]["filename"], "error.log")
 +        self.assertEqual(base64.b64decode(result[0]["attachments"][0]["content_base64"]), b"error: down\r\n")
+diff --git a/backend/tests/services/test_email_verification_relay.py b/backend/tests/services/test_email_verification_relay.py
+new file mode 100644
+index 00000000..1c5c0a54
+--- /dev/null
++++ b/backend/tests/services/test_email_verification_relay.py
+@@ -0,0 +1,51 @@
++import hashlib
++import hmac
++from types import SimpleNamespace
++from uuid import uuid4
++
++import pytest
++from fastapi import HTTPException
++
++from app.api import internal_email
++from app.core.config import settings
++
++
++@pytest.mark.asyncio
++async def test_internal_email_relay_uses_existing_connected_inbox(monkeypatch):
++    master = "conversation-secret-" + ("x" * 48)
++    monkeypatch.setattr(settings, "CONVERSATION_SECRET_KEY", master)
++    organization_id = uuid4()
++    account = SimpleNamespace(is_active=True, external_account_id="contact@rekov.co")
++    calls = {}
++
++    class Accounts:
++        def __init__(self, db):
++            pass
++
++        def list_by_org(self, org_id, channel):
++            assert org_id == organization_id
++            assert channel == "email"
++            return [account]
++
++    monkeypatch.setattr(internal_email, "ChannelAccountRepository", Accounts)
++    monkeypatch.setattr(internal_email, "smtp_config", lambda value: {"from_email": value.external_account_id})
++    monkeypatch.setattr(internal_email, "send_smtp", lambda cfg, message: calls.update(
++        sender=message["From"], recipient=message["To"], body=message.get_content()))
++    secret = hmac.new(master.encode(), b"rekov-itflow-mcp-identity-v1", hashlib.sha256).hexdigest()
++    request = internal_email.EmailCodeRequest(organization_id=str(organization_id),
++                                               recipient="owner@example.test", code="042931")
++    result = await internal_email.send_email_code(request, f"Bearer {secret}", db=object())
++    assert result["accepted"] is True
++    assert calls["sender"] == "contact@rekov.co"
++    assert calls["recipient"] == "owner@example.test"
++    assert "042931" in calls["body"]
++
++
++@pytest.mark.asyncio
++async def test_internal_email_relay_rejects_invalid_service_token(monkeypatch):
++    monkeypatch.setattr(settings, "CONVERSATION_SECRET_KEY", "x" * 64)
++    request = internal_email.EmailCodeRequest(organization_id=str(uuid4()),
++                                               recipient="owner@example.test", code="042931")
++    with pytest.raises(HTTPException) as err:
++        await internal_email.send_email_code(request, "Bearer wrong", db=object())
++    assert err.value.status_code == 401
 diff --git a/backend/tests/services/test_stalwart_email_ingest.py b/backend/tests/services/test_stalwart_email_ingest.py
 new file mode 100644
 index 00000000..76776072
@@ -680,10 +1299,14 @@ diff --git a/frontend/src/components/integrations/ChannelConnectModal.vue b/fron
 index be74b558..78fc9115 100644
 --- a/frontend/src/components/integrations/ChannelConnectModal.vue
 +++ b/frontend/src/components/integrations/ChannelConnectModal.vue
-@@ -224 +224 @@ const saveAgent = async () => {
+@@ -221,9 +221,25 @@ const saveAgent = async () => {
+         <p class="cc-intro">
+           <strong>{{ account.display_name }}</strong> is connected.
+         </p>
 -        <CopyField v-if="account.webhook_url" class="cc-field" field-id="cc-webhook-url"
 +        <CopyField v-if="account.webhook_url && channel !== 'email'" class="cc-field" field-id="cc-webhook-url"
-@@ -226,0 +227,16 @@ const saveAgent = async () => {
+                    label="Webhook URL — set this on your provider" name="Webhook URL"
+                    :value="account.webhook_url" />
 +        <template v-if="channel === 'email' && account.stalwart_mta_hook_url">
 +          <div class="cc-intro">
 +            <strong>Stalwart MTA Hook</strong><br>
@@ -700,11 +1323,20 @@ index be74b558..78fc9115 100644
 +                     label="Bearer token" name="Stalwart MTA Hook bearer token"
 +                     :value="account.stalwart_mta_hook_token || ''" />
 +        </template>
+         <NoAgentNotice v-if="!account.agent_id" />
+         <label class="cc-label" for="cc-agent">AI agent that answers this channel</label>
+         <select id="cc-agent" v-model="selectedAgentId" class="cc-input">
 diff --git a/frontend/src/services/channels.ts b/frontend/src/services/channels.ts
 index ab4e8626..7f21aeed 100644
 --- a/frontend/src/services/channels.ts
 +++ b/frontend/src/services/channels.ts
-@@ -119,0 +120,3 @@ export interface ChannelAccount {
+@@ -117,6 +117,9 @@ export interface ChannelAccount {
+   /** For email/SMS/LINE and Meta accounts from the customer's own app: the
+    *  webhook URL to configure on the provider */
+   webhook_url?: string
 +  /** Stalwart DATA-stage MTA Hook endpoint and its bearer credential. */
 +  stalwart_mta_hook_url?: string
 +  stalwart_mta_hook_token?: string
+   /** The platform refused this account's credentials; replies fail until it is reconnected */
+   needs_reconnect?: boolean
+   /** WhatsApp: Meta connected the number but would not register it for sending (its reason) */

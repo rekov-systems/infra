@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/itflow-org/itflow.git",
+  "branch": "master",
+  "commit": "e978f34b206c9edbef4a9d592309af22d65e9622",
+  "install_method": "official setup_cli.php on host-native Apache/PHP/MariaDB",
+  "domain": "management.rekov.co",
+  "apache_bind": "127.0.0.1:8091"
+}
