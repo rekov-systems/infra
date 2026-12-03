@@ -337,7 +337,7 @@ new file mode 100644
 index 0000000..7523980
 --- /dev/null
 +++ b/itflow_mcp_server/jcflow.py
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,390 @@
 +"""JCFlow fiscal invoice issuance from an ITFlow draft.
 +
 +The issuer profile is owned by JCFlow. Only customer and line data are read
@@ -410,10 +410,8 @@ index 0000000..7523980
 +        for name, encrypted in rows.items():
 +            values[name] = _fernet(config).decrypt(encrypted.encode()).decode()
 +        return {
-+            "test_configured": bool(values.get("test_api_key") and values.get("test_company_id")),
-+            "production_configured": bool(values.get("production_api_key") and values.get("production_company_id")),
-+            "test_company_id": values.get("test_company_id", ""),
-+            "production_company_id": values.get("production_company_id", ""),
++            "test_configured": bool(values.get("test_api_key")),
++            "production_configured": bool(values.get("production_api_key")),
 +            "test_key_set": bool(values.get("test_api_key")),
 +            "production_key_set": bool(values.get("production_api_key")),
 +        }
@@ -429,18 +427,13 @@ index 0000000..7523980
 +    finally:
 +        db.close()
 +    normalized = {}
-+    for name in ("test_api_key", "test_company_id", "production_api_key", "production_company_id"):
++    for name in ("test_api_key", "production_api_key"):
 +        submitted = str(values.get(name, "")).strip()
 +        normalized[name] = submitted or existing.get(name, "")
 +    for env, prefix in (("test", "sk_test_"), ("production", "sk_live_")):
 +        key = normalized[f"{env}_api_key"]
-+        company = normalized[f"{env}_company_id"]
 +        if key and not key.startswith(prefix):
 +            raise ValueError(f"JCFlow {env} key must begin with {prefix}")
-+        if company and (not company.isdigit() or int(company) <= 0):
-+            raise ValueError(f"JCFlow {env} company ID must be a positive number")
-+        if bool(key) != bool(company):
-+            raise ValueError(f"Provide both the JCFlow {env} API key and company ID")
 +    cipher = _fernet(config)
 +    db = _db(config)
 +    try:
@@ -449,13 +442,16 @@ index 0000000..7523980
 +                db.execute("INSERT INTO jcflow_settings(setting_key, encrypted_value, updated_at) VALUES(?,?,?) "
 +                           "ON CONFLICT(setting_key) DO UPDATE SET encrypted_value=excluded.encrypted_value, updated_at=excluded.updated_at",
 +                           (name, cipher.encrypt(value.encode()).decode(), int(time.time())))
++        # Drop obsolete manually entered IDs. JCFlow binds the API key to its
++        # company, and issuance responses carry id_empresa for later polling.
++        db.execute("DELETE FROM jcflow_settings WHERE setting_key IN ('test_company_id','production_company_id')")
 +        db.commit()
 +    finally:
 +        db.close()
 +    return get_jcflow_settings(config)
 +
 +
-+def _credentials(config: Config, environment: str) -> tuple[str, int, str]:
++def _credentials(config: Config, environment: str) -> tuple[str, int | None, str]:
 +    environment = environment.strip().lower()
 +    if environment not in {"test", "production"}:
 +        raise ValueError("JCFlow environment must be 'test' or 'production'")
@@ -472,9 +468,8 @@ index 0000000..7523980
 +    prefix = "sk_test_" if environment == "test" else "sk_live_"
 +    if not key.startswith(prefix):
 +        raise ValueError(f"JCFlow {environment} API key has the wrong prefix")
-+    if not company_raw.isdigit() or int(company_raw) <= 0:
-+        raise ValueError(f"JCFlow {environment} company ID is not configured")
-+    return key, int(company_raw), "2" if environment == "test" else "1"
++    legacy_company_id = int(company_raw) if company_raw.isdigit() and int(company_raw) > 0 else None
++    return key, legacy_company_id, "2" if environment == "test" else "1"
 +
 +
 +async def _draft_payload(config: Config, state: ServerState, invoice_id: int,
@@ -641,7 +636,7 @@ index 0000000..7523980
 +async def check_itflow_invoice_status(config: Config, state: ServerState, invoice_id: int,
 +                                      environment: str = "test", document_type: int = 1) -> dict[str, Any]:
 +    """Poll JCFlow, persist status and artifacts, then reconcile accepted invoices into ITFlow."""
-+    api_key, company_id, dian_environment = _credentials(config, environment)
++    api_key, legacy_company_id, dian_environment = _credentials(config, environment)
 +    db = _db(config)
 +    try:
 +        row = db.execute("SELECT state,response_json FROM jcflow_issuances WHERE invoice_id=? AND environment=? AND document_type=?",
@@ -655,6 +650,10 @@ index 0000000..7523980
 +        document_id = document.get("id") or data.get("id_documento")
 +        if not document_id:
 +            raise ValueError("JCFlow accepted the request but returned no document ID; check JCFlow by external reference before any retry")
++        company_id = document.get("id_empresa") or data.get("id_empresa") or legacy_company_id
++        if not str(company_id or "").isdigit() or int(company_id) <= 0:
++            raise ValueError("JCFlow did not return id_empresa for this document; check the document in JCFlow and do not issue it again.")
++        company_id = int(company_id)
 +        async with httpx.AsyncClient(timeout=30) as http:
 +            response = await http.get(f"{JCFLOW_BASE}/facturacion/{document_id}/status", params={
 +                "id_empresa": company_id,
@@ -1750,7 +1749,7 @@ new file mode 100644
 index 0000000..cb35d97
 --- /dev/null
 +++ b/tests/test_jcflow.py
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,189 @@
 +"""Regression coverage for fiscal invoice preview and safe data mapping."""
 +
 +from pathlib import Path
@@ -1787,7 +1786,7 @@ index 0000000..cb35d97
 +async def test_jcflow_invoice_tool_preview_is_read_only(tmp_path: Path):
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
-+    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo"})
 +    result = await issue_itflow_invoice(config, FakeState(), 12, 1, False, 7, "test")
 +    assert result["preview_only"] is True
 +    assert result["customer"]["identification_number"] == "900123456"
@@ -1811,7 +1810,7 @@ index 0000000..cb35d97
 +
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
-+    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo"})
 +    with pytest.raises(ValueError, match="Draft"):
 +        await issue_itflow_invoice(config, SentState(), 12, 1, False, 7, "test")
 +
@@ -1832,7 +1831,7 @@ index 0000000..cb35d97
 +
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
-+    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "11"})
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo"})
 +    with pytest.raises(ValueError, match="Zero-rate/exempt tax"):
 +        await issue_itflow_invoice(config, ZeroTaxState(), 12, 1, False, 7, "test")
 +
@@ -1875,13 +1874,13 @@ index 0000000..cb35d97
 +def test_jcflow_selects_independent_test_and_live_credentials(tmp_path: Path):
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"))
-+    save_jcflow_settings(config, {"test_api_key": "sk_test_one", "test_company_id": "1",
-+                                  "production_api_key": "sk_live_two", "production_company_id": "2"})
-+    assert _credentials(config, "test") == ("sk_test_one", 1, "2")
-+    assert _credentials(config, "production") == ("sk_live_two", 2, "1")
++    save_jcflow_settings(config, {"test_api_key": "sk_test_one",
++                                  "production_api_key": "sk_live_two"})
++    assert _credentials(config, "test") == ("sk_test_one", None, "2")
++    assert _credentials(config, "production") == ("sk_live_two", None, "1")
 +    with pytest.raises(ValueError, match="must begin with sk_live_"):
-+        save_jcflow_settings(config, {"test_api_key": "sk_test_one", "test_company_id": "1",
-+                                      "production_api_key": "sk_test_wrong", "production_company_id": "2"})
++        save_jcflow_settings(config, {"test_api_key": "sk_test_one",
++                                      "production_api_key": "sk_test_wrong"})
 +
 +
 +@pytest.mark.asyncio
@@ -1889,11 +1888,11 @@ index 0000000..cb35d97
 +    config = Config(itflow_base_url="https://itflow.example.test", itflow_api_key="key",
 +                    jcflow_state_path=str(tmp_path / "state.sqlite"),
 +                    jcflow_artifacts_path=str(tmp_path / "artifacts"))
-+    save_jcflow_settings(config, {"test_api_key": "sk_test_demo", "test_company_id": "9"})
++    save_jcflow_settings(config, {"test_api_key": "sk_test_demo"})
 +    db = _db(config)
 +    db.execute("INSERT INTO jcflow_issuances VALUES(?,?,?,?,?,?,?,?)", (
 +        12, "test", 1, "ITFLOW-12-1-TEST", "hash", "submitted",
-+        '{"success":true,"data":{"documento":{"id":77,"prefijo":"RS","numero":"12","cufe":"cufe-1"}}}',
++        '{"success":true,"data":{"documento":{"id":77,"id_empresa":16,"prefijo":"RS","numero":"12","cufe":"cufe-1"}}}',
 +        1,
 +    ))
 +    db.commit()
@@ -1923,15 +1922,18 @@ index 0000000..cb35d97
 +        async def __aexit__(self, *args): pass
 +        async def get(self, url, params=None, headers=None):
 +            if url.endswith("/status"):
++                captured["status_params"] = params
 +                return Response(b"", {"success": True, "data": {"id_estado_documento": 2,
 +                    "estado": "Aceptado", "prefijo": "RS", "numero": "12", "cufe": "cufe-1"}})
 +            if url.endswith("/pdf"): return Response(b"%PDF-fake")
 +            return Response(b"<AttachedDocument/>")
 +
 +    monkeypatch.setattr(jcflow.httpx, "AsyncClient", lambda **kwargs: Http())
++    captured = {}
 +    state = State()
 +    result = await check_itflow_invoice_status(config, state, 12, "test", 1)
 +    assert result["state_code"] == 2
++    assert captured["status_params"]["id_empresa"] == 16
 +    assert result["itflow_reconciled"]
 +    uploaded = [post for post in state.client.posts if post[0] == "files"]
 +    assert {post[2]["file_name"].rsplit(".", 1)[-1] for post in uploaded} == {"pdf", "txt"}

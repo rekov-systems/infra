@@ -28,8 +28,10 @@
    derives a domain-separated identity-signing key from `MCP_API_KEY` and
    connects the private Streamable HTTP MCP to the single Rekov agent.
 5. In ITFlow → Admin → JCFlow DIAN, save the JCFlow test and production API key
-   and corresponding company ID. Keys are encrypted in the persistent MCP data
-   volume. Validate test preview, sandbox issuance, status, and returned
+   for each environment. JCFlow associates each key with its company; the MCP
+   stores the company ID returned by JCFlow on each issued document. Keys are
+   encrypted in the persistent MCP data volume. Validate test preview, sandbox
+   issuance, status, and returned
    artifacts before using production. The page's environment selector switches
    immediately; no redeployment is needed.
 
