@@ -184,6 +184,14 @@ jobs:
           caddy="$(docker compose -p chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)"
           echo '--- Caddy recent logs ---'
           docker logs --since 15m --tail 100 "$caddy" 2>&1 || true
+          echo '--- Caddy container and DNS provider ---'
+          docker inspect --format 'status={{.State.Status}} restart_count={{.RestartCount}} log_driver={{.HostConfig.LogConfig.Type}}' "$caddy"
+          docker exec "$caddy" caddy list-modules | grep -E '^dns\.providers\.cloudflare$' || true
+          caddy_data="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$caddy")"
+          find "$caddy_data/caddy/certificates" -type f \
+            \( -name '*.crt' -o -name '*.json' \) -printf '%P\n' 2>/dev/null | head -n 40 || true
+          echo '--- Caddy site configuration ---'
+          sed -n '1,100p' /opt/rekov/chattermate/Caddyfile
           echo '--- Apache listener and vhost ---'
           ss -lntp '( sport = :8091 )' || true
           apache2ctl -S || true
