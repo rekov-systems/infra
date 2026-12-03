@@ -28,6 +28,7 @@ jobs:
         env:
           ITFLOW_BASE_URL: https://itflow.example.test
           ITFLOW_API_KEY: validation-only
+          ITFLOW_API_KEY_PASSWORD: validation-only
           MCP_API_KEY: validation-only
           JCFLOW_TEST_API_KEY: sk_test_validation_only
           JCFLOW_TEST_COMPANY_ID: 1
