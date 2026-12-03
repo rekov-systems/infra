@@ -141,6 +141,23 @@ jobs:
             bash /tmp/install-itflow-root.sh; then
             exit 1
           fi
+          network=chattermate_chattermate-network
+          subnet="$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Subnet}}')"
+          gateway="$(docker network inspect "$network" --format '{{(index .IPAM.Config 0).Gateway}}')"
+          bridge="$(docker network inspect "$network" --format '{{index .Options "com.docker.network.bridge.name"}}')"
+          if [[ -z "$bridge" ]]; then
+            network_id="$(docker network inspect "$network" --format '{{.Id}}')"
+            bridge="br-${network_id:0:12}"
+          fi
+          if command -v ufw >/dev/null 2>&1 && ufw status | grep -q '^Status: active'; then
+            ufw allow in on "$bridge" from "$subnet" to "$gateway" port 8091 proto tcp \
+              comment 'ChatterMate Caddy to private ITFlow' >/dev/null
+          else
+            iptables -C INPUT -i "$bridge" -s "$subnet" -d "$gateway" -p tcp --dport 8091 -j ACCEPT 2>/dev/null || \
+              iptables -I INPUT 1 -i "$bridge" -s "$subnet" -d "$gateway" -p tcp --dport 8091 -j ACCEPT
+            if [[ -f /etc/iptables/rules.v4 ]]; then iptables-save > /etc/iptables/rules.v4; fi
+          fi
+          echo "Allowed only $subnet on $bridge to reach ITFlow at $gateway:8091."
           python3 - "$bind_ip" /opt/rekov/chattermate/Caddyfile <<'PY'
           from pathlib import Path
           import sys
