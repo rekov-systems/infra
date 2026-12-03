@@ -141,7 +141,6 @@ jobs:
               "management.rekov.co {",
               "  encode gzip",
               "  tls {",
-              "    issuer acme",
               "    dns cloudflare {env.CLOUDFLARE_API_TOKEN}",
               "  }",
               f"  reverse_proxy {gateway}:8091",
