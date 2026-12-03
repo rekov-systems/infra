@@ -85,6 +85,8 @@ jobs:
             "ubuntu@$OCI_IP" 'mkdir -p /tmp/itflow-mcp-deploy'
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             "$RUNNER_TEMP/itflow-mcp/"* "ubuntu@$OCI_IP:/tmp/itflow-mcp-deploy/"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "$RUNNER_TEMP/itflow-mcp/.env" "ubuntu@$OCI_IP:/tmp/itflow-mcp-deploy/.env"
 
       - name: Deploy MCP, connect the Rekov chat agent, and test tools/list
         env:
