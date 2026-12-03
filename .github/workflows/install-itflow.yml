@@ -59,7 +59,7 @@ jobs:
           : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
           response="$(curl -fsS --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'name=management.rekov.co' --data-urlencode 'per_page=100' \
+            --data-urlencode 'name=management.rekov.co' --data-urlencode 'type=A' --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
           [[ "$(jq -r '.success' <<<"$response")" == true ]]
           count="$(jq '.result | length' <<<"$response")"
