@@ -170,6 +170,30 @@ jobs:
             --retry-all-errors --output /dev/null https://management.rekov.co/login.php
           echo 'ITFlow is reachable at management.rekov.co.'
 
+      - name: Diagnose origin if deployment health check fails
+        if: failure()
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          caddy="$(docker compose -p chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)"
+          echo '--- Caddy recent logs ---'
+          docker logs --since 15m --tail 100 "$caddy" 2>&1 || true
+          echo '--- Apache listener and vhost ---'
+          ss -lntp '( sport = :8091 )' || true
+          apache2ctl -S || true
+          echo '--- ITFlow HTTP response from host ---'
+          bind_ip="$(docker network inspect chattermate_chattermate-network --format '{{(index .IPAM.Config 0).Gateway}}')"
+          curl --silent --show-error --max-time 5 -o /dev/null -w 'HTTP %{http_code}\n' \
+            -H 'Host: management.rekov.co' "http://$bind_ip:8091/login.php" || true
+          REMOTE
+          rm -f "$RUNNER_TEMP/oci_key"
+
       - name: Retire FreeITSM after ITFlow health check
         env:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
