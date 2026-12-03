@@ -217,7 +217,7 @@ jobs:
           PY
           docker exec "$caddy" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile || true
           curl --silent --show-error --insecure --max-time 30 \
-            --resolve management.rekov.co:443:"$OCI_IP" \
+            --resolve management.rekov.co:443:127.0.0.1 \
             https://management.rekov.co/login.php -o /dev/null || true
           echo '--- Caddy ACME diagnostics with temporary debug logging ---'
           docker logs --since 2m --tail 150 "$caddy" 2>&1 || true
