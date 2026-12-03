@@ -80,6 +80,21 @@ jobs:
           fi
           [[ "$(jq -r '.success' <<<"$response")" == true ]]
 
+          response="$(curl -fsS --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=management.rekov.co' --data-urlencode 'type=CAA' --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          [[ "$(jq -r '.success' <<<"$response")" == true ]]
+          if ! jq -e '[.result[] | select(.data.tag == "issue" and .data.value == "letsencrypt.org")] | length > 0' \
+            <<<"$response" >/dev/null; then
+            body="$(jq -n '{type:"CAA",name:"management.rekov.co",ttl:1,data:{flags:0,tag:"issue",value:"letsencrypt.org"}}')"
+            response="$(curl -fsS --request POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H 'Content-Type: application/json' --data "$body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+            [[ "$(jq -r '.success' <<<"$response")" == true ]]
+          fi
+          echo 'LetsEncrypt is authorized to issue the management.rekov.co certificate; existing CAA records are retained.'
+
       - name: Stage one-time setup password and installer
         env:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
