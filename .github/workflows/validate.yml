@@ -93,7 +93,7 @@ jobs:
 
           asyncio.run(main())
           PY
-          docker exec rekov-ops-smoke-database-1 mariadb -uitflow -pfake-database-password-for-smoke-only itflow -Nse 'SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM api_keys;' | diff -u <(printf '1\n1\n') -
+          docker exec rekov-ops-ci-database-1 mariadb -uitflow -pfake-database-password-for-smoke-only itflow -Nse 'SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM api_keys;' | diff -u <(printf '1\n1\n') -
       - name: Test the vendored ITFlow MCP integration
         uses: actions/setup-python@v5
         with:
