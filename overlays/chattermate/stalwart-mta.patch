@@ -88,16 +88,16 @@ index 6a8e1e36..42ce7935 100644
 @@ -14,16 +14,19 @@ See the License for the specific language governing permissions and
  limitations under the License.
  """
- 
+
 +import asyncio
 +import hmac
 +import json
  from uuid import UUID
- 
+
 -from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 +from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request
  from sqlalchemy.orm import Session
- 
+
  from app.api.webhooks.common import is_duplicate_message
  from app.channels import get_adapter
  from app.channels.email import verify_webhook_token
@@ -109,7 +109,7 @@ index 6a8e1e36..42ce7935 100644
  from app.services.channel_chat import process_channel_message
 @@ -76,3 +79,44 @@ async def email_webhook(
          background_tasks.add_task(process_channel_message, account.id, inbound)
- 
+
      return {"status": "ok"}
 +
 +
@@ -169,12 +169,12 @@ index bc9f39da..95bb0e50 100644
 +from email.utils import parseaddr, make_msgid, format_datetime
 +from datetime import datetime, timezone
  from typing import ClassVar, List, Optional
- 
+
  from app.channels.base import ChannelAdapter, InboundMessage, SendResult
 @@ -196,8 +201,12 @@ class EmailAdapter(ChannelAdapter):
          if not sender_email:
              return []
- 
+
 +        attachments = payload.get("attachments") or []
          text = payload.get("text") or payload.get("RawTextBody") or payload.get("body") or ""
          text = strip_quoted_reply(str(text))
@@ -183,7 +183,7 @@ index bc9f39da..95bb0e50 100644
 +            text = "Email received with attachment(s): " + ", ".join(names)
          if not text:
              return []
- 
+
 @@ -217,7 +226,11 @@ class EmailAdapter(ChannelAdapter):
                       # Threading headers, kept raw — ticket reply matching
                       # reads the Message-IDs we minted back out of them.
@@ -195,7 +195,7 @@ index bc9f39da..95bb0e50 100644
 +                     "stalwart_mta_hook": bool(payload.get("stalwart_mta_hook"))},
 +            attachments=attachments,
          )]
- 
+
      def conversation_state(self, inbound: InboundMessage) -> dict:
 @@ -240,6 +253,7 @@ class EmailAdapter(ChannelAdapter):
          message["To"] = conversation.external_conversation_id
@@ -206,7 +206,7 @@ index bc9f39da..95bb0e50 100644
          if last_inbound_id:
              message["In-Reply-To"] = last_inbound_id
 @@ -248,6 +262,16 @@ class EmailAdapter(ChannelAdapter):
- 
+
          try:
              await asyncio.to_thread(self._smtp_send, cfg, message)
 +            # SMTP delivery does not put a copy in the sender's mailbox. Save
@@ -225,7 +225,7 @@ index bc9f39da..95bb0e50 100644
 @@ -258,6 +282,118 @@ class EmailAdapter(ChannelAdapter):
          with open_smtp(cfg) as smtp:
              smtp.send_message(message)
- 
+
 +
 +def _jmap_call(session: dict, cfg: dict, account_id: str, calls: list) -> dict:
 +    """Execute one JMAP request using the connected inbox's credentials."""
@@ -469,7 +469,7 @@ index 89bbeb5a..192c388e 100644
      FROM_EMAIL: str = os.getenv("FROM_EMAIL", "noreply@chattermate.chat")
      FROM_NAME: str = os.getenv("FROM_NAME", "ChatterMate")
 +    EMAIL_VERIFICATION_FROM_EMAIL: str = os.getenv("EMAIL_VERIFICATION_FROM_EMAIL", "contact@rekov.co")
- 
+
      # Shopify
      SHOPIFY_API_KEY: str = os.getenv("SHOPIFY_API_KEY", "")
 diff --git a/backend/app/main.py b/backend/app/main.py
@@ -484,13 +484,13 @@ index f2894409..f813b728 100644
 +    # PostgreSQL database; it does not add a service or container.
 +    from app.services.stalwart_email_ingest import run_worker as run_stalwart_email_worker
 +    api.state.stalwart_email_worker_task = asyncio.create_task(run_stalwart_email_worker())
- 
+
  # Include routers
  app.include_router(
 @@ -176,6 +180,15 @@ app.include_router(
      tags=["tickets"]
  )
- 
+
 +# Restricted relay for one-time ITFlow contact verification messages. Uses the
 +# existing connected email channel credentials; no SMTP secret is copied to MCP.
 +from app.api import internal_email
@@ -519,7 +519,7 @@ index 6668035a..5c8cbf37 100644
      # account is reconnected
      needs_reconnect: bool = False
 diff --git a/backend/app/services/channel_chat.py b/backend/app/services/channel_chat.py
-index 7835d9b3..9cd06eb0 100644
+index 7835d9b3..657167da 100644
 --- a/backend/app/services/channel_chat.py
 +++ b/backend/app/services/channel_chat.py
 @@ -223,6 +223,11 @@ async def process_channel_message(account_id, inbound: InboundMessage) -> None:
@@ -533,18 +533,7 @@ index 7835d9b3..9cd06eb0 100644
 +            raise
      finally:
          db.close()
- 
-@@ -495,6 +500,10 @@ async def _run_chat_agent(db: Session, account: ChannelAccount, ai_config,
-         customer_id=customer_id,
-         session_id=session_id,
-         channel=channel,
-+        mcp_identity_context={
-+            "org_id": str(org_id), "channel": str(channel),
-+            "subject": str(inbound.external_user_id), "session_id": str(session_id),
-+        },
-         extra_context=extra_context,
-         choice_limits=choice_limits,
-     )
+
 diff --git a/backend/app/services/channel_replies.py b/backend/app/services/channel_replies.py
 index ea9cf61b..16f48a4e 100644
 --- a/backend/app/services/channel_replies.py
@@ -561,11 +550,11 @@ index ea9cf61b..16f48a4e 100644
 +            for item in inbound.attachments
 +        ]
      return attributes
- 
- 
+
+
 diff --git a/backend/app/services/mcp_identity.py b/backend/app/services/mcp_identity.py
 new file mode 100644
-index 00000000..a79f5710
+index 00000000..b973d109
 --- /dev/null
 +++ b/backend/app/services/mcp_identity.py
 @@ -0,0 +1,37 @@
@@ -575,7 +564,6 @@ index 00000000..a79f5710
 +import base64
 +import hashlib
 +import hmac
-+import hashlib
 +import json
 +import logging
 +import os
@@ -595,9 +583,10 @@ index 00000000..a79f5710
 +    try:
 +        def enc(value):
 +            return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
++        now = int(time.time())
 +        header = enc({"alg": "HS256", "typ": "JWT"})
-+        claims = enc({"iss": "chattermate", "aud": "itflow-mcp", "iat": int(time.time()),
-+                      "exp": int(time.time()) + 120, "org_id": str(context["org_id"]),
++        claims = enc({"iss": "chattermate", "aud": "itflow-mcp", "iat": now,
++                      "exp": now + 120, "org_id": str(context["org_id"]),
 +                      "channel": str(context["channel"]), "subject": str(context["subject"]),
 +                      "session_id": str(context["session_id"])})
 +        signing = f"{header}.{claims}".encode()
@@ -798,45 +787,30 @@ index 00000000..9a1d048d
 +        except Exception:
 +            logger.exception("Stalwart email queue poll failed")
 +            await asyncio.sleep(POLL_SECONDS)
-diff --git a/backend/app/services/widget_reply.py b/backend/app/services/widget_reply.py
-index ac895a3d..533bb178 100644
---- a/backend/app/services/widget_reply.py
-+++ b/backend/app/services/widget_reply.py
-@@ -83,6 +83,10 @@ def widget_agent_kwargs(session: dict, host_actions: Iterable[AgentAction] = (),
-         agent_id=session['agent_id'],
-         customer_id=session['customer_id'],
-         session_id=session['session_id'],
-+        mcp_identity_context={
-+            'org_id': str(session['org_id']), 'channel': 'web',
-+            'subject': str(session['customer_id']), 'session_id': str(session['session_id']),
-+        },
-         source=session.get('source'),
-         extra_context=_joined(
-             # First: it stays the same every turn, so the prompt's cached prefix
 diff --git a/backend/app/tools/mcp_manager.py b/backend/app/tools/mcp_manager.py
-index d8e0a090..e8fd394c 100644
+index d8e0a090..69e4ff3c 100644
 --- a/backend/app/tools/mcp_manager.py
 +++ b/backend/app/tools/mcp_manager.py
-@@ -15,6 +15,7 @@ limitations under the License.
- """
- 
- import asyncio
-+import os
- from datetime import timedelta
- from time import monotonic
- from typing import List, Optional
-@@ -31,6 +32,7 @@ from app.services.feature_gate import MCP_TOOLS_FEATURE, plan_feature_on
+@@ -31,6 +31,7 @@ from app.services.feature_gate import MCP_TOOLS_FEATURE, plan_feature_on
  from app.tools.mcp_connection import HeldConnection
  from app.tools.mcp_outbound import remote_params_classes
  from app.core.config import settings
 +from app.services.mcp_identity import signed_identity_header
- 
+
  logger = get_logger(__name__)
- 
+
+@@ -62,6 +63,7 @@ CHAT_CONNECT_BUDGET_SECONDS = 15.0
+ TEST_CONNECT_BUDGET_SECONDS = 60.0
+
+ MCP_URL_LABEL = "MCP server URL"
++REKOV_OPS_MCP_URL = "http://rekov-ops-mcp:8700/mcp"
+
+ # Background callers pass no ceiling at all: the ticket investigation worker
+ # derives its own from the run's wall-clock budget.
 @@ -173,7 +175,8 @@ class MCPToolsManager:
                  })
          return await self._initialize_from_configs(configs)
- 
+
 -    async def initialize_mcp_tools(self, agent_id: str, org_id: str) -> List[MCPTools]:
 +    async def initialize_mcp_tools(self, agent_id: str, org_id: str,
 +                                   identity_context: dict | None = None) -> List[MCPTools]:
@@ -849,7 +823,7 @@ index d8e0a090..e8fd394c 100644
              return self.mcp_tools
 -        return await self._initialize_from_configs(agent_mcp_tools)
 +        return await self._initialize_from_configs(agent_mcp_tools, identity_context=identity_context)
- 
+
 -    async def _initialize_from_configs(self, configs) -> List[MCPTools]:
 +    async def _initialize_from_configs(self, configs, identity_context: dict | None = None) -> List[MCPTools]:
          """Build + connect each configured tool, keeping only the ones that
@@ -866,7 +840,7 @@ index d8e0a090..e8fd394c 100644
                          config=mcp_tool_config,
 @@ -246,13 +249,13 @@ class MCPToolsManager:
          return min(connect_timeout, deadline - monotonic())
- 
+
      @classmethod
 -    def _build_tool(cls, config) -> Optional[MCPTools]:
 +    def _build_tool(cls, config, identity_context: dict | None = None) -> Optional[MCPTools]:
@@ -879,49 +853,59 @@ index d8e0a090..e8fd394c 100644
 +            return cls._build_remote_tool(config, identity_context=identity_context)
          logger.warning(f"MCP tool {config.name} has unsupported transport {config.transport_type}, skipping")
          return None
- 
+
 @@ -329,7 +332,7 @@ class MCPToolsManager:
          return {"success": False, "functions": [], "error": error}
- 
+
      @staticmethod
 -    def _build_remote_tool(config) -> Optional[MCPTools]:
 +    def _build_remote_tool(config, identity_context: dict | None = None) -> Optional[MCPTools]:
          """MCPTools for a remote MCP server. HTTP uses the streamable-HTTP
          transport; SSE is kept for servers that only speak the older
          transport."""
-@@ -340,7 +343,11 @@ class MCPToolsManager:
+@@ -340,7 +343,10 @@ class MCPToolsManager:
          check_outbound_target(config.url, MCP_URL_LABEL)
          # Under public_only these also pin every connect to a vetted address.
          sse_params_cls, http_params_cls = remote_params_classes()
 -        headers = config.headers or None
 +        headers = dict(config.headers or {})
-+        expected_url = os.getenv("ITFLOW_MCP_URL", "").rstrip("/")
-+        if identity_context and expected_url and config.url.rstrip("/") == expected_url:
++        if identity_context and config.url.rstrip("/") == REKOV_OPS_MCP_URL:
 +            headers.update(signed_identity_header(identity_context))
 +        headers = headers or None
          timeout = _session_timeout(config)
          sse_read_timeout = config.sse_read_timeout or 300
          if config.transport_type == MCPTransportType.SSE:
-@@ -492,7 +499,7 @@ class ChatAgentMCPMixin:
-                           channel: str = None, extra_context: str = None, base_url: str = None,
-                           choice_limits: Optional[InteractiveLimits] = None,
-                           host_action_functions: Optional[list] = None,
--                          turn_events=None):
-+                          turn_events=None, mcp_identity_context: dict | None = None):
-         """
-         Async factory method to create a ChatAgent with MCP tools initialized.
-         """
-@@ -504,7 +511,9 @@ class ChatAgentMCPMixin:
+@@ -501,10 +507,22 @@ class ChatAgentMCPMixin:
+         mcp_manager = None
+         if agent_id and org_id:
+             try:
++                identity_context = None
++                if session_id:
++                    identity_context = {
++                        "org_id": str(org_id),
++                        "channel": str(channel or source or "web"),
++                        # Stable across the conversation, even if customer_id
++                        # is created or linked after an email-code challenge.
++                        "subject": str(session_id),
++                        "session_id": str(session_id),
++                    }
                  mcp_manager = MCPToolsManager(
                      connect_budget=CHAT_CONNECT_BUDGET_SECONDS
                  )
 -                mcp_tools = await mcp_manager.initialize_mcp_tools(agent_id, org_id)
 +                mcp_tools = await mcp_manager.initialize_mcp_tools(
-+                    agent_id, org_id, identity_context=mcp_identity_context
++                    agent_id, org_id, identity_context=identity_context
 +                )
              except Exception as e:
                  logger.error(f"Failed to initialize MCP tools: {e}")
- 
+
+@@ -562,4 +580,4 @@ class ChatAgentMCPMixin:
+         """
+         if hasattr(self, 'mcp_tools') and self.mcp_tools:
+             logger.debug("MCP tools cleanup detected in destructor (likely due to async context cleanup timing)")
+-            # Can't run async code in __del__, so we just log for debugging
+\ No newline at end of file
++            # Can't run async code in __del__, so we just log for debugging
 diff --git a/backend/tests/api/test_stalwart_mta_webhook.py b/backend/tests/api/test_stalwart_mta_webhook.py
 new file mode 100644
 index 00000000..b9029d5c
@@ -1254,6 +1238,144 @@ index 00000000..76776072
 +
 +    assert database.parameters[0]["status"] == "failed"
 +    assert database.parameters[0]["delay"] == 1024
+diff --git a/backend/tests/tools/test_mcp_manager.py b/backend/tests/tools/test_mcp_manager.py
+index e751e55e..0880ea1e 100644
+--- a/backend/tests/tools/test_mcp_manager.py
++++ b/backend/tests/tools/test_mcp_manager.py
+@@ -20,6 +20,10 @@ ChatterMate - MCP Manager Tests
+
+ import pytest
+ import asyncio
++import base64
++import hashlib
++import hmac
++import json
+ from unittest.mock import patch, AsyncMock, MagicMock
+ from time import monotonic
+ from uuid import uuid4
+@@ -33,7 +37,9 @@ from app.tools.mcp_manager import (
+     CONNECT_TIMEOUT_MARGIN_SECONDS,
+     DEFAULT_TIMEOUT_SECONDS,
+     HANDSHAKE_REQUESTS,
++    ChatAgentMCPMixin,
+     MCPToolsManager,
++    REKOV_OPS_MCP_URL,
+     TEST_CONNECT_BUDGET_SECONDS,
+     _connect_error_message,
+     _connect_timeout,
+@@ -41,6 +47,112 @@ from app.tools.mcp_manager import (
+     cleanup_mcp_tools,
+     initialize_mcp_tools,
+ )
++from app.services.mcp_identity import signed_identity_header
++
++
++def test_rekov_ops_identity_header_matches_mcp_contract():
++    master = "c" * 64
++    with patch("app.services.mcp_identity.settings.CONVERSATION_SECRET_KEY", master), \
++         patch("app.services.mcp_identity.time.time", return_value=1_800_000_000):
++        headers = signed_identity_header({
++            "org_id": "org-1", "channel": "email", "subject": "session-1",
++            "session_id": "session-1",
++        })
++
++    token = headers["x-chattermate-identity"]
++    encoded_header, encoded_claims, encoded_signature = token.split(".")
++    decode = lambda value: json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
++    assert decode(encoded_header) == {"alg": "HS256", "typ": "JWT"}
++    assert decode(encoded_claims) == {
++        "iss": "chattermate", "aud": "itflow-mcp", "iat": 1_800_000_000,
++        "exp": 1_800_000_120, "org_id": "org-1", "channel": "email",
++        "subject": "session-1", "session_id": "session-1",
++    }
++    signing_key = hmac.new(master.encode(), b"rekov-itflow-mcp-identity-v1", hashlib.sha256).hexdigest()
++    expected = hmac.new(signing_key.encode(), f"{encoded_header}.{encoded_claims}".encode(), hashlib.sha256).digest()
++    actual = base64.urlsafe_b64decode(encoded_signature + "=" * (-len(encoded_signature) % 4))
++    assert hmac.compare_digest(expected, actual)
++
++
++def test_identity_header_fails_closed_without_conversation_secret():
++    with patch("app.services.mcp_identity.settings.CONVERSATION_SECRET_KEY", "short"):
++        assert signed_identity_header({
++            "org_id": "org-1", "channel": "web", "subject": "s1", "session_id": "s1"
++        }) == {}
++
++
++def test_rekov_ops_connector_is_pinned_to_private_endpoint():
++    assert REKOV_OPS_MCP_URL == "http://rekov-ops-mcp:8700/mcp"
++
++
++def test_rekov_ops_identity_is_added_only_to_private_endpoint():
++    class Params:
++        def __init__(self, **kwargs):
++            self.kwargs = kwargs
++
++    config = MagicMock()
++    config.url = REKOV_OPS_MCP_URL
++    config.headers = {"Authorization": "Bearer static"}
++    config.transport_type = MCPTransportType.HTTP
++    config.timeout = 10
++    config.sse_read_timeout = 30
++    config.terminate_on_close = True
++    context = {"org_id": "org-1", "channel": "web", "subject": "s1", "session_id": "s1"}
++
++    with patch("app.tools.mcp_manager.check_outbound_target"), \
++         patch("app.tools.mcp_manager.remote_params_classes", return_value=(Params, Params)), \
++         patch("app.tools.mcp_manager.MCPTools") as mcp_tools:
++        MCPToolsManager._build_remote_tool(config, identity_context=context)
++        headers = mcp_tools.call_args.kwargs["server_params"].kwargs["headers"]
++        assert headers["Authorization"] == "Bearer static"
++        assert "X-ChatterMate-Identity" in headers
++
++        config.url = "https://other.example/mcp"
++        MCPToolsManager._build_remote_tool(config, identity_context=context)
++        other_headers = mcp_tools.call_args.kwargs["server_params"].kwargs["headers"]
++        assert other_headers == {"Authorization": "Bearer static"}
++
++
++@pytest.mark.asyncio
++async def test_chat_agent_factory_binds_mcp_identity_to_backend_session():
++    class StubChatAgent(ChatAgentMCPMixin):
++        def __init__(self, **kwargs):
++            self.__dict__.update(kwargs)
++
++    with patch("app.tools.mcp_manager.MCPToolsManager") as manager_class:
++        manager = manager_class.return_value
++        manager.initialize_mcp_tools = AsyncMock(return_value=[])
++        agent = await StubChatAgent.create_async(
++            api_key="test", org_id="org-1", agent_id="agent-1",
++            customer_id="unverified-customer", session_id="session-1",
++            channel="email",
++        )
++
++    manager.initialize_mcp_tools.assert_awaited_once_with(
++        "agent-1", "org-1", identity_context={
++            "org_id": "org-1", "channel": "email",
++            "subject": "session-1", "session_id": "session-1",
++        },
++    )
++    assert agent.mcp_tools == []
++
++
++@pytest.mark.asyncio
++async def test_chat_agent_without_session_does_not_mint_mcp_identity():
++    class StubChatAgent(ChatAgentMCPMixin):
++        def __init__(self, **kwargs):
++            self.__dict__.update(kwargs)
++
++    with patch("app.tools.mcp_manager.MCPToolsManager") as manager_class:
++        manager = manager_class.return_value
++        manager.initialize_mcp_tools = AsyncMock(return_value=[])
++        await StubChatAgent.create_async(
++            api_key="test", org_id="org-1", agent_id="agent-1", channel="email"
++        )
++
++    manager.initialize_mcp_tools.assert_awaited_once_with(
++        "agent-1", "org-1", identity_context=None
++    )
+
+
+ @pytest.mark.asyncio
 diff --git a/frontend/src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts b/frontend/src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts
 new file mode 100644
 index 00000000..02507ecc

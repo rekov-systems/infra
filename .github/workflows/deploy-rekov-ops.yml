@@ -1,0 +1,276 @@
+name: Deploy Rekov Ops (ITFlow + MCP)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-ops-management-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load deployment secrets from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI host and validate required secrets
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2_STORAGE_SECRET_ACCESS_KEY}"
+          export AWS_REGION="${R2_STORAGE_REGION:?Missing R2_STORAGE_REGION}"
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+          : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
+          : "${ITFLOW_ADMIN_PASSWORD:?Add ITFLOW_ADMIN_PASSWORD to Infisical}"
+          : "${ITFLOW_API_KEY:?Add the ITFlow API key to Infisical}"
+          : "${ITFLOW_API_KEY_PASSWORD:?Add the ITFlow credential decryption password to Infisical}"
+          : "${MCP_API_KEY:?Add MCP_API_KEY to Infisical}"
+          : "${CONVERSATION_SECRET_KEY:?The existing ChatterMate CONVERSATION_SECRET_KEY must be available from Infisical to sign the shared verification relay token}"
+          [[ ${#ITFLOW_ADMIN_PASSWORD} -ge 16 ]]
+          [[ ${#MCP_API_KEY} -ge 32 ]]
+          [[ "$MCP_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]]
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Back up the existing Rekov Ops installation before replacement
+        run: |
+          set -euo pipefail
+          : "${RECOVERY_PASSPHRASE:?Missing R2 backup encryption passphrase}"
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2_STORAGE_SECRET_ACCESS_KEY}"
+          export AWS_DEFAULT_REGION="${R2_STORAGE_REGION:?Missing R2_STORAGE_REGION}"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          cleanup_predeploy_backup() {
+            ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+              -o IdentitiesOnly=yes "ubuntu@$OCI_IP" \
+              "sudo rm -f '${remote_archive:-/var/tmp/rekov-ops-no-archive.tar.gz}' /tmp/backup-rekov-ops.sh" || true
+            rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/backup-rekov-ops.sh" \
+              "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz" "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" \
+              "$RUNNER_TEMP/backup-passphrase"
+          }
+          trap cleanup_predeploy_backup EXIT
+
+          if ! existing_install="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+              -o IdentitiesOnly=yes "ubuntu@$OCI_IP" \
+              'if sudo test -s /opt/rekov/rekov-ops/compose.yml; then printf deployed; else printf absent; fi')"; then
+            echo 'Could not determine whether a prior Rekov Ops installation exists; refusing to deploy without a backup decision.' >&2
+            exit 1
+          fi
+          if [[ "$existing_install" == absent ]]; then
+            echo 'No previous Rekov Ops deployment exists; first install has no application data to back up.'
+            exit 0
+          fi
+          [[ "$existing_install" == deployed ]] || { echo 'Unexpected deployment-state response.' >&2; exit 1; }
+
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes scripts/backup-rekov-ops.sh \
+            "ubuntu@$OCI_IP:/tmp/backup-rekov-ops.sh"
+          remote_archive="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /tmp/backup-rekov-ops.sh')"
+          [[ "$remote_archive" == /var/tmp/rekov-ops-*.tar.gz ]]
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP:$remote_archive" "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz"
+          printf '%s' "$RECOVERY_PASSPHRASE" > "$RUNNER_TEMP/backup-passphrase"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
+            --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" \
+            "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz"
+          gpg --batch --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
+            --decrypt "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" | gzip -t
+          backup_key="backups/rekov-ops/predeploy/$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
+          aws s3 cp "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" \
+            "s3://$R2_STORAGE_BUCKET/$backup_key" \
+            --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
+          aws s3api head-object --bucket "$R2_STORAGE_BUCKET" --key "$backup_key" \
+            --endpoint-url "$R2_STORAGE_ENDPOINT" >/dev/null
+          echo 'Encrypted pre-deployment backup uploaded and verified in R2.'
+
+      - name: Package the unified application and protected environment values
+        run: |
+          set -euo pipefail
+          umask 077
+          bash scripts/package-rekov-ops-source.sh
+          tar -C apps/rekov-ops --exclude='.git' --exclude='.env' --exclude='secrets/*' \
+            --exclude='itflow/uploads/*' --exclude='itflow/logs/*' \
+            -czf "$RUNNER_TEMP/rekov-ops.tar.gz" .
+          cp scripts/register-itflow-mcp-chat-agent.py "$RUNNER_TEMP/rekov-ops-chat-register.py"
+          cp scripts/remove-freeitsm-after-itflow.sh "$RUNNER_TEMP/rekov-ops-retire-freeitsm.sh"
+          MCP_IDENTITY_SIGNING_SECRET="$(python3 - <<'PY'
+          import hashlib, hmac, os
+          master = os.environ['CONVERSATION_SECRET_KEY'].encode()
+          if len(master) < 32:
+              raise SystemExit('Existing ChatterMate conversation secret must be at least 32 bytes')
+          print(hmac.new(master, b'rekov-itflow-mcp-identity-v1', hashlib.sha256).hexdigest())
+          PY
+          )"
+          jq -n \
+            --arg admin "$ITFLOW_ADMIN_PASSWORD" \
+            --arg api "$ITFLOW_API_KEY" \
+            --arg api_password "$ITFLOW_API_KEY_PASSWORD" \
+            --arg mcp "$MCP_API_KEY" \
+            --arg identity_secret "$MCP_IDENTITY_SIGNING_SECRET" \
+            '{ITFLOW_ADMIN_PASSWORD:$admin, ITFLOW_API_KEY:$api, ITFLOW_API_KEY_PASSWORD:$api_password, MCP_API_KEY:$mcp, MCP_IDENTITY_SIGNING_SECRET:$identity_secret}' \
+            > "$RUNNER_TEMP/rekov-ops-secrets.json"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "ubuntu@$OCI_IP" 'install -d -m 0700 /tmp/rekov-ops-deploy'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "$RUNNER_TEMP/rekov-ops.tar.gz" "$RUNNER_TEMP/rekov-ops-secrets.json" \
+            "$RUNNER_TEMP/rekov-ops-chat-register.py" "$RUNNER_TEMP/rekov-ops-retire-freeitsm.sh" \
+            "ubuntu@$OCI_IP:/tmp/rekov-ops-deploy/"
+
+      - name: Deploy the single Compose application and connect ChatterMate
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "ubuntu@$OCI_IP" 'sudo bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          stage=/tmp/rekov-ops-deploy
+          root=/opt/rekov/rekov-ops
+          caddyfile=/opt/rekov/chattermate/Caddyfile
+          test -d /opt/rekov/chattermate
+          docker network inspect chattermate_chattermate-network >/dev/null
+          install -d -o root -g root -m 0750 "$root"
+          rm -rf "$root/itflow" "$root/mcp"
+          tar -xzf "$stage/rekov-ops.tar.gz" -C "$root"
+          install -o root -g root -m 0644 "$stage/rekov-ops-chat-register.py" "$root/register-itflow-mcp-chat-agent.py"
+          install -o root -g root -m 0750 "$stage/rekov-ops-retire-freeitsm.sh" "$root/retire-freeitsm.sh"
+          python3 - "$stage/rekov-ops-secrets.json" "$root/secrets" "$root/.env" <<'PY'
+          import json, os, secrets, sys
+          from pathlib import Path
+          incoming = json.loads(Path(sys.argv[1]).read_text())
+          secret_dir = Path(sys.argv[2])
+          secret_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+          secret_names = {
+              'ITFLOW_ADMIN_PASSWORD': 'itflow_admin_password',
+              'ITFLOW_API_KEY': 'itflow_api_key',
+              'ITFLOW_API_KEY_PASSWORD': 'itflow_api_key_password',
+              'MCP_API_KEY': 'mcp_api_key',
+          }
+          for name, filename in secret_names.items():
+              value = str(incoming.get(name, ''))
+              if not value or '\n' in value or '\r' in value:
+                  raise SystemExit(f'{name} is missing or contains a newline')
+              secret_path = secret_dir / filename
+              secret_path.write_text(value)
+              if filename in ('itflow_api_key', 'itflow_api_key_password', 'mcp_api_key'):
+                  os.chown(secret_path, 0, 10001)
+                  os.chmod(secret_path, 0o640)
+              else:
+                  os.chmod(secret_path, 0o600)
+          identity_secret = str(incoming.get('MCP_IDENTITY_SIGNING_SECRET', ''))
+          if len(identity_secret) != 64 or any(c not in '0123456789abcdef' for c in identity_secret):
+              raise SystemExit('Derived MCP identity signing secret is missing or malformed')
+          identity_path = secret_dir / 'mcp_identity_signing_secret'
+          identity_path.write_text(identity_secret)
+          os.chown(identity_path, 0, 10001)
+          os.chmod(identity_path, 0o640)
+          for filename in ('itflow_db_password', 'itflow_db_root_password'):
+              secret_path = secret_dir / filename
+              if not secret_path.exists():
+                  secret_path.write_text(secrets.token_urlsafe(36))
+                  os.chmod(secret_path, 0o600)
+          internal_path = secret_dir / 'internal_jcflow_api_key'
+          if not internal_path.exists():
+              internal_path.write_text(secrets.token_urlsafe(48))
+          os.chown(internal_path, 0, 10001)
+          os.chmod(internal_path, 0o640)
+          target = Path(sys.argv[3])
+          target.write_text('ITFLOW_PUBLIC_URL=https://management.rekov.co\nREKOV_OPS_EXTERNAL_NETWORK=chattermate_chattermate-network\nITFLOW_COMPANY_NAME=Rekov Systems\nITFLOW_ADMIN_EMAIL=ops@rekov.co\nITFLOW_ADMIN_NAME=Rekov Operations\n')
+          os.chmod(target, 0o600)
+          PY
+          rm -rf "$stage"
+          cd "$root"
+          docker compose --env-file .env -f compose.yml config --quiet
+          docker compose --env-file .env -f compose.yml up -d --build --force-recreate
+          for service in database itflow mcp; do
+            name="$(docker compose --env-file .env -f compose.yml ps -q "$service")"
+            test -n "$name"
+            for attempt in $(seq 1 60); do
+              health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name" 2>/dev/null || true)"
+              [[ "$health" == healthy ]] && break
+              if [[ "$attempt" == 60 ]]; then docker logs --tail 120 "$name"; exit 1; fi
+              sleep 5
+            done
+          done
+          caddy_container="$(docker compose -p chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)"
+          test -n "$caddy_container"
+          python3 - "$caddyfile" <<'PY'
+          import re, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          text = path.read_text()
+          marker = '# Rekov ITFlow'
+          if marker in text:
+              pattern = re.compile(r'(?ms)(# Rekov ITFlow\s*\nmanagement\.rekov\.co\s*\{.*?reverse_proxy\s+)[^\s}]+')
+              text, count = pattern.subn(r'\1rekov-ops-itflow:80', text, count=1)
+              if count != 1: raise SystemExit('Could not safely update the management Caddy route')
+          else:
+              anchor = 'http://localhost {'
+              if text.count(anchor) != 1: raise SystemExit('Could not safely find the Caddy route insertion point')
+              route = '# Rekov ITFlow\nmanagement.rekov.co {\n  encode gzip\n  reverse_proxy rekov-ops-itflow:80\n}\n\n'
+              text = text.replace(anchor, route + anchor, 1)
+          path.write_text(text)
+          PY
+          docker exec "$caddy_container" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker exec "$caddy_container" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+          backend="$(docker compose -p chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q backend)"
+          test -n "$backend"
+          MCP_API_KEY="$(cat "$root/secrets/mcp_api_key")"
+          [[ "$MCP_API_KEY" =~ ^[A-Za-z0-9_-]{32,}$ ]]
+          docker exec -i \
+            -e CHATTERMATE_WIDGET_ID=04cf3111-3ce0-4945-a573-9b939b3be1d5 \
+            -e ITFLOW_MCP_URL=http://rekov-ops-mcp:8700/mcp \
+            -e ITFLOW_MCP_BEARER="$MCP_API_KEY" \
+            "$backend" python - < /opt/rekov/rekov-ops/register-itflow-mcp-chat-agent.py
+          systemctl disable --now apache2 2>/dev/null || true
+          docker stop rekov-itflow-mcp 2>/dev/null || true
+          echo 'Rekov Ops is healthy, management.rekov.co is routed to the unified service, and the ChatterMate agent discovered its MCP tools.'
+          REMOTE
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/rekov-ops.tar.gz" "$RUNNER_TEMP/rekov-ops-secrets.json" \
+            "$RUNNER_TEMP/rekov-ops-chat-register.py" "$RUNNER_TEMP/rekov-ops-retire-freeitsm.sh"
+
+      - name: Verify the public management URL
+        run: |
+          curl --fail --silent --show-error --location --retry 12 --retry-delay 5 \
+            https://management.rekov.co/login.php >/dev/null
+
+      - name: Retire the unused FreeITSM deployment after ITFlow is healthy
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /opt/rekov/rekov-ops/retire-freeitsm.sh'
+          rm -f "$RUNNER_TEMP/oci_key"

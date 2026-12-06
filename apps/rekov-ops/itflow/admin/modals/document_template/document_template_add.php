@@ -1,0 +1,31 @@
+<?php
+
+/*
+ * New document template - the fields are document_template_form.php.
+ */
+
+require_once '../../includes/modal_header.php';
+
+$template = [];
+
+ob_start();
+
+?>
+<div class="modal-header bg-dark">
+    <h5 class="modal-title"><i class="fas fa-fw fa-file-alt me-2"></i><?= escapeHtml(rekovT('New Document Template')) ?></h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= escapeHtml(rekovT('Close')) ?>"></button>
+</div>
+<form action="post.php" method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
+
+    <div class="modal-body">
+        <?php require __DIR__ . '/document_template_form.php'; ?>
+    </div>
+    <div class="modal-footer">
+        <button type="submit" name="add_document_template" class="btn btn-primary fw-bold"><i class="fas fa-check me-2"></i><?= escapeHtml(rekovT('Create')) ?></button>
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal"><i class="fas fa-times me-2"></i><?= escapeHtml(rekovT('Cancel')) ?></button>
+    </div>
+</form>
+
+<?php
+require_once '../../../includes/modal_footer.php';
