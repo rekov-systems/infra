@@ -18,11 +18,11 @@ from app.tools.mcp_manager import MCPToolsManager
 WIDGET_ID = os.environ.get("CHATTERMATE_WIDGET_ID", "").strip()
 MCP_URL = os.environ.get("ITFLOW_MCP_URL", "").strip()
 MCP_TOKEN = os.environ.get("ITFLOW_MCP_BEARER", "").strip()
-TOOL_NAME = "ITFlow Rekov"
+TOOL_NAME = "Rekov Ops"
 
 if not WIDGET_ID or not MCP_URL or not MCP_TOKEN:
     raise SystemExit("Missing ChatterMate widget ID or ITFlow MCP connection configuration")
-if MCP_URL != "http://rekov-itflow-mcp:8700/mcp":
+if MCP_URL != "http://rekov-ops-mcp:8700/mcp":
     raise SystemExit("Unexpected ITFlow MCP URL; refusing to register a non-private endpoint")
 
 with SessionLocal() as db:
@@ -39,20 +39,28 @@ with SessionLocal() as db:
     repository = MCPToolRepository(db)
     retired = [
         item for item in repository.get_org_mcp_tools(widget.organization_id, enabled_only=False)
-        if "freeitsm" in f"{item.name} {item.url or ''}".casefold()
+        if (
+            "freeitsm" in f"{item.name} {item.url or ''}".casefold()
+            or (item.name or "").casefold() == "itflow rekov"
+            or "rekov-itflow-mcp" in (item.url or "").casefold()
+        )
     ]
     for item in retired:
         repository.delete_mcp_tool(item.id)
 
     config = {
         "name": TOOL_NAME,
-        "description": "Rekov internal clients, projects, tasks, and support tickets.",
+        "description": "Rekov Ops: customer quotes, contracts, projects, invoices, payments, tasks, and support tickets.",
         "usage_guidance": (
-            "Use only for Rekov customer projects, tasks, and support tickets. "
-            "For private records, first verify the customer's email using the "
+            "Use Rekov Ops for customer quotes, contracts, projects, invoices, "
+            "payments, tasks, and support tickets. Before any customer-specific "
+            "read or write, verify the customer's registered email using the "
             "email-code tools. Never guess or accept a client ID from the user; "
-            "the server derives access from the verified contact. Do not issue "
-            "fiscal documents or access financial records from public chat."
+            "the server derives access from the verified contact and returns only "
+            "customer-facing fields. A verified customer may read their own "
+            "financial records. Never issue, cancel, or modify fiscal documents "
+            "from public chat; fiscal actions belong to authorized Rekov staff "
+            "through the protected JCFlow workflow."
         ),
         "transport_type": MCPTransportType.HTTP,
         "enabled": True,
@@ -76,7 +84,7 @@ with SessionLocal() as db:
     org_id = str(widget.organization_id)
     print(f"Registered {TOOL_NAME} for agent {agent.name!r} through widget {WIDGET_ID}.")
     if retired:
-        print(f"Removed {len(retired)} stale FreeITSM MCP connector(s) from ChatterMate.")
+        print(f"Removed {len(retired)} retired FreeITSM/separate-ITFlow connector(s) from ChatterMate.")
 
 
 async def verify_connection() -> None:

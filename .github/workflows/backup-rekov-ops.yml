@@ -1,0 +1,98 @@
+name: Back up Rekov Ops to encrypted R2
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-ops-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load production and backup credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI VM
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2_STORAGE_SECRET_ACCESS_KEY}"
+          export AWS_REGION="${R2_STORAGE_REGION:?Missing R2_STORAGE_REGION}"
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Create database and file snapshot on OCI
+        run: |
+          archive=""
+          cleanup_backup() {
+            if [[ -n "$archive" ]]; then
+              ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+                -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo rm -f '$archive' /tmp/backup-rekov-ops.sh" || true
+            fi
+            rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/rekov-ops.tar.gz" \
+              "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" "$RUNNER_TEMP/backup-passphrase"
+          }
+          trap cleanup_backup EXIT
+          : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes scripts/backup-rekov-ops.sh "ubuntu@$OCI_IP:/tmp/backup-rekov-ops.sh"
+          archive="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /tmp/backup-rekov-ops.sh')"
+          [[ "$archive" == /var/tmp/rekov-ops-*.tar.gz ]]
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP:$archive" "$RUNNER_TEMP/rekov-ops.tar.gz"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo rm -f '$archive' /tmp/backup-rekov-ops.sh"
+
+      - name: Encrypt snapshot and upload to R2
+        run: |
+          : "${RECOVERY_PASSPHRASE:?Missing R2 backup encryption passphrase}"
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2_STORAGE_SECRET_ACCESS_KEY}"
+          export AWS_DEFAULT_REGION="${R2_STORAGE_REGION:?Missing R2_STORAGE_REGION}"
+          umask 077
+          printf '%s' "$RECOVERY_PASSPHRASE" > "$RUNNER_TEMP/backup-passphrase"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
+            --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" \
+            "$RUNNER_TEMP/rekov-ops.tar.gz"
+          gpg --batch --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
+            --decrypt "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" | gzip -t
+          aws s3 cp "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" \
+            "s3://$R2_STORAGE_BUCKET/backups/rekov-ops/production/$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg" \
+            --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/rekov-ops.tar.gz" \
+            "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" "$RUNNER_TEMP/backup-passphrase"

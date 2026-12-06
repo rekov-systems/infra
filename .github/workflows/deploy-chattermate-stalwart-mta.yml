@@ -59,6 +59,7 @@ jobs:
           python -m pip install pytest pytest-asyncio httpx
           cd "$source/backend"
           PYTHONPATH="$source/backend" python -m pytest \
+            tests/tools/test_mcp_manager.py \
             tests/channels/test_stalwart_mta.py \
             tests/services/test_stalwart_email_ingest.py \
             tests/services/test_email_verification_relay.py \

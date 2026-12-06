@@ -24,45 +24,111 @@ jobs:
           terraform -chdir=terraform init -backend=false -input=false
           terraform -chdir=terraform validate
           bash -n scripts/*.sh
-      - name: Validate ITFlow MCP Compose structure
-        env:
-          ITFLOW_BASE_URL: https://itflow.example.test
-          ITFLOW_API_KEY: validation-only
-          ITFLOW_API_KEY_PASSWORD: validation-only
-          MCP_API_KEY: validation-only
-          JCFLOW_TEST_API_KEY: sk_test_validation_only
-          JCFLOW_TEST_COMPANY_ID: 1
-          JCFLOW_MODULE_API_KEY: validation-only
-          JCFLOW_COMPANY_ID: 1
-          ITFLOW_PUBLIC_INTAKE_CLIENT_ID: 99
-          ITFLOW_MCP_CONTAINER: itflow-mcp-validation
-          MCP_TOOL_PROFILE: public
-        run: docker compose -f support/itflow-mcp/docker-compose.yml config --quiet
-      - name: Validate ITFlow JCFlow admin page
-        run: |
-          awk '
-            /^+++ b\/admin\/jcflow.php$/ { capture=1; next }
-            capture && /^diff --git / { exit }
-            capture && /^@@ / { body=1; next }
-            body { sub(/^\+/, ""); print }
-          ' support/itflow/jcflow-admin.patch > "$RUNNER_TEMP/jcflow-from-patch.php"
-          cmp support/itflow/jcflow.php "$RUNNER_TEMP/jcflow-from-patch.php"
-          docker run --rm -v "$GITHUB_WORKSPACE/support/itflow:/src:ro" \
-            php:8.3-cli php -l /src/jcflow.php
-          bash -n scripts/update-itflow-jcflow-admin.sh
-      - name: Test JCFlow adapter against pinned ITFlow MCP upstream
+      - name: Validate Infisical secret wiring in Rekov Ops workflows
         run: |
           set -euo pipefail
-          commit="$(sed -n 's/^ARG ITFLOW_MCP_COMMIT=//p' support/itflow-mcp/Dockerfile)"
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          upstream="$(mktemp -d)"
-          trap 'rm -rf "$upstream"' EXIT
-          git -C "$upstream" init -q
-          git -C "$upstream" remote add origin https://github.com/asrrin29/itflow-mcp-server.git
-          git -C "$upstream" fetch --depth 1 origin "$commit"
-          git -C "$upstream" checkout -q --detach FETCH_HEAD
-          git -C "$upstream" apply --check "$GITHUB_WORKSPACE/support/itflow-mcp/itflow-mcp.patch"
-          git -C "$upstream" apply "$GITHUB_WORKSPACE/support/itflow-mcp/itflow-mcp.patch"
-          python -m venv "$upstream/.venv"
-          "$upstream/.venv/bin/pip" install --quiet -e "$upstream[dev]"
-          "$upstream/.venv/bin/pytest" -q "$upstream/tests/test_jcflow.py"
+          for workflow in .github/workflows/deploy-rekov-ops.yml .github/workflows/backup-rekov-ops.yml; do
+            if grep -Eq '\$\{\{[[:space:]]*env\.' "$workflow"; then
+              echo "$workflow must not read Infisical-exported runner variables through the env context" >&2
+              exit 1
+            fi
+          done
+          grep -Fq 'export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"' .github/workflows/deploy-rekov-ops.yml
+          grep -Fq 'export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2_STORAGE_ACCESS_KEY_ID}"' .github/workflows/backup-rekov-ops.yml
+      - name: Validate unified Compose structure
+        env:
+          REKOV_OPS_SECRETS_DIR: ${{ runner.temp }}/rekov-ops-dummy-secrets
+        run: |
+          mkdir -p "$REKOV_OPS_SECRETS_DIR"
+          for secret in itflow_admin_password itflow_db_password itflow_db_root_password itflow_api_key itflow_api_key_password mcp_api_key mcp_identity_signing_secret internal_jcflow_api_key; do
+            printf validation-only > "$REKOV_OPS_SECRETS_DIR/$secret"
+          done
+          docker compose -f apps/rekov-ops/compose.yml config --quiet
+      - name: Smoke-test the complete Rekov Ops first boot
+        env:
+          REKOV_OPS_EXTERNAL_NETWORK: rekov-ops-ci-network
+          REKOV_OPS_SECRETS_DIR: ${{ runner.temp }}/rekov-ops-smoke-secrets
+          ITFLOW_PUBLIC_URL: https://management.example.test
+        run: |
+          set -euo pipefail
+          bash scripts/package-rekov-ops-source.sh
+          mkdir -m 0700 -p "$REKOV_OPS_SECRETS_DIR"
+          printf '%s' 'fake-admin-password-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/itflow_admin_password"
+          printf '%s' 'fake-database-password-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/itflow_db_password"
+          printf '%s' 'fake-root-password-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/itflow_db_root_password"
+          printf '%s' '0123456789abcdef0123456789abcdef' > "$REKOV_OPS_SECRETS_DIR/itflow_api_key"
+          printf '%s' 'fake-itflow-api-key-password-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/itflow_api_key_password"
+          printf '%s' 'fake-mcp-api-key-for-smoke-only-1234567890abcd' > "$REKOV_OPS_SECRETS_DIR/mcp_api_key"
+          printf '%s' '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' > "$REKOV_OPS_SECRETS_DIR/mcp_identity_signing_secret"
+          printf '%s' 'fake-internal-jcflow-key-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/internal_jcflow_api_key"
+          docker network create "$REKOV_OPS_EXTERNAL_NETWORK"
+          cleanup() {
+            docker compose -p rekov-ops-ci -f apps/rekov-ops/compose.yml down --volumes --remove-orphans || true
+            docker network rm "$REKOV_OPS_EXTERNAL_NETWORK" || true
+            python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$REKOV_OPS_SECRETS_DIR"
+          }
+          trap cleanup EXIT
+          docker compose -p rekov-ops-ci -f apps/rekov-ops/compose.yml up --build --detach --wait --wait-timeout 240
+          test "$(docker inspect --format '{{.State.Status}}' rekov-ops-cron)" = running
+          docker exec rekov-ops-itflow php -r '$context=stream_context_create(["http"=>["header"=>"X-Forwarded-Proto: https\r\n"]]); $html=@file_get_contents("http://127.0.0.1/login.php", false, $context); $text=is_string($html) ? html_entity_decode($html, ENT_QUOTES | ENT_HTML5, "UTF-8") : ""; if (!str_contains($text, "lang=\"es-CO\"") || !str_contains($text, "Iniciar sesión")) exit(1); echo "Spanish Colombia login rendered.\n";'
+          docker exec rekov-ops-itflow php -r '$archive=@file_get_contents("http://127.0.0.1/rekov-ops-source.tar.gz"); if (!is_string($archive) || strlen($archive) < 1024 || substr($archive,0,2) !== "\x1f\x8b") exit(1); echo "Public Corresponding Source bundle served.\n";'
+          docker exec -i rekov-ops-mcp python - <<'PY'
+          import asyncio
+          from pathlib import Path
+          import httpx2
+          from mcp.client.session import ClientSession
+          from mcp.client.streamable_http import streamable_http_client
+
+          async def main():
+              token = Path('/run/secrets/mcp_api_key').read_text().strip()
+              client = httpx2.AsyncClient(headers={'Authorization': f'Bearer {token}'}, timeout=httpx2.Timeout(10, read=30))
+              async with client:
+                  async with streamable_http_client('http://127.0.0.1:8700/mcp', http_client=client) as (read, write):
+                      async with ClientSession(read, write) as session:
+                          await session.initialize()
+                          result = await session.list_tools()
+                          names = {tool.name for tool in result.tools}
+                          assert 'projects_read' in names and 'tickets_read' in names
+                          print(f'MCP session initialized with {len(names)} tools.')
+
+          asyncio.run(main())
+          PY
+          docker exec rekov-ops-ci-database-1 mariadb -uitflow -pfake-database-password-for-smoke-only itflow -Nse 'SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM api_keys;' | diff -u <(printf '1\n1\n') -
+      - name: Test the vendored ITFlow MCP integration
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the MCP integration tests with the committed lock
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/rekov-ops-test-venv"
+          "$RUNNER_TEMP/rekov-ops-test-venv/bin/pip" install --quiet --require-hashes -r apps/rekov-ops/mcp/requirements-dev.lock
+          "$RUNNER_TEMP/rekov-ops-test-venv/bin/pip" install --quiet --no-deps -e apps/rekov-ops/mcp
+          "$RUNNER_TEMP/rekov-ops-test-venv/bin/pytest" -q apps/rekov-ops/mcp/tests
+      - name: Check Spanish dynamic UI localization
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run Rekov Ops JavaScript localization checks
+        run: |
+          set -euo pipefail
+          node --check apps/rekov-ops/itflow/js/rekov_i18n.js
+          node --check apps/rekov-ops/itflow/js/app.js
+          node --check apps/rekov-ops/itflow/js/confirm_modal.js
+          node --check apps/rekov-ops/itflow/js/ticket_pulse.js
+          node apps/rekov-ops/itflow/tests/rekov_js_localization_runtime_check.js
+      - name: Test Colombian quote validation
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Run Rekov Ops PHP regression checks
+        run: |
+          set -euo pipefail
+          for test in apps/rekov-ops/itflow/tests/*.php; do
+            php "$test"
+          done
+      - name: Validate JCFlow adjustment note integration syntax
+        run: |
+          php -l apps/rekov-ops/itflow/admin/database_updates/4.4.9.php
+          php -l apps/rekov-ops/itflow/api/v1/invoices/jcflow_note_sync.php
+          php -l apps/rekov-ops/itflow/agent/invoice.php
