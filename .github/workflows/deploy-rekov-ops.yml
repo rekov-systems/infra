@@ -142,6 +142,8 @@ jobs:
             --arg identity_secret "$MCP_IDENTITY_SIGNING_SECRET" \
             '{ITFLOW_ADMIN_PASSWORD:$admin, ITFLOW_API_KEY:$api, ITFLOW_API_KEY_PASSWORD:$api_password, MCP_API_KEY:$mcp, MCP_IDENTITY_SIGNING_SECRET:$identity_secret}' \
             > "$RUNNER_TEMP/rekov-ops-secrets.json"
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             "ubuntu@$OCI_IP" 'install -d -m 0700 /tmp/rekov-ops-deploy'
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
