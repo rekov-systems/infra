@@ -65,6 +65,7 @@ jobs:
           cleanup() {
             docker compose -p rekov-ops-ci -f apps/rekov-ops/compose.yml down --volumes --remove-orphans || true
             docker network rm "$REKOV_OPS_EXTERNAL_NETWORK" || true
+            rm -f apps/rekov-ops/.env
             python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$REKOV_OPS_SECRETS_DIR"
           }
           trap cleanup EXIT
@@ -93,6 +94,20 @@ jobs:
 
           asyncio.run(main())
           PY
+          cat > apps/rekov-ops/.env <<EOF
+          COMPOSE_PROJECT_NAME=rekov-ops-ci
+          ITFLOW_PUBLIC_URL=$ITFLOW_PUBLIC_URL
+          REKOV_OPS_EXTERNAL_NETWORK=$REKOV_OPS_EXTERNAL_NETWORK
+          REKOV_OPS_SECRETS_DIR=$REKOV_OPS_SECRETS_DIR
+          EOF
+          REKOV_OPS_ROOT=apps/rekov-ops bash scripts/backup-rekov-ops.sh "$RUNNER_TEMP"
+          backup_archive="$(find "$RUNNER_TEMP" -maxdepth 1 -name 'rekov-ops-*.tar.gz' -print -quit)"
+          test -n "$backup_archive"
+          tar -tzf "$backup_archive" > "$RUNNER_TEMP/rekov-ops-backup-files.txt"
+          grep -qx database.sql "$RUNNER_TEMP/rekov-ops-backup-files.txt"
+          rm -f "$RUNNER_TEMP/rekov-ops-backup-files.txt"
+          rm -f "$backup_archive" apps/rekov-ops/.env
+          echo 'Unified backup archived the live database and application data.'
           docker exec rekov-ops-ci-database-1 mariadb -uitflow -pfake-database-password-for-smoke-only itflow -Nse 'SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM api_keys;' | diff -u <(printf '1\n1\n') -
       - name: Test the vendored ITFlow MCP integration
         uses: actions/setup-python@v5
