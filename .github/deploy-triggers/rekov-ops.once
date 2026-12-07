@@ -1,1 +1,1 @@
-One-time retry of the authorized Rekov Ops deployment after fixing secure backup download permissions.
+One-time retry after fixing SSH private key permissions in the FreeITSM retirement step.
