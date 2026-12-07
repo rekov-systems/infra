@@ -38,6 +38,7 @@ services:
       MCP_IDENTITY_SIGNING_SECRET_FILE: /run/secrets/mcp_identity_signing_secret
       MCP_HTTP_HOST: 0.0.0.0
       MCP_HTTP_PORT: 8700
+      MCP_ALLOWED_HOSTS: rekov-ops-mcp:8700,mcp:8700,localhost:8700,127.0.0.1:8700
       MCP_TOOL_PERMISSIONS: read,write
       MCP_TOOL_PROFILE: public
       MCP_VERIFICATION_STATE_PATH: /data/verification.sqlite3

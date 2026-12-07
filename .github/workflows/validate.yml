@@ -83,7 +83,7 @@ jobs:
               token = Path('/run/secrets/mcp_api_key').read_text().strip()
               client = httpx2.AsyncClient(headers={'Authorization': f'Bearer {token}'}, timeout=httpx2.Timeout(10, read=30))
               async with client:
-                  async with streamable_http_client('http://127.0.0.1:8700/mcp', http_client=client) as (read, write):
+                  async with streamable_http_client('http://rekov-ops-mcp:8700/mcp', http_client=client) as (read, write):
                       async with ClientSession(read, write) as session:
                           await session.initialize()
                           result = await session.list_tools()
