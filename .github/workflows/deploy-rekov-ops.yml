@@ -79,7 +79,7 @@ jobs:
           cleanup_predeploy_backup() {
             ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
               -o IdentitiesOnly=yes "ubuntu@$OCI_IP" \
-              "sudo rm -f '${remote_archive:-/var/tmp/rekov-ops-no-archive.tar.gz}' /tmp/backup-rekov-ops.sh" || true
+              "sudo rm -f '${remote_archive:-/var/tmp/rekov-ops-no-archive.tar.gz}' '${remote_copy:-/tmp/rekov-ops-no-copy.tar.gz}' /tmp/backup-rekov-ops.sh" || true
             rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/backup-rekov-ops.sh" \
               "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz" "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" \
               "$RUNNER_TEMP/backup-passphrase"
@@ -104,8 +104,12 @@ jobs:
           remote_archive="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /tmp/backup-rekov-ops.sh')"
           [[ "$remote_archive" == /var/tmp/rekov-ops-*.tar.gz ]]
+          remote_copy="/tmp/$(basename "$remote_archive")"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" \
+            "sudo install -o ubuntu -g ubuntu -m 0600 '$remote_archive' '$remote_copy'"
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_IP:$remote_archive" "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz"
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP:$remote_copy" "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz"
           printf '%s' "$RECOVERY_PASSPHRASE" > "$RUNNER_TEMP/backup-passphrase"
           gpg --batch --yes --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/backup-passphrase" \
             --symmetric --cipher-algo AES256 --output "$RUNNER_TEMP/rekov-ops-predeploy.tar.gz.gpg" \
