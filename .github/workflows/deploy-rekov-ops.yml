@@ -280,7 +280,10 @@ jobs:
       - name: Retire the unused FreeITSM deployment after ITFlow is healthy
         run: |
           set -euo pipefail
+          umask 077
+          cleanup_retirement_key() { rm -f "$RUNNER_TEMP/oci_key"; }
+          trap cleanup_retirement_key EXIT
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          chmod 0600 "$RUNNER_TEMP/oci_key"
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /opt/rekov/rekov-ops/retire-freeitsm.sh'
-          rm -f "$RUNNER_TEMP/oci_key"
