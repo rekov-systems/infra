@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-023",
+  "title": "45HC volume saturation",
+  "profileId": "45HC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "bulk",
+      "name": "Bulk carton",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 400,
+      "heightMm": 400,
+      "quantity": 150,
+      "unitWeightG": 9000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 150
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

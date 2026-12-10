@@ -1,0 +1,97 @@
+{
+  "caseId": "REF-005",
+  "title": "Strict stop order LIFO",
+  "profileId": "20DC",
+  "method": "route_first",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": true,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": true,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "stop1",
+      "name": "First unload",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 8,
+      "unitWeightG": 12000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "stopOrder": 1
+    },
+    {
+      "lineId": "stop2",
+      "name": "Second unload",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 10,
+      "unitWeightG": 12000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "stopOrder": 2
+    },
+    {
+      "lineId": "stop3",
+      "name": "Last in",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 12,
+      "unitWeightG": 12000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "stopOrder": 3
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 30
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

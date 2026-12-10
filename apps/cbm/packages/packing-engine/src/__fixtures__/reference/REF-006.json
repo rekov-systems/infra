@@ -1,0 +1,94 @@
+{
+  "caseId": "REF-006",
+  "title": "Mixed LWH cartons",
+  "profileId": "20DC",
+  "method": "best_balance",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "best_balance",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "s",
+      "name": "Small",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 300,
+      "heightMm": 250,
+      "quantity": 30,
+      "unitWeightG": 5000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "m",
+      "name": "Medium",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 600,
+      "heightMm": 500,
+      "quantity": 15,
+      "unitWeightG": 12000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "l",
+      "name": "Large",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 1000,
+      "heightMm": 900,
+      "quantity": 5,
+      "unitWeightG": 80000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 50
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-015",
+  "title": "40DC euro pallets mix",
+  "profileId": "40DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "euro",
+      "name": "Euro pallet",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 800,
+      "heightMm": 1440,
+      "quantity": 15,
+      "unitWeightG": 520000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "already_on_pallet"
+      }
+    },
+    {
+      "lineId": "top",
+      "name": "Top cartons",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 300,
+      "heightMm": 300,
+      "quantity": 50,
+      "unitWeightG": 4000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 65
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

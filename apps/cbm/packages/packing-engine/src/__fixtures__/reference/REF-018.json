@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-018",
+  "title": "Easy loading wide variety",
+  "profileId": "40HC",
+  "method": "easy_loading",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": true,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "a",
+      "name": "Type A",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 700,
+      "widthMm": 500,
+      "heightMm": 500,
+      "quantity": 25,
+      "unitWeightG": 15000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "b",
+      "name": "Type B",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 900,
+      "widthMm": 600,
+      "heightMm": 700,
+      "quantity": 20,
+      "unitWeightG": 22000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 45
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

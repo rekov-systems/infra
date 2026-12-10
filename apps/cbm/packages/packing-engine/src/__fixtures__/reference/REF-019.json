@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-019",
+  "title": "Stability first heavy base",
+  "profileId": "20DC",
+  "method": "stability_first",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "stability_first",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "base",
+      "name": "Heavy base",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 1000,
+      "heightMm": 200,
+      "quantity": 4,
+      "unitWeightG": 1200000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "top",
+      "name": "Light top",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 600,
+      "heightMm": 600,
+      "quantity": 30,
+      "unitWeightG": 8000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 34
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-028",
+  "title": "Near max payload single",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "anvil",
+      "name": "Near payload",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1500,
+      "widthMm": 1200,
+      "heightMm": 1000,
+      "quantity": 1,
+      "unitWeightG": 27500000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 1
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

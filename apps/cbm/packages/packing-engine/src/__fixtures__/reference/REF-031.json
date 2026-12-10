@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-031",
+  "title": "Long industrial beams",
+  "profileId": "40FR",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "beam",
+      "name": "Steel beam crate",
+      "category": "industrial",
+      "shape": "box",
+      "lengthMm": 11000,
+      "widthMm": 400,
+      "heightMm": 400,
+      "quantity": 4,
+      "unitWeightG": 2800000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 4
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

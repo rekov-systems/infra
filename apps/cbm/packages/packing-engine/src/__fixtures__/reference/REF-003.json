@@ -1,0 +1,78 @@
+{
+  "caseId": "REF-003",
+  "title": "Drums only horizontal",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "drum55",
+      "name": "Steel drum 55gal",
+      "category": "industrial",
+      "shape": "cylinder",
+      "lengthMm": 0,
+      "widthMm": 0,
+      "heightMm": 870,
+      "diameterMm": 570,
+      "quantity": 12,
+      "unitWeightG": 185000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "drum30",
+      "name": "Plastic drum",
+      "category": "industrial",
+      "shape": "cylinder",
+      "lengthMm": 0,
+      "widthMm": 0,
+      "heightMm": 600,
+      "diameterMm": 400,
+      "quantity": 8,
+      "unitWeightG": 45000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 20
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

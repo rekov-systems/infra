@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-026",
+  "title": "Low partial support threshold",
+  "profileId": "20DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.5
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "overhang",
+      "name": "Overhang prone",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1000,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 25,
+      "unitWeightG": 20000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "base",
+      "name": "Base layer",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 1000,
+      "heightMm": 200,
+      "quantity": 8,
+      "unitWeightG": 50000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 33
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

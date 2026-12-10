@@ -1,0 +1,610 @@
+{
+  "caseId": "REF-029",
+  "title": "Many SKU one each",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "sku-1",
+      "name": "SKU 1",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 300,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 5000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-001"
+    },
+    {
+      "lineId": "sku-2",
+      "name": "SKU 2",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 340,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 5100,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-002"
+    },
+    {
+      "lineId": "sku-3",
+      "name": "SKU 3",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 380,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 5200,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-003"
+    },
+    {
+      "lineId": "sku-4",
+      "name": "SKU 4",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 420,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 5300,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-004"
+    },
+    {
+      "lineId": "sku-5",
+      "name": "SKU 5",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 300,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 5400,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-005"
+    },
+    {
+      "lineId": "sku-6",
+      "name": "SKU 6",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 340,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 5500,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-006"
+    },
+    {
+      "lineId": "sku-7",
+      "name": "SKU 7",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 380,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 5600,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-007"
+    },
+    {
+      "lineId": "sku-8",
+      "name": "SKU 8",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 420,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 5700,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-008"
+    },
+    {
+      "lineId": "sku-9",
+      "name": "SKU 9",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 300,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 5800,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-009"
+    },
+    {
+      "lineId": "sku-10",
+      "name": "SKU 10",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 340,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 5900,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-010"
+    },
+    {
+      "lineId": "sku-11",
+      "name": "SKU 11",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 380,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 6000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-011"
+    },
+    {
+      "lineId": "sku-12",
+      "name": "SKU 12",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 420,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 6100,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-012"
+    },
+    {
+      "lineId": "sku-13",
+      "name": "SKU 13",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 300,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 6200,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-013"
+    },
+    {
+      "lineId": "sku-14",
+      "name": "SKU 14",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 340,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 6300,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-014"
+    },
+    {
+      "lineId": "sku-15",
+      "name": "SKU 15",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 380,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 6400,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-015"
+    },
+    {
+      "lineId": "sku-16",
+      "name": "SKU 16",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 420,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 6500,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-016"
+    },
+    {
+      "lineId": "sku-17",
+      "name": "SKU 17",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 300,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 6600,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-017"
+    },
+    {
+      "lineId": "sku-18",
+      "name": "SKU 18",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 340,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 6700,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-018"
+    },
+    {
+      "lineId": "sku-19",
+      "name": "SKU 19",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 380,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 6800,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-019"
+    },
+    {
+      "lineId": "sku-20",
+      "name": "SKU 20",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 420,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 6900,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-020"
+    },
+    {
+      "lineId": "sku-21",
+      "name": "SKU 21",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 300,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 7000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-021"
+    },
+    {
+      "lineId": "sku-22",
+      "name": "SKU 22",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 340,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 7100,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-022"
+    },
+    {
+      "lineId": "sku-23",
+      "name": "SKU 23",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 380,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 7200,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-023"
+    },
+    {
+      "lineId": "sku-24",
+      "name": "SKU 24",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 420,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 7300,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-024"
+    },
+    {
+      "lineId": "sku-25",
+      "name": "SKU 25",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 300,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 7400,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-025"
+    },
+    {
+      "lineId": "sku-26",
+      "name": "SKU 26",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 400,
+      "widthMm": 340,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 7500,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-026"
+    },
+    {
+      "lineId": "sku-27",
+      "name": "SKU 27",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 450,
+      "widthMm": 380,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 7600,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-027"
+    },
+    {
+      "lineId": "sku-28",
+      "name": "SKU 28",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 420,
+      "heightMm": 250,
+      "quantity": 1,
+      "unitWeightG": 7700,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-028"
+    },
+    {
+      "lineId": "sku-29",
+      "name": "SKU 29",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 300,
+      "heightMm": 280,
+      "quantity": 1,
+      "unitWeightG": 7800,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-029"
+    },
+    {
+      "lineId": "sku-30",
+      "name": "SKU 30",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 340,
+      "heightMm": 310,
+      "quantity": 1,
+      "unitWeightG": 7900,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "sku": "SKU-030"
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 30
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

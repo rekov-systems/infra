@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-027",
+  "title": "Prefer easy unloading",
+  "profileId": "40DC",
+  "method": "easy_loading",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": true,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "retail",
+      "name": "Retail carton",
+      "category": "clothing",
+      "shape": "box",
+      "lengthMm": 550,
+      "widthMm": 350,
+      "heightMm": 300,
+      "quantity": 90,
+      "unitWeightG": 6000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 90
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

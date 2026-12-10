@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-013",
+  "title": "Rotation locked none",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "oriented",
+      "name": "Oriented crate",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1000,
+      "widthMm": 600,
+      "heightMm": 400,
+      "quantity": 20,
+      "unitWeightG": 25000,
+      "permissions": {
+        "rotation": "none",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 20
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

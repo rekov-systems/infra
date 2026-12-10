@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-008",
+  "title": "53ft dry van road",
+  "profileId": "road_53_dry",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "road",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "pallet-a",
+      "name": "Std pallet stack",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 1000,
+      "heightMm": 1800,
+      "quantity": 12,
+      "unitWeightG": 450000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "loose",
+      "name": "Loose cartons",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 400,
+      "heightMm": 400,
+      "quantity": 60,
+      "unitWeightG": 8000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 72
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

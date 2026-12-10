@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-016",
+  "title": "20OT HC tall machinery",
+  "profileId": "20OT_HC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "tower",
+      "name": "Tower unit",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1500,
+      "widthMm": 1200,
+      "heightMm": 2400,
+      "quantity": 2,
+      "unitWeightG": 9000000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 2
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

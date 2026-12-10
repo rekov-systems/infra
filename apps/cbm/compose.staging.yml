@@ -1,0 +1,41 @@
+services:
+  cbm-web-staging:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+    image: rekov/cbm:staging
+    container_name: rekov-cbm-web-staging
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      SESSION_SECRET: ${CBM_SESSION_SECRET:?Set CBM_SESSION_SECRET}
+      DATABASE_URL: ${CBM_DATABASE_URL:-}
+      CBM_CLOUD_API_URL: ${CBM_CLOUD_API_URL:?Set staging CBM Cloud API URL}
+      CBM_CLOUD_API_TOKEN: ${CBM_INTERNAL_API_TOKEN:?Set staging CBM API token}
+    expose:
+      - "3000"
+    networks:
+      - chattermate_chattermate-network
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid
+      - /app/apps/web/.next/cache:size=512m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    cpus: 2.0
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  chattermate_chattermate-network:
+    external: true

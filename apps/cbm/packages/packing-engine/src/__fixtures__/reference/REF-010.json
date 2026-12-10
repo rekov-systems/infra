@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-010",
+  "title": "Payload limit stress",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "heavy",
+      "name": "Dense block",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 800,
+      "heightMm": 800,
+      "quantity": 8,
+      "unitWeightG": 3200000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "light",
+      "name": "Light fill",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 400,
+      "heightMm": 400,
+      "quantity": 40,
+      "unitWeightG": 3000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 48
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

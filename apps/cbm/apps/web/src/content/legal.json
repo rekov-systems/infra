@@ -1,0 +1,36 @@
+{
+  "terms": {
+    "title": "Terms of Service",
+    "sections": [
+      {
+        "heading": "Use of the platform",
+        "text": "CBM Platform provides calculators and planning tools for logistics planning. Results are estimates and do not replace carrier confirmations."
+      },
+      {
+        "heading": "Accounts and data",
+        "text": "You are responsible for data you enter and store locally or export. Do not upload unlawful or confidential third-party data without permission."
+      },
+      {
+        "heading": "Limitation",
+        "text": "The service is provided as-is without warranties. We are not liable for cargo damage, customs issues, or financial loss arising from planning outputs."
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "sections": [
+      {
+        "heading": "What we collect",
+        "text": "Browser-local project data stays on your device unless you enable cloud sync. Server logs may include IP address and request metadata for security."
+      },
+      {
+        "heading": "Sharing",
+        "text": "Share links store a serialized plan snapshot on the server for the lifetime of the token. Do not share tokens containing sensitive commercial data."
+      },
+      {
+        "heading": "Contact",
+        "text": "For data requests or deletion of hosted share payloads, contact your platform administrator."
+      }
+    ]
+  }
+}

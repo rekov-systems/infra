@@ -1,0 +1,77 @@
+{
+  "caseId": "REF-022",
+  "title": "Cylinders with boxes",
+  "profileId": "20DC",
+  "method": "greedy",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "greedy",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "pipe",
+      "name": "Pipe bundle",
+      "category": "industrial",
+      "shape": "cylinder",
+      "lengthMm": 0,
+      "widthMm": 0,
+      "heightMm": 1200,
+      "diameterMm": 500,
+      "quantity": 6,
+      "unitWeightG": 220000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "crate",
+      "name": "Accessory crate",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 600,
+      "heightMm": 600,
+      "quantity": 12,
+      "unitWeightG": 30000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 18
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

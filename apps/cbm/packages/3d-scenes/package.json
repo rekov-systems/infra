@@ -1,0 +1,23 @@
+{
+  "name": "@cbm/3d-scenes",
+  "version": "0.0.1",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@react-three/fiber": "^9.1.2",
+    "@react-three/drei": "^10.0.7",
+    "three": "^0.175.0"
+  },
+  "dependencies": {
+    "@cbm/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.6",
+    "@types/three": "^0.175.0",
+    "react": "^19.1.0",
+    "typescript": "^5.8.3"
+  }
+}

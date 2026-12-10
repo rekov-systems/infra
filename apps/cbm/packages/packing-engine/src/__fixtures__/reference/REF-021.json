@@ -1,0 +1,78 @@
+{
+  "caseId": "REF-021",
+  "title": "Competing groups volume",
+  "profileId": "40HC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": true,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "c1",
+      "name": "Customer 1",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1000,
+      "widthMm": 800,
+      "heightMm": 800,
+      "quantity": 18,
+      "unitWeightG": 40000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "groupId": "C1"
+    },
+    {
+      "lineId": "c2",
+      "name": "Customer 2",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 900,
+      "widthMm": 900,
+      "heightMm": 700,
+      "quantity": 16,
+      "unitWeightG": 38000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "groupId": "C2"
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 34
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

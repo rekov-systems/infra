@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-014",
+  "title": "Full 3D rotation allowed",
+  "profileId": "20DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "brick",
+      "name": "Irregular brick",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1100,
+      "widthMm": 450,
+      "heightMm": 700,
+      "quantity": 18,
+      "unitWeightG": 28000,
+      "permissions": {
+        "rotation": "full_3d_allowed",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 18
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

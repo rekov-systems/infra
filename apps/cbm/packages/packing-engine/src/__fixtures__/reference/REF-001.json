@@ -1,0 +1,80 @@
+{
+  "caseId": "REF-001",
+  "title": "CBM3 canonical 20DC 55 pieces",
+  "profileId": "20DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "cases",
+      "name": "Case",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1000,
+      "widthMm": 1200,
+      "heightMm": 1000,
+      "quantity": 10,
+      "unitWeightG": 125000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "cartons",
+      "name": "Carton",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 45,
+      "unitWeightG": 20000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": "cbm3-web",
+    "capturedAt": "2026-11-20",
+    "placed": 55,
+    "unplaced": 0,
+    "requested": 55
+  },
+  "meta": {
+    "cbm3Captured": true,
+    "cbm3Placed": 55,
+    "cbm3Unplaced": 0,
+    "sourceUrl": "https://www.cbm3.net/#3d-load-planner",
+    "capturedAt": "2026-11-20"
+  }
+}

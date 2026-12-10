@@ -1,0 +1,15 @@
+node_modules
+.turbo
+.next
+.next-dev
+dist
+*.log
+.env*
+!.env.example
+!**/.env.example
+.DS_Store
+.data
+.wrangler
+cloudflare/.wrangler
+apps/web/test-results/
+apps/web/playwright-report/

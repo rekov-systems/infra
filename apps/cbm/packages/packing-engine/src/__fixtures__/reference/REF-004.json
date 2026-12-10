@@ -1,0 +1,78 @@
+{
+  "caseId": "REF-004",
+  "title": "Two groups keep separate",
+  "profileId": "40DC",
+  "method": "stability_first",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": true,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "grp-a",
+      "name": "Group A carton",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 600,
+      "heightMm": 500,
+      "quantity": 24,
+      "unitWeightG": 15000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "groupId": "A"
+    },
+    {
+      "lineId": "grp-b",
+      "name": "Group B carton",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 700,
+      "widthMm": 700,
+      "heightMm": 600,
+      "quantity": 20,
+      "unitWeightG": 18000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      },
+      "groupId": "B"
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 44
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

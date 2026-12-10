@@ -1,0 +1,778 @@
+[
+  {
+    "path": "/ar-blog/ما-هو-cbm",
+    "section": "ar-blog",
+    "slug": "ما-هو-cbm",
+    "title": "ما هو Cbm",
+    "locale": "ar",
+    "topic": "volume"
+  },
+  {
+    "path": "/ar-blog/maqasat-hawiya-20-40-qadam",
+    "section": "ar-blog",
+    "slug": "maqasat-hawiya-20-40-qadam",
+    "title": "Maqasat Hawiya 20 40 Qadam",
+    "locale": "ar",
+    "topic": "loading"
+  },
+  {
+    "path": "/ja-blog/20ft-40ft-t11-pallet-vanning",
+    "section": "ja-blog",
+    "slug": "20ft-40ft-t11-pallet-vanning",
+    "title": "20ft 40ft T11 Pallet Vanning",
+    "locale": "ja",
+    "topic": "pallet"
+  },
+  {
+    "path": "/nl-blog/20ft-40ft-container-afmetingen-pallets-en-laadmeter",
+    "section": "nl-blog",
+    "slug": "20ft-40ft-container-afmetingen-pallets-en-laadmeter",
+    "title": "20ft 40ft Container Afmetingen Pallets En Laadmeter",
+    "locale": "nl",
+    "topic": "pallet"
+  },
+  {
+    "path": "/pt-blog/medidas-container-20-40-pes-quantos-paletes-pbr-cabem",
+    "section": "pt-blog",
+    "slug": "medidas-container-20-40-pes-quantos-paletes-pbr-cabem",
+    "title": "Medidas Container 20 40 Pes Quantos Paletes Pbr Cabem",
+    "locale": "pt",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ja-blog/cbm-計算",
+    "section": "ja-blog",
+    "slug": "cbm-計算",
+    "title": "Cbm 計算",
+    "locale": "ja",
+    "topic": "volume"
+  },
+  {
+    "path": "/it-blog/cbm-2",
+    "section": "it-blog",
+    "slug": "cbm-2",
+    "title": "Cbm 2",
+    "locale": "it",
+    "topic": "volume"
+  },
+  {
+    "path": "/it-blog/dimensioni-container-20-40-piedi-quanti-bancali-europallet",
+    "section": "it-blog",
+    "slug": "dimensioni-container-20-40-piedi-quanti-bancali-europallet",
+    "title": "Dimensioni Container 20 40 Piedi Quanti Bancali Europallet",
+    "locale": "it",
+    "topic": "pallet"
+  },
+  {
+    "path": "/nl-blog/cbm-berekenen",
+    "section": "nl-blog",
+    "slug": "cbm-berekenen",
+    "title": "Cbm Berekenen",
+    "locale": "nl",
+    "topic": "volume"
+  },
+  {
+    "path": "/pt-blog/peso-cubado-calculo-cbm",
+    "section": "pt-blog",
+    "slug": "peso-cubado-calculo-cbm",
+    "title": "Peso Cubado Calculo Cbm",
+    "locale": "pt",
+    "topic": "freight"
+  },
+  {
+    "path": "/es-blog/fcl-vs-lcl",
+    "section": "es-blog",
+    "slug": "fcl-vs-lcl",
+    "title": "Fcl Vs Lcl",
+    "locale": "es",
+    "topic": "freight"
+  },
+  {
+    "path": "/es-blog/peso-volumetrico",
+    "section": "es-blog",
+    "slug": "peso-volumetrico",
+    "title": "Peso Volumetrico",
+    "locale": "es",
+    "topic": "freight"
+  },
+  {
+    "path": "/ru-blog/razmery-evropalleta-i-zagruzka-20-40-futovogo-konteynera",
+    "section": "ru-blog",
+    "slug": "razmery-evropalleta-i-zagruzka-20-40-futovogo-konteynera",
+    "title": "Razmery Evropalleta I Zagruzka 20 40 Futovogo Konteynera",
+    "locale": "ru",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ru-blog/cbm-что-это",
+    "section": "ru-blog",
+    "slug": "cbm-что-это",
+    "title": "Cbm что это",
+    "locale": "ru",
+    "topic": "volume"
+  },
+  {
+    "path": "/es-blog/contenedor-20-pies-contenedor-40-pies",
+    "section": "es-blog",
+    "slug": "contenedor-20-pies-contenedor-40-pies",
+    "title": "Contenedor 20 Pies Contenedor 40 Pies",
+    "locale": "es",
+    "topic": "equipment"
+  },
+  {
+    "path": "/es-blog/caja-seca-53-pies-mexico-tarimas",
+    "section": "es-blog",
+    "slug": "caja-seca-53-pies-mexico-tarimas",
+    "title": "Caja Seca 53 Pies Mexico Tarimas",
+    "locale": "es",
+    "topic": "pallet"
+  },
+  {
+    "path": "/kr-blog/20ft-컨테이너",
+    "section": "kr-blog",
+    "slug": "20ft-컨테이너",
+    "title": "20ft 컨테이너",
+    "locale": "ko",
+    "topic": "loading"
+  },
+  {
+    "path": "/kr-blog/cbm-계산",
+    "section": "kr-blog",
+    "slug": "cbm-계산",
+    "title": "Cbm 계산",
+    "locale": "ko",
+    "topic": "volume"
+  },
+  {
+    "path": "/kr-blog/t11-pallet-container-loading-simulation",
+    "section": "kr-blog",
+    "slug": "t11-pallet-container-loading-simulation",
+    "title": "T11 Pallet Container Loading Simulation",
+    "locale": "ko",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ja-blog/10ton-truck-nidai-sunpou-t11-pallet-lcl-fcl",
+    "section": "ja-blog",
+    "slug": "10ton-truck-nidai-sunpou-t11-pallet-lcl-fcl",
+    "title": "10ton Truck Nidai Sunpou T11 Pallet Lcl Fcl",
+    "locale": "ja",
+    "topic": "pallet"
+  },
+  {
+    "path": "/vi-blog/kich-thuoc-xe-container-dau-keo-va-hang-fcl-lcl",
+    "section": "vi-blog",
+    "slug": "kich-thuoc-xe-container-dau-keo-va-hang-fcl-lcl",
+    "title": "Kich Thuoc Xe Container Dau Keo Va Hang Fcl Lcl",
+    "locale": "vi",
+    "topic": "freight"
+  },
+  {
+    "path": "/vi-blog/kich-thuoc-container-20-feet-40-feet-40hc",
+    "section": "vi-blog",
+    "slug": "kich-thuoc-container-20-feet-40-feet-40hc",
+    "title": "Kich Thuoc Container 20 Feet 40 Feet 40hc",
+    "locale": "vi",
+    "topic": "equipment"
+  },
+  {
+    "path": "/vi-blog/cbm-la-gi",
+    "section": "vi-blog",
+    "slug": "cbm-la-gi",
+    "title": "Cbm La Gi",
+    "locale": "vi",
+    "topic": "volume"
+  },
+  {
+    "path": "/chinese-article/20ft-40ft-40hc-container-dimensions",
+    "section": "chinese-article",
+    "slug": "20ft-40ft-40hc-container-dimensions",
+    "title": "20ft 40ft 40hc Container Dimensions",
+    "locale": "zh",
+    "topic": "equipment"
+  },
+  {
+    "path": "/chinese-article/cbm体积计算",
+    "section": "chinese-article",
+    "slug": "cbm体积计算",
+    "title": "Cbm体积计算",
+    "locale": "zh",
+    "topic": "volume"
+  },
+  {
+    "path": "/de-blog/europalette-masse-industriepalette-vergleich",
+    "section": "de-blog",
+    "slug": "europalette-masse-industriepalette-vergleich",
+    "title": "Europalette Masse Industriepalette Vergleich",
+    "locale": "de",
+    "topic": "pallet"
+  },
+  {
+    "path": "/de-blog/20-fuss-40-fuss-hc-container-masse-paletten",
+    "section": "de-blog",
+    "slug": "20-fuss-40-fuss-hc-container-masse-paletten",
+    "title": "20 Fuss 40 Fuss Hc Container Masse Paletten",
+    "locale": "de",
+    "topic": "pallet"
+  },
+  {
+    "path": "/tr-blog/yukleme-metresi-ldm-hesaplama",
+    "section": "tr-blog",
+    "slug": "yukleme-metresi-ldm-hesaplama",
+    "title": "Yukleme Metresi Ldm Hesaplama",
+    "locale": "tr",
+    "topic": "freight"
+  },
+  {
+    "path": "/tr-blog/desi-hesaplama-cbm-hacimsel-agirlik",
+    "section": "tr-blog",
+    "slug": "desi-hesaplama-cbm-hacimsel-agirlik",
+    "title": "Desi Hesaplama Cbm Hacimsel Agirlik",
+    "locale": "tr",
+    "topic": "freight"
+  },
+  {
+    "path": "/fr-blog/dimensions-semi-remorque-combien-de-palettes",
+    "section": "fr-blog",
+    "slug": "dimensions-semi-remorque-combien-de-palettes",
+    "title": "Dimensions Semi Remorque Combien De Palettes",
+    "locale": "fr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/fr-blog/cbm",
+    "section": "fr-blog",
+    "slug": "cbm",
+    "title": "Cbm",
+    "locale": "fr",
+    "topic": "volume"
+  },
+  {
+    "path": "/fr-blog/palettes-europe-conteneurs-20-40-pieds-metre-plancher",
+    "section": "fr-blog",
+    "slug": "palettes-europe-conteneurs-20-40-pieds-metre-plancher",
+    "title": "Palettes Europe Conteneurs 20 40 Pieds Metre Plancher",
+    "locale": "fr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/de-blog/lademeter-berechnen-europaletten",
+    "section": "de-blog",
+    "slug": "lademeter-berechnen-europaletten",
+    "title": "Lademeter Berechnen Europaletten",
+    "locale": "de",
+    "topic": "pallet"
+  },
+  {
+    "path": "/tr-blog/tir-dorse-olculeri-13-60-kac-palet-alir",
+    "section": "tr-blog",
+    "slug": "tir-dorse-olculeri-13-60-kac-palet-alir",
+    "title": "Tir Dorse Olculeri 13 60 Kac Palet Alir",
+    "locale": "tr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/english-articles/cubic-feet-to-cubic-meters-the-essential-conversion-guide",
+    "section": "english-articles",
+    "slug": "cubic-feet-to-cubic-meters-the-essential-conversion-guide",
+    "title": "Cubic Feet To Cubic Meters The Essential Conversion Guide",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/english-articles/multi-stop-container-truck-loading-plan-lifo-guide",
+    "section": "english-articles",
+    "slug": "multi-stop-container-truck-loading-plan-lifo-guide",
+    "title": "Multi Stop Container Truck Loading Plan Lifo Guide",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/hi-blog/export-pallet-packing-ti-hi-gross-weight-guide",
+    "section": "hi-blog",
+    "slug": "export-pallet-packing-ti-hi-gross-weight-guide",
+    "title": "Export Pallet Packing Ti Hi Gross Weight Guide",
+    "locale": "hi",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ar-blog/tartib-tabali-al-shahn-fi-al-hawiya-wazn-al-tabaliya",
+    "section": "ar-blog",
+    "slug": "tartib-tabali-al-shahn-fi-al-hawiya-wazn-al-tabaliya",
+    "title": "Tartib Tabali Al Shahn Fi Al Hawiya Wazn Al Tabaliya",
+    "locale": "ar",
+    "topic": "loading"
+  },
+  {
+    "path": "/nl-blog/palletbelading-berekenen-ti-hi-stapelhoogte",
+    "section": "nl-blog",
+    "slug": "palletbelading-berekenen-ti-hi-stapelhoogte",
+    "title": "Palletbelading Berekenen Ti Hi Stapelhoogte",
+    "locale": "nl",
+    "topic": "pallet"
+  },
+  {
+    "path": "/it-blog/dimensioni-pallet-europallet-pallet-industriale-carico-container",
+    "section": "it-blog",
+    "slug": "dimensioni-pallet-europallet-pallet-industriale-carico-container",
+    "title": "Dimensioni Pallet Europallet Pallet Industriale Carico Container",
+    "locale": "it",
+    "topic": "pallet"
+  },
+  {
+    "path": "/hi-blog/20ft-40ft-40hc-container-dimensions-pallet-box-capacity",
+    "section": "hi-blog",
+    "slug": "20ft-40ft-40hc-container-dimensions-pallet-box-capacity",
+    "title": "20ft 40ft 40hc Container Dimensions Pallet Box Capacity",
+    "locale": "hi",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ar-blog/hisab-al-wazn-al-hajmi-wal-shahn-al-juzi-lcl-fcl",
+    "section": "ar-blog",
+    "slug": "hisab-al-wazn-al-hajmi-wal-shahn-al-juzi-lcl-fcl",
+    "title": "Hisab Al Wazn Al Hajmi Wal Shahn Al Juzi Lcl Fcl",
+    "locale": "ar",
+    "topic": "freight"
+  },
+  {
+    "path": "/nl-blog/laadmeter-en-volumegewicht-berekenen-vrachtwagen-luchtvracht",
+    "section": "nl-blog",
+    "slug": "laadmeter-en-volumegewicht-berekenen-vrachtwagen-luchtvracht",
+    "title": "Laadmeter En Volumegewicht Berekenen Vrachtwagen Luchtvracht",
+    "locale": "nl",
+    "topic": "freight"
+  },
+  {
+    "path": "/it-blog/megatrailer-metri-lineari-e-calcolo-peso-volumetrico",
+    "section": "it-blog",
+    "slug": "megatrailer-metri-lineari-e-calcolo-peso-volumetrico",
+    "title": "Megatrailer Metri Lineari E Calcolo Peso Volumetrico",
+    "locale": "it",
+    "topic": "freight"
+  },
+  {
+    "path": "/pt-blog/fcl-vs-lcl-e-calculo-de-frete-maritimo-rodoviario",
+    "section": "pt-blog",
+    "slug": "fcl-vs-lcl-e-calculo-de-frete-maritimo-rodoviario",
+    "title": "Fcl Vs Lcl E Calculo De Frete Maritimo Rodoviario",
+    "locale": "pt",
+    "topic": "freight"
+  },
+  {
+    "path": "/pt-blog/quantos-paletes-pbr-cabem-em-uma-carreta-bau-sider",
+    "section": "pt-blog",
+    "slug": "quantos-paletes-pbr-cabem-em-uma-carreta-bau-sider",
+    "title": "Quantos Paletes Pbr Cabem Em Uma Carreta Bau Sider",
+    "locale": "pt",
+    "topic": "pallet"
+  },
+  {
+    "path": "/es-blog/peso-cargable-aereo-maritimo-terrestre-fcl-vs-lcl",
+    "section": "es-blog",
+    "slug": "peso-cargable-aereo-maritimo-terrestre-fcl-vs-lcl",
+    "title": "Peso Cargable Aereo Maritimo Terrestre Fcl Vs Lcl",
+    "locale": "es",
+    "topic": "freight"
+  },
+  {
+    "path": "/es-blog/medidas-camion-trailer-13-60-cuantos-palets-caben",
+    "section": "es-blog",
+    "slug": "medidas-camion-trailer-13-60-cuantos-palets-caben",
+    "title": "Medidas Camion Trailer 13 60 Cuantos Palets Caben",
+    "locale": "es",
+    "topic": "pallet"
+  },
+  {
+    "path": "/ru-blog/obyomnyj-ves-i-sbornyj-gruz-raschet-cbm",
+    "section": "ru-blog",
+    "slug": "obyomnyj-ves-i-sbornyj-gruz-raschet-cbm",
+    "title": "Obyomnyj Ves I Sbornyj Gruz Raschet Cbm",
+    "locale": "ru",
+    "topic": "volume"
+  },
+  {
+    "path": "/ru-blog/evrofura-13-6-razmery-skolko-pallet-nagruzka-na-os",
+    "section": "ru-blog",
+    "slug": "evrofura-13-6-razmery-skolko-pallet-nagruzka-na-os",
+    "title": "Evrofura 13 6 Razmery Skolko Pallet Nagruzka Na Os",
+    "locale": "ru",
+    "topic": "pallet"
+  },
+  {
+    "path": "/vi-blog/kich-thuoc-pallet-tieu-chuan-va-trong-luong-the-tich",
+    "section": "vi-blog",
+    "slug": "kich-thuoc-pallet-tieu-chuan-va-trong-luong-the-tich",
+    "title": "Kich Thuoc Pallet Tieu Chuan Va Trong Luong The Tich",
+    "locale": "vi",
+    "topic": "pallet"
+  },
+  {
+    "path": "/kr-blog/bupijungnyang-gyesan-lcl-hanggong-hwamul",
+    "section": "kr-blog",
+    "slug": "bupijungnyang-gyesan-lcl-hanggong-hwamul",
+    "title": "Bupijungnyang Gyesan Lcl Hanggong Hwamul",
+    "locale": "ko",
+    "topic": "freight"
+  },
+  {
+    "path": "/de-blog/sattelauflieger-wechselbruecke-masse-paletten",
+    "section": "de-blog",
+    "slug": "sattelauflieger-wechselbruecke-masse-paletten",
+    "title": "Sattelauflieger Wechselbruecke Masse Paletten",
+    "locale": "de",
+    "topic": "pallet"
+  },
+  {
+    "path": "/chinese-article/caiji-jisuan-tijizhong-kongyun-haiyun-lcl-fcl",
+    "section": "chinese-article",
+    "slug": "caiji-jisuan-tijizhong-kongyun-haiyun-lcl-fcl",
+    "title": "Caiji Jisuan Tijizhong Kongyun Haiyun Lcl Fcl",
+    "locale": "zh",
+    "topic": "freight"
+  },
+  {
+    "path": "/fr-blog/poids-volumetrique-et-groupage-maritime-lcl-fcl",
+    "section": "fr-blog",
+    "slug": "poids-volumetrique-et-groupage-maritime-lcl-fcl",
+    "title": "Poids Volumetrique Et Groupage Maritime Lcl Fcl",
+    "locale": "fr",
+    "topic": "freight"
+  },
+  {
+    "path": "/tr-blog/parsiyel-tasimacilik-lcl-navlun-hesaplama",
+    "section": "tr-blog",
+    "slug": "parsiyel-tasimacilik-lcl-navlun-hesaplama",
+    "title": "Parsiyel Tasimacilik Lcl Navlun Hesaplama",
+    "locale": "tr",
+    "topic": "freight"
+  },
+  {
+    "path": "/es-blog/plan-de-carga-3d",
+    "section": "es-blog",
+    "slug": "plan-de-carga-3d",
+    "title": "Plan De Carga 3d",
+    "locale": "es",
+    "topic": "loading"
+  },
+  {
+    "path": "/english-articles/40ft-high-cube-container-dimensions",
+    "section": "english-articles",
+    "slug": "40ft-high-cube-container-dimensions",
+    "title": "40ft High Cube Container Dimensions",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/ja-blog/saisuu-keisan-ryuube-cbm-youseki-juuryou",
+    "section": "ja-blog",
+    "slug": "saisuu-keisan-ryuube-cbm-youseki-juuryou",
+    "title": "Saisuu Keisan Ryuube Cbm Youseki Juuryou",
+    "locale": "ja",
+    "topic": "volume"
+  },
+  {
+    "path": "/hi-blog/cft-to-cbm-volumetric-weight-container-guide",
+    "section": "hi-blog",
+    "slug": "cft-to-cbm-volumetric-weight-container-guide",
+    "title": "Cft To Cbm Volumetric Weight Container Guide",
+    "locale": "hi",
+    "topic": "freight"
+  },
+  {
+    "path": "/de-blog/volumengewicht-und-frachtkosten-berechnen",
+    "section": "de-blog",
+    "slug": "volumengewicht-und-frachtkosten-berechnen",
+    "title": "Volumengewicht Und Frachtkosten Berechnen",
+    "locale": "de",
+    "topic": "freight"
+  },
+  {
+    "path": "/english-articles/air-cargo-uld-containers-pallets-loading-guide",
+    "section": "english-articles",
+    "slug": "air-cargo-uld-containers-pallets-loading-guide",
+    "title": "Air Cargo Uld Containers Pallets Loading Guide",
+    "locale": "en",
+    "topic": "pallet"
+  },
+  {
+    "path": "/english-articles/uld-dimensions-operator-comparison",
+    "section": "english-articles",
+    "slug": "uld-dimensions-operator-comparison",
+    "title": "Uld Dimensions Operator Comparison",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/how-to-convert-litres-into-cubic-meters",
+    "section": "english-articles",
+    "slug": "how-to-convert-litres-into-cubic-meters",
+    "title": "How To Convert Litres Into Cubic Meters",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/english-articles/how-to-convert-gallons-into-cubic-meters",
+    "section": "english-articles",
+    "slug": "how-to-convert-gallons-into-cubic-meters",
+    "title": "How To Convert Gallons Into Cubic Meters",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/tr-blog/40-hc-konteyner-icin-palet-yerlesim-plani-nasil-optimize-edilir",
+    "section": "tr-blog",
+    "slug": "40-hc-konteyner-icin-palet-yerlesim-plani-nasil-optimize-edilir",
+    "title": "40 Hc Konteyner Icin Palet Yerlesim Plani Nasil Optimize Edilir",
+    "locale": "tr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/english-articles/pallet-loading-patterns-column-interlocking-pinwheel",
+    "section": "english-articles",
+    "slug": "pallet-loading-patterns-column-interlocking-pinwheel",
+    "title": "Pallet Loading Patterns Column Interlocking Pinwheel",
+    "locale": "en",
+    "topic": "pallet"
+  },
+  {
+    "path": "/english-articles/container-loading-for-beginners",
+    "section": "english-articles",
+    "slug": "container-loading-for-beginners",
+    "title": "Container Loading For Beginners",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/how-to-calculate-cbm-for-sea-shipment",
+    "section": "english-articles",
+    "slug": "how-to-calculate-cbm-for-sea-shipment",
+    "title": "How To Calculate Cbm For Sea Shipment",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/english-articles/freight-class-explained-nmfc-guide",
+    "section": "english-articles",
+    "slug": "freight-class-explained-nmfc-guide",
+    "title": "Freight Class Explained Nmfc Guide",
+    "locale": "en",
+    "topic": "freight"
+  },
+  {
+    "path": "/english-articles/cbm-meaning",
+    "section": "english-articles",
+    "slug": "cbm-meaning",
+    "title": "Cbm Meaning",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/tr-blog/20-lik-konteyner",
+    "section": "tr-blog",
+    "slug": "20-lik-konteyner",
+    "title": "20 Lik Konteyner",
+    "locale": "tr",
+    "topic": "equipment"
+  },
+  {
+    "path": "/tr-blog/konteyner-secimi",
+    "section": "tr-blog",
+    "slug": "konteyner-secimi",
+    "title": "Konteyner Secimi",
+    "locale": "tr",
+    "topic": "equipment"
+  },
+  {
+    "path": "/tr-blog/cbm-nedir",
+    "section": "tr-blog",
+    "slug": "cbm-nedir",
+    "title": "Cbm Nedir",
+    "locale": "tr",
+    "topic": "volume"
+  },
+  {
+    "path": "/tr-blog/paletli-ve-paletsiz-yuk-karsilastirmasi",
+    "section": "tr-blog",
+    "slug": "paletli-ve-paletsiz-yuk-karsilastirmasi",
+    "title": "Paletli Ve Paletsiz Yuk Karsilastirmasi",
+    "locale": "tr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/tr-blog/konteynere-kac-palet-sigar",
+    "section": "tr-blog",
+    "slug": "konteynere-kac-palet-sigar",
+    "title": "Konteynere Kac Palet Sigar",
+    "locale": "tr",
+    "topic": "pallet"
+  },
+  {
+    "path": "/hi-blog/cbm-india",
+    "section": "hi-blog",
+    "slug": "cbm-india",
+    "title": "Cbm India",
+    "locale": "hi",
+    "topic": "volume"
+  },
+  {
+    "path": "/pt-blog/o-que-e-cbm",
+    "section": "pt-blog",
+    "slug": "o-que-e-cbm",
+    "title": "O Que E Cbm",
+    "locale": "pt",
+    "topic": "volume"
+  },
+  {
+    "path": "/de-blog/cbm-berechnen",
+    "section": "de-blog",
+    "slug": "cbm-berechnen",
+    "title": "Cbm Berechnen",
+    "locale": "de",
+    "topic": "volume"
+  },
+  {
+    "path": "/es-blog/que-es-cbm",
+    "section": "es-blog",
+    "slug": "que-es-cbm",
+    "title": "Que Es Cbm",
+    "locale": "es",
+    "topic": "volume"
+  },
+  {
+    "path": "/chinese-article/3d集装箱模拟",
+    "section": "chinese-article",
+    "slug": "3d集装箱模拟",
+    "title": "3d集装箱模拟",
+    "locale": "zh",
+    "topic": "loading"
+  },
+  {
+    "path": "/es-blog/carga-paletizada",
+    "section": "es-blog",
+    "slug": "carga-paletizada",
+    "title": "Carga Paletizada",
+    "locale": "es",
+    "topic": "pallet"
+  },
+  {
+    "path": "/english-articles/container-loading-calculator-excel",
+    "section": "english-articles",
+    "slug": "container-loading-calculator-excel",
+    "title": "Container Loading Calculator Excel",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/20ft-vs-40ft-container",
+    "section": "english-articles",
+    "slug": "20ft-vs-40ft-container",
+    "title": "20ft Vs 40ft Container",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/how-many-boxes-fit-in-a-container",
+    "section": "english-articles",
+    "slug": "how-many-boxes-fit-in-a-container",
+    "title": "How Many Boxes Fit In A Container",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/tr-blog/konteynere-kac-koli-sigar",
+    "section": "tr-blog",
+    "slug": "konteynere-kac-koli-sigar",
+    "title": "Konteynere Kac Koli Sigar",
+    "locale": "tr",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/3d-container-loading-essential-guide-to-maximize-space",
+    "section": "english-articles",
+    "slug": "3d-container-loading-essential-guide-to-maximize-space",
+    "title": "3d Container Loading Essential Guide To Maximize Space",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/volumetric-weight-air-vs-sea-freight",
+    "section": "english-articles",
+    "slug": "volumetric-weight-air-vs-sea-freight",
+    "title": "Volumetric Weight Air Vs Sea Freight",
+    "locale": "en",
+    "topic": "freight"
+  },
+  {
+    "path": "/es-blog/tipos-de-contenedor",
+    "section": "es-blog",
+    "slug": "tipos-de-contenedor",
+    "title": "Tipos De Contenedor",
+    "locale": "es",
+    "topic": "equipment"
+  },
+  {
+    "path": "/es-blog/optimizar-carga",
+    "section": "es-blog",
+    "slug": "optimizar-carga",
+    "title": "Optimizar Carga",
+    "locale": "es",
+    "topic": "loading"
+  },
+  {
+    "path": "/english-articles/how-many-containers-do-i-need",
+    "section": "english-articles",
+    "slug": "how-many-containers-do-i-need",
+    "title": "How Many Containers Do I Need",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/how-to-optimize-container-loading",
+    "section": "english-articles",
+    "slug": "how-to-optimize-container-loading",
+    "title": "How To Optimize Container Loading",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/container-loading-calculator",
+    "section": "english-articles",
+    "slug": "container-loading-calculator",
+    "title": "Container Loading Calculator",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/convert-200-liters-to-gallons-easy-guide",
+    "section": "english-articles",
+    "slug": "convert-200-liters-to-gallons-easy-guide",
+    "title": "Convert 200 Liters To Gallons Easy Guide",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/english-articles/top-10-container-loading-mistakes",
+    "section": "english-articles",
+    "slug": "top-10-container-loading-mistakes",
+    "title": "Top 10 Container Loading Mistakes",
+    "locale": "en",
+    "topic": "equipment"
+  },
+  {
+    "path": "/english-articles/amazon-fba-shipment-cbm-planning",
+    "section": "english-articles",
+    "slug": "amazon-fba-shipment-cbm-planning",
+    "title": "Amazon Fba Shipment Cbm Planning",
+    "locale": "en",
+    "topic": "volume"
+  },
+  {
+    "path": "/english-articles/lcl-vs-fcl-which-is-right-for-you",
+    "section": "english-articles",
+    "slug": "lcl-vs-fcl-which-is-right-for-you",
+    "title": "Lcl Vs Fcl Which Is Right For You",
+    "locale": "en",
+    "topic": "freight"
+  }
+]

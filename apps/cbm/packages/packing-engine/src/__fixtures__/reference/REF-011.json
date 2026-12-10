@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-011",
+  "title": "Fragile non-stackable",
+  "profileId": "40DC",
+  "method": "easy_loading",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "easy_loading",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "glass",
+      "name": "Glass crated",
+      "category": "industrial",
+      "shape": "box",
+      "lengthMm": 900,
+      "widthMm": 700,
+      "heightMm": 1100,
+      "quantity": 6,
+      "unitWeightG": 95000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": false,
+        "fragile": true,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "fill",
+      "name": "Corrugated",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 500,
+      "heightMm": 400,
+      "quantity": 30,
+      "unitWeightG": 10000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 36
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

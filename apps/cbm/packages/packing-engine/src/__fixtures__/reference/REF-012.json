@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-012",
+  "title": "Upright required tall cartons",
+  "profileId": "20DC",
+  "method": "stability_first",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "stability_first",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "tall",
+      "name": "Tall upright",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 1800,
+      "quantity": 10,
+      "unitWeightG": 35000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": true,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 10
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

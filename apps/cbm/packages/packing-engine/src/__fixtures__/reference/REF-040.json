@@ -1,0 +1,94 @@
+{
+  "caseId": "REF-040",
+  "title": "Deeper search budget",
+  "profileId": "20DC",
+  "method": "deeper_search",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "deeper_search",
+    "searchBudgetMs": 120000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "mix-a",
+      "name": "Mix A",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 700,
+      "widthMm": 500,
+      "heightMm": 500,
+      "quantity": 20,
+      "unitWeightG": 14000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "mix-b",
+      "name": "Mix B",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 900,
+      "widthMm": 700,
+      "heightMm": 600,
+      "quantity": 15,
+      "unitWeightG": 20000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "mix-c",
+      "name": "Mix C",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 500,
+      "widthMm": 400,
+      "heightMm": 800,
+      "quantity": 25,
+      "unitWeightG": 11000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 60
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

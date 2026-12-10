@@ -1,0 +1,94 @@
+{
+  "caseId": "REF-032",
+  "title": "Furniture mixed sizes",
+  "profileId": "40HC",
+  "method": "best_balance",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "best_balance",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "sofa",
+      "name": "Sofa carton",
+      "category": "furniture",
+      "shape": "box",
+      "lengthMm": 2200,
+      "widthMm": 900,
+      "heightMm": 800,
+      "quantity": 2,
+      "unitWeightG": 650000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "chair",
+      "name": "Chair carton",
+      "category": "furniture",
+      "shape": "box",
+      "lengthMm": 900,
+      "widthMm": 800,
+      "heightMm": 1100,
+      "quantity": 8,
+      "unitWeightG": 120000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "table",
+      "name": "Table flatpack",
+      "category": "furniture",
+      "shape": "box",
+      "lengthMm": 1800,
+      "widthMm": 600,
+      "heightMm": 150,
+      "quantity": 6,
+      "unitWeightG": 45000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 16
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

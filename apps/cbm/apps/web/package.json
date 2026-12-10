@@ -1,0 +1,48 @@
+{
+  "name": "@cbm/web",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@cbm/3d-scenes": "workspace:*",
+    "@cbm/catalog": "workspace:*",
+    "@cbm/domain": "workspace:*",
+    "@cbm/import-export": "workspace:*",
+    "@cbm/packing-engine": "workspace:*",
+    "@cbm/pallets": "workspace:*",
+    "@cbm/plan-verifier": "workspace:*",
+    "@cbm/rules-engine": "workspace:*",
+    "@cbm/volume-engine": "workspace:*",
+    "@react-pdf/renderer": "^4.3.0",
+    "@react-three/drei": "^10.0.7",
+    "@react-three/fiber": "^9.1.2",
+    "idb": "^8.0.3",
+    "immer": "^10.1.1",
+    "next": "^15.3.3",
+    "postgres": "^4.1.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "^0.175.0",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@tailwindcss/postcss": "^4.1.8",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@types/three": "^0.175.0",
+    "eslint": "^9.28.0",
+    "eslint-config-next": "^15.3.3",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

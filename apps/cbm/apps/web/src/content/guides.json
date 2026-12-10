@@ -1,0 +1,47 @@
+[
+  {
+    "slug": "20dc",
+    "title": "20′ Dry Container (20DC)",
+    "body": "Internal dimensions are approximately 5.89 m × 2.35 m × 2.39 m with about 33 m³ capacity. Payload is typically near 28,200 kg. Suited for dense, heavy cargo and multi-stop FCL where a full 40′ is unnecessary."
+  },
+  {
+    "slug": "40dc",
+    "title": "40′ Dry Container (40DC)",
+    "body": "Internal dimensions are approximately 12.03 m × 2.35 m × 2.39 m with about 67 m³ capacity. The local planning profile uses a configured cargo limit of 28,600 kg; the assigned unit's payload can differ. Common default for general merchandise FCL."
+  },
+  {
+    "slug": "40hc",
+    "title": "40′ High Cube (40HC)",
+    "body": "Same length and width as 40DC with extra height (≈ 2.69 m internal), yielding about 76 m³. Payload is similar to 40DC. Preferred for light, volumetric cargo."
+  },
+  {
+    "slug": "container-basics",
+    "title": "Container types",
+    "body": "Dry vans (DC/HC) are the baseline for boxed cargo. Reefer, open-top, and flat-rack equipment change loading rules and usable volume. Always confirm inner dimensions with your carrier."
+  },
+  {
+    "slug": "cbm-vs-weight",
+    "title": "Volume vs weight limits",
+    "body": "Ocean FCL is constrained by both inner volume and max payload. Light cargo may hit volume first; dense cargo may hit weight before filling the box. Chargeable freight may follow W/M rules on other modes."
+  },
+  {
+    "slug": "loading-sequence",
+    "title": "Load sequence",
+    "body": "Multi-stop deliveries benefit from stop order and group separation rules in the planner. Heavier items lower in the stack and blocking door clearance reduce rework at the warehouse."
+  },
+  {
+    "slug": "planner-import",
+    "title": "Planner CSV and Excel import guide",
+    "body": "Prepare a small, consistent file before importing cargo into the 3D planner. CSV and XLSX use the planner’s 33-column cargo schema; Excel can also carry global planning rules."
+  },
+  {
+    "slug": "pallet-planning",
+    "title": "Pallet loading and sizing guide",
+    "body": "Estimate a pallet layer from carton footprints, available height and payload, then send the completed pallet units to the 3D planner for equipment-level placement checks."
+  },
+  {
+    "slug": "planner-faq",
+    "title": "3D loading planner FAQ",
+    "body": "Understand what a loading plan checks, why cargo may remain unplaced and how to interpret multi-container results before using them operationally."
+  }
+]

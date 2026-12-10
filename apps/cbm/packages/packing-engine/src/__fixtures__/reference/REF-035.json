@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-035",
+  "title": "Intentional volume overflow",
+  "profileId": "20DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "overflow",
+      "name": "Oversize qty",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 200,
+      "unitWeightG": 15000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 200
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

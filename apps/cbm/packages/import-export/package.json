@@ -1,0 +1,17 @@
+{
+  "name": "@cbm/import-export",
+  "version": "0.0.1",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@cbm/domain": "workspace:*",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

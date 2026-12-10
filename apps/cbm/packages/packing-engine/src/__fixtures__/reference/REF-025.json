@@ -1,0 +1,76 @@
+{
+  "caseId": "REF-025",
+  "title": "20RF reefer mixed",
+  "profileId": "20RF",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "cold-a",
+      "name": "Frozen A",
+      "category": "food",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 400,
+      "heightMm": 400,
+      "quantity": 40,
+      "unitWeightG": 15000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    },
+    {
+      "lineId": "cold-b",
+      "name": "Frozen B",
+      "category": "food",
+      "shape": "box",
+      "lengthMm": 800,
+      "widthMm": 600,
+      "heightMm": 500,
+      "quantity": 20,
+      "unitWeightG": 25000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 60
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

@@ -133,6 +133,24 @@ resource "cloudflare_dns_record" "admin" {
   proxied = false
 }
 
+resource "cloudflare_dns_record" "cbm" {
+  zone_id = var.cloudflare_zone_id
+  name    = "cbm"
+  type    = "A"
+  content = oci_core_instance.control.public_ip
+  ttl     = 1
+  proxied = false
+}
+
+resource "cloudflare_dns_record" "cbm_staging" {
+  zone_id = var.cloudflare_zone_id
+  name    = "staging.cbm"
+  type    = "A"
+  content = oci_core_instance.control.public_ip
+  ttl     = 1
+  proxied = false
+}
+
 resource "cloudflare_dns_record" "control_panel" {
   zone_id = var.cloudflare_zone_id
   name    = "control.desk"

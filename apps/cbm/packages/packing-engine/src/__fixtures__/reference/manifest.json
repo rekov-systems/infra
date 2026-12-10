@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 1,
+  "description": "CBM3 parity reference cases (Fase 1)",
+  "generatedAt": "2026-11-20",
+  "caseIds": [
+    "REF-001",
+    "REF-002",
+    "REF-003",
+    "REF-004",
+    "REF-005",
+    "REF-006",
+    "REF-007",
+    "REF-008",
+    "REF-009",
+    "REF-010",
+    "REF-011",
+    "REF-012",
+    "REF-013",
+    "REF-014",
+    "REF-015",
+    "REF-016",
+    "REF-017",
+    "REF-018",
+    "REF-019",
+    "REF-020",
+    "REF-021",
+    "REF-022",
+    "REF-023",
+    "REF-024",
+    "REF-025",
+    "REF-026",
+    "REF-027",
+    "REF-028",
+    "REF-029",
+    "REF-030",
+    "REF-031",
+    "REF-032",
+    "REF-033",
+    "REF-034",
+    "REF-035",
+    "REF-036",
+    "REF-037",
+    "REF-038",
+    "REF-039",
+    "REF-040"
+  ],
+  "cases": [
+    {
+      "id": "REF-001",
+      "file": "REF-001.json",
+      "title": "CBM3 canonical 20DC 55 pieces",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": true
+    },
+    {
+      "id": "REF-002",
+      "file": "REF-002.json",
+      "title": "Single oversized machine skid",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-003",
+      "file": "REF-003.json",
+      "title": "Drums only horizontal",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-004",
+      "file": "REF-004.json",
+      "title": "Two groups keep separate",
+      "profileId": "40DC",
+      "method": "stability_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-005",
+      "file": "REF-005.json",
+      "title": "Strict stop order LIFO",
+      "profileId": "20DC",
+      "method": "route_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-006",
+      "file": "REF-006.json",
+      "title": "Mixed LWH cartons",
+      "profileId": "20DC",
+      "method": "best_balance",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-007",
+      "file": "REF-007.json",
+      "title": "40HC high cube fill",
+      "profileId": "40HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-008",
+      "file": "REF-008.json",
+      "title": "53ft dry van road",
+      "profileId": "road_53_dry",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-009",
+      "file": "REF-009.json",
+      "title": "Dense small cartons 20DC",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-010",
+      "file": "REF-010.json",
+      "title": "Payload limit stress",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-011",
+      "file": "REF-011.json",
+      "title": "Fragile non-stackable",
+      "profileId": "40DC",
+      "method": "easy_loading",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-012",
+      "file": "REF-012.json",
+      "title": "Upright required tall cartons",
+      "profileId": "20DC",
+      "method": "stability_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-013",
+      "file": "REF-013.json",
+      "title": "Rotation locked none",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-014",
+      "file": "REF-014.json",
+      "title": "Full 3D rotation allowed",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-015",
+      "file": "REF-015.json",
+      "title": "40DC euro pallets mix",
+      "profileId": "40DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-016",
+      "file": "REF-016.json",
+      "title": "20OT HC tall machinery",
+      "profileId": "20OT_HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-017",
+      "file": "REF-017.json",
+      "title": "Greedy baseline cartons",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-018",
+      "file": "REF-018.json",
+      "title": "Easy loading wide variety",
+      "profileId": "40HC",
+      "method": "easy_loading",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-019",
+      "file": "REF-019.json",
+      "title": "Stability first heavy base",
+      "profileId": "20DC",
+      "method": "stability_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-020",
+      "file": "REF-020.json",
+      "title": "Route first multi-stop",
+      "profileId": "road_53_dry",
+      "method": "route_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-021",
+      "file": "REF-021.json",
+      "title": "Competing groups volume",
+      "profileId": "40HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-022",
+      "file": "REF-022.json",
+      "title": "Cylinders with boxes",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-023",
+      "file": "REF-023.json",
+      "title": "45HC volume saturation",
+      "profileId": "45HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-024",
+      "file": "REF-024.json",
+      "title": "48ft flatbed wide skid",
+      "profileId": "road_48_flat",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-025",
+      "file": "REF-025.json",
+      "title": "20RF reefer mixed",
+      "profileId": "20RF",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-026",
+      "file": "REF-026.json",
+      "title": "Low partial support threshold",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-027",
+      "file": "REF-027.json",
+      "title": "Prefer easy unloading",
+      "profileId": "40DC",
+      "method": "easy_loading",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-028",
+      "file": "REF-028.json",
+      "title": "Near max payload single",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-029",
+      "file": "REF-029.json",
+      "title": "Many SKU one each",
+      "profileId": "20DC",
+      "method": "greedy",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-030",
+      "file": "REF-030.json",
+      "title": "High quantity micro SKUs",
+      "profileId": "40HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-031",
+      "file": "REF-031.json",
+      "title": "Long industrial beams",
+      "profileId": "40FR",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-032",
+      "file": "REF-032.json",
+      "title": "Furniture mixed sizes",
+      "profileId": "40HC",
+      "method": "best_balance",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-033",
+      "file": "REF-033.json",
+      "title": "Electronics fragile layers",
+      "profileId": "20DC",
+      "method": "stability_first",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-034",
+      "file": "REF-034.json",
+      "title": "40HC height limit stress",
+      "profileId": "40HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-035",
+      "file": "REF-035.json",
+      "title": "Intentional volume overflow",
+      "profileId": "20DC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-036",
+      "file": "REF-036.json",
+      "title": "Layer build method",
+      "profileId": "20DC",
+      "method": "layer_build",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-037",
+      "file": "REF-037.json",
+      "title": "Max volume v2",
+      "profileId": "20DC",
+      "method": "max_volume_v2",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-038",
+      "file": "REF-038.json",
+      "title": "Road wheel arch obstacle",
+      "profileId": "road_53_dry",
+      "method": "axle_aware",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-039",
+      "file": "REF-039.json",
+      "title": "Equal quantity FCL mode",
+      "profileId": "40HC",
+      "method": "max_volume",
+      "cbm3Captured": false
+    },
+    {
+      "id": "REF-040",
+      "file": "REF-040.json",
+      "title": "Deeper search budget",
+      "profileId": "20DC",
+      "method": "deeper_search",
+      "cbm3Captured": false
+    }
+  ]
+}

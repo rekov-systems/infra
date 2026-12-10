@@ -1,0 +1,629 @@
+{
+  "/english-articles/cubic-feet-to-cubic-meters-the-essential-conversion-guide": {
+    "es": "De pies cúbicos a metros cúbicos: guía de conversión",
+    "pt": "De pés cúbicos para metros cúbicos: guia de conversão",
+    "fr": "Pieds cubes en mètres cubes : guide de conversion",
+    "de": "Kubikfuß in Kubikmeter umrechnen: Umrechnungsleitfaden",
+    "it": "Da piedi cubi a metri cubi: guida alla conversione",
+    "nl": "Kubieke voet naar kubieke meter: omrekenhandleiding",
+    "pl": "Stopy sześcienne na metry sześcienne: praktyczny przewodnik po przeliczaniu",
+    "ru": "Перевод кубических футов в кубические метры: руководство",
+    "tr": "Fit küpten metreküpe: dönüşüm kılavuzu",
+    "ar": "التحويل من القدم المكعبة إلى المتر المكعب: دليل التحويل",
+    "zh": "立方英尺换算立方米：换算指南",
+    "ja": "立方フィートから立方メートルへの換算ガイド",
+    "ko": "세제곱피트를 세제곱미터로 변환하는 방법",
+    "hi": "घन फुट से घन मीटर में रूपांतरण: आवश्यक मार्गदर्शिका",
+    "vi": "Đổi feet khối sang mét khối: hướng dẫn chuyển đổi"
+  },
+  "/english-articles/multi-stop-container-truck-loading-plan-lifo-guide": {
+    "es": "Plan de carga de camión con varias paradas y método LIFO",
+    "pt": "Plano de carga de caminhão com várias paradas e método LIFO",
+    "fr": "Plan de chargement d’un camion à arrêts multiples selon le principe LIFO",
+    "de": "Ladeplan für Lkw mit mehreren Stopps nach dem LIFO-Prinzip",
+    "it": "Piano di carico per camion con più fermate secondo il metodo LIFO",
+    "nl": "Laadplan voor een vrachtwagen met meerdere stops volgens LIFO",
+    "pl": "Plan załadunku ciężarówki z wieloma punktami dostawy i zasadą LIFO",
+    "ru": "План загрузки грузовика с несколькими остановками по принципу LIFO",
+    "tr": "Çok duraklı kamyon için LIFO yükleme planı",
+    "ar": "خطة تحميل شاحنة متعددة التوقفات وفق مبدأ LIFO",
+    "zh": "多站点卡车装载计划：后进先出（LIFO）指南",
+    "ja": "複数配送先があるトラックのLIFO積載計画",
+    "ko": "다중 경유 트럭의 LIFO 적재 계획 가이드",
+    "hi": "कई पड़ाव वाले कंटेनर ट्रक की लोडिंग योजना: LIFO मार्गदर्शिका",
+    "vi": "Kế hoạch xếp hàng xe container nhiều điểm dừng theo LIFO"
+  },
+  "/english-articles/40ft-high-cube-container-dimensions": {
+    "es": "Dimensiones del contenedor High Cube de 40 pies",
+    "pt": "Dimensões do contêiner High Cube de 40 pés",
+    "fr": "Dimensions d’un conteneur High Cube de 40 pieds",
+    "de": "Abmessungen eines 40-Fuß-High-Cube-Containers",
+    "it": "Dimensioni del container High Cube da 40 piedi",
+    "nl": "Afmetingen van een 40-voets High Cube-container",
+    "pl": "Wymiary kontenera 40-stopowego High Cube",
+    "ru": "Размеры 40-футового контейнера High Cube",
+    "tr": "40 fit High Cube konteyner ölçüleri",
+    "ar": "أبعاد حاوية هاي كيوب بطول 40 قدمًا",
+    "zh": "40英尺高柜集装箱尺寸",
+    "ja": "40フィート・ハイキューブコンテナの寸法",
+    "ko": "40피트 하이큐브 컨테이너 치수",
+    "hi": "40 फुट हाई क्यूब कंटेनर के आयाम",
+    "vi": "Kích thước container High Cube 40 feet"
+  },
+  "/english-articles/air-cargo-uld-containers-pallets-loading-guide": {
+    "es": "Carga aérea: guía de contenedores ULD y pallets",
+    "pt": "Carga aérea: guia de contêineres ULD e paletes",
+    "fr": "Fret aérien : guide des conteneurs ULD et des palettes",
+    "de": "Luftfracht: Leitfaden zu ULD-Containern und Paletten",
+    "it": "Cargo aereo: guida a container ULD e pallet",
+    "nl": "Luchtvracht: gids voor ULD-containers en pallets",
+    "pl": "Załadunek lotniczy: kontenery ULD i palety",
+    "ru": "Авиагруз: руководство по контейнерам ULD и палетам",
+    "tr": "Hava kargosu: ULD konteynerleri ve paletler için yükleme kılavuzu",
+    "ar": "الشحن الجوي: دليل حاويات ULD والمنصات",
+    "zh": "航空货运：ULD集装器与托盘装载指南",
+    "ja": "航空貨物：ULDコンテナとパレットの積載ガイド",
+    "ko": "항공 화물: ULD 컨테이너와 팔레트 적재 가이드",
+    "hi": "हवाई माल: ULD कंटेनर और पैलेट लोडिंग मार्गदर्शिका",
+    "vi": "Hướng dẫn xếp hàng không vào container ULD và pallet"
+  },
+  "/english-articles/uld-dimensions-operator-comparison": {
+    "es": "Comparativa de dimensiones ULD por operador",
+    "pt": "Comparação das dimensões ULD por operador",
+    "fr": "Comparaison des dimensions ULD selon les opérateurs",
+    "de": "Vergleich der ULD-Abmessungen nach Betreiber",
+    "it": "Confronto delle dimensioni ULD per operatore",
+    "nl": "Vergelijking van ULD-afmetingen per operator",
+    "pl": "Wymiary ULD: porównanie danych operatorów",
+    "ru": "Сравнение размеров ULD у разных операторов",
+    "tr": "Operatörlere göre ULD boyutlarının karşılaştırması",
+    "ar": "مقارنة أبعاد ULD حسب المشغّل",
+    "zh": "不同运营商的ULD尺寸对比",
+    "ja": "運航会社別ULD寸法の比較",
+    "ko": "운영사별 ULD 규격 비교",
+    "hi": "ऑपरेटर के अनुसार ULD आयामों की तुलना",
+    "vi": "So sánh kích thước ULD giữa các hãng khai thác"
+  },
+  "/english-articles/cbm-meaning": {
+    "es": "Qué significa CBM y cómo calcular el volumen de carga",
+    "pt": "O que significa CBM e como calcular o volume da carga",
+    "fr": "Que signifie CBM et comment calculer le volume du fret",
+    "de": "CBM: Bedeutung und Berechnung des Frachtvolumens",
+    "it": "Significato di CBM e calcolo del volume della merce",
+    "nl": "CBM: betekenis en berekening van vrachtvolume",
+    "pl": "CBM: znaczenie i obliczanie objętości ładunku",
+    "ru": "Что такое CBM и как рассчитать объем груза",
+    "tr": "CBM ne anlama gelir ve yük hacmi nasıl hesaplanır?",
+    "ar": "ما معنى CBM وكيفية حساب حجم الشحنة",
+    "zh": "CBM是什么意思？如何计算货物体积",
+    "ja": "CBMの意味と貨物容積の計算方法",
+    "ko": "CBM의 의미와 화물 부피 계산 방법",
+    "hi": "CBM का अर्थ और माल का आयतन कैसे निकालें",
+    "vi": "CBM là gì và cách tính thể tích hàng hóa"
+  },
+  "/english-articles/20ft-vs-40ft-container": {
+    "es": "Contenedor de 20 o 40 pies: comparación",
+    "pt": "Contêiner de 20 ou 40 pés: comparação",
+    "fr": "Conteneur de 20 ou 40 pieds : comparaison",
+    "de": "20- oder 40-Fuß-Container: der Vergleich",
+    "it": "Container da 20 o 40 piedi: confronto",
+    "nl": "20- of 40-voets container: vergelijking",
+    "pl": "Kontener 20-stopowy czy 40-stopowy: porównanie",
+    "ru": "Контейнер 20 или 40 футов: сравнение",
+    "tr": "20 fitlik ve 40 fitlik konteyner karşılaştırması",
+    "ar": "مقارنة بين حاوية 20 قدمًا وحاوية 40 قدمًا",
+    "zh": "20英尺与40英尺集装箱对比",
+    "ja": "20フィートと40フィートコンテナの比較",
+    "ko": "20피트와 40피트 컨테이너 비교",
+    "hi": "20 फुट और 40 फुट कंटेनर: तुलना",
+    "vi": "So sánh container 20 feet và 40 feet"
+  },
+  "/english-articles/how-many-boxes-fit-in-a-container": {
+    "es": "¿Cuántas cajas caben en un contenedor?",
+    "pt": "Quantas caixas cabem em um contêiner?",
+    "fr": "Combien de cartons peuvent tenir dans un conteneur ?",
+    "de": "Wie viele Kartons passen in einen Container?",
+    "it": "Quante scatole entrano in un container?",
+    "nl": "Hoeveel dozen passen er in een container?",
+    "pl": "Ile kartonów mieści się w kontenerze?",
+    "ru": "Сколько коробок помещается в контейнер?",
+    "tr": "Bir konteynere kaç koli sığar?",
+    "ar": "كم صندوقًا يتسع له الحاوية؟",
+    "zh": "一个集装箱能装多少箱？",
+    "ja": "コンテナには何箱積めますか？",
+    "ko": "컨테이너에 상자가 몇 개 들어갈까요?",
+    "hi": "एक कंटेनर में कितने बॉक्स आ सकते हैं?",
+    "vi": "Một container chứa được bao nhiêu thùng hàng?"
+  },
+  "/english-articles/3d-container-loading-essential-guide-to-maximize-space": {
+    "es": "Carga 3D de contenedores: guía para aprovechar el espacio",
+    "pt": "Carregamento 3D de contêineres: guia para aproveitar o espaço",
+    "fr": "Chargement 3D des conteneurs : guide pour optimiser l’espace",
+    "de": "3D-Containerbeladung: Leitfaden zur optimalen Raumnutzung",
+    "it": "Carico container 3D: guida per sfruttare al meglio lo spazio",
+    "nl": "3D-containerbelading: gids voor optimaal ruimtegebruik",
+    "pl": "Załadunek kontenera 3D: praktyczny przewodnik po wykorzystaniu przestrzeni",
+    "ru": "3D-загрузка контейнера: руководство по использованию пространства",
+    "tr": "3D konteyner yükleme: alanı en iyi kullanma rehberi",
+    "ar": "تحميل الحاويات ثلاثي الأبعاد: دليل لاستغلال المساحة",
+    "zh": "3D集装箱装载：最大化利用空间指南",
+    "ja": "3Dコンテナ積載：スペースを最大限に活用するガイド",
+    "ko": "3D 컨테이너 적재: 공간 활용 가이드",
+    "hi": "कंटेनर की 3D लोडिंग: जगह का बेहतर उपयोग करने की मार्गदर्शिका",
+    "vi": "Hướng dẫn xếp hàng container 3D để tận dụng tối đa không gian"
+  },
+  "/english-articles/how-many-containers-do-i-need": {
+    "es": "¿Cuántos contenedores necesito para mi envío?",
+    "pt": "Quantos contêineres são necessários para minha carga?",
+    "fr": "Combien de conteneurs faut-il pour mon envoi ?",
+    "de": "Wie viele Container benötige ich für meine Sendung?",
+    "it": "Quanti container servono per la mia spedizione?",
+    "nl": "Hoeveel containers heb ik nodig voor mijn zending?",
+    "pl": "Ile kontenerów potrzebuję dla mojej przesyłki?",
+    "ru": "Сколько контейнеров нужно для моего груза?",
+    "tr": "Gönderimim için kaç konteyner gerekir?",
+    "ar": "كم حاوية أحتاج لشحنتي؟",
+    "zh": "我的货物需要多少个集装箱？",
+    "ja": "貨物に必要なコンテナ数は？",
+    "ko": "화물에 컨테이너가 몇 대 필요할까요?",
+    "hi": "मेरी शिपमेंट के लिए कितने कंटेनर चाहिए?",
+    "vi": "Lô hàng của tôi cần bao nhiêu container?"
+  },
+  "/english-articles/container-loading-calculator": {
+    "es": "Calculadora de carga de contenedores: planifica tu envío",
+    "pt": "Calculadora de carregamento de contêineres: planeje sua carga",
+    "fr": "Calculateur de chargement de conteneurs : planifiez votre envoi",
+    "de": "Containerbeladungsrechner: Ihre Sendung planen",
+    "it": "Calcolatore di carico container: pianifica la spedizione",
+    "nl": "Containerlaadcalculator: plan uw zending",
+    "pl": "Kalkulator załadunku kontenera: jak zaplanować ładunek",
+    "ru": "Калькулятор загрузки контейнера: планирование отправки",
+    "tr": "Konteyner yükleme hesaplayıcısı: gönderinizi planlayın",
+    "ar": "حاسبة تحميل الحاويات: خطط لشحنتك",
+    "zh": "集装箱装载计算器：规划您的货运",
+    "ja": "コンテナ積載計算ツール：貨物を計画する",
+    "ko": "컨테이너 적재 계산기: 화물 계획하기",
+    "hi": "कंटेनर लोडिंग कैलकुलेटर",
+    "vi": "Công cụ tính xếp hàng container"
+  },
+  "/english-articles/how-to-convert-litres-into-cubic-meters": {
+    "es": "Cómo convertir litros a metros cúbicos",
+    "pt": "Como converter litros em metros cúbicos",
+    "fr": "Comment convertir des litres en mètres cubes",
+    "de": "Liter in Kubikmeter umrechnen",
+    "it": "Come convertire i litri in metri cubi",
+    "nl": "Liters omrekenen naar kubieke meters",
+    "pl": "Jak przeliczyć litry na metry sześcienne",
+    "ru": "Как перевести литры в кубические метры",
+    "tr": "Litre metreküpe nasıl çevrilir?",
+    "ar": "كيفية تحويل اللترات إلى أمتار مكعبة",
+    "zh": "如何将升换算为立方米",
+    "ja": "リットルを立方メートルに換算する方法",
+    "ko": "리터를 세제곱미터로 변환하는 방법",
+    "hi": "लीटर को घन मीटर में कैसे बदलें",
+    "vi": "Cách đổi lít sang mét khối"
+  },
+  "/english-articles/how-to-convert-gallons-into-cubic-meters": {
+    "es": "Cómo convertir galones a metros cúbicos",
+    "pt": "Como converter galões em metros cúbicos",
+    "fr": "Comment convertir des gallons en mètres cubes",
+    "de": "Gallonen in Kubikmeter umrechnen",
+    "it": "Come convertire i galloni in metri cubi",
+    "nl": "Gallons omrekenen naar kubieke meters",
+    "pl": "Jak przeliczyć galony na metry sześcienne",
+    "ru": "Как перевести галлоны в кубические метры",
+    "tr": "Galon metreküpe nasıl çevrilir?",
+    "ar": "كيفية تحويل الجالونات إلى أمتار مكعبة",
+    "zh": "如何将加仑换算为立方米",
+    "ja": "ガロンを立方メートルに換算する方法",
+    "ko": "갤런을 세제곱미터로 변환하는 방법",
+    "hi": "गैलन को घन मीटर में कैसे बदलें",
+    "vi": "Cách đổi gallon sang mét khối"
+  },
+  "/english-articles/pallet-loading-patterns-column-interlocking-pinwheel": {
+    "es": "Patrones de carga en pallets: columnas, trabado y molinete",
+    "pt": "Padrões de carga em paletes: colunas, intercalado e pinwheel",
+    "fr": "Schémas de palettisation : colonnes, croisé et en moulinet",
+    "de": "Palettenmuster: Säulen-, Verbund- und Windradstapelung",
+    "it": "Schemi di carico pallet: a colonne, incrociato e a girandola",
+    "nl": "Palletpatronen: kolomsgewijs, vergrendeld en windmolen",
+    "pl": "Układy kartonów na palecie: kolumnowy, zazębiający i pinwheel",
+    "ru": "Схемы укладки на палету: колонная, перекрестная и веерная",
+    "tr": "Palet dizilimleri: sütun, kilitli ve yelpaze düzeni",
+    "ar": "أنماط ترتيب الحمولة على المنصات: الأعمدة والتشابك والمروحة",
+    "zh": "托盘装载方式：列式、交错式与风车式",
+    "ja": "パレット積載パターン：列積み・交互積み・風車積み",
+    "ko": "팔레트 적재 패턴: 기둥형, 맞물림형, 풍차형",
+    "hi": "पैलेट पर बॉक्स जमाने के पैटर्न: कॉलम, इंटरलॉकिंग और पिनव्हील",
+    "vi": "Các kiểu xếp thùng lên pallet: theo cột, đan xen và xoay vòng"
+  },
+  "/english-articles/container-loading-for-beginners": {
+    "es": "Guía de carga de contenedores para principiantes",
+    "pt": "Guia de carregamento de contêineres para iniciantes",
+    "fr": "Guide du chargement de conteneurs pour débutants",
+    "de": "Containerbeladung für Einsteiger",
+    "it": "Guida al carico dei container per principianti",
+    "nl": "Container laden voor beginners",
+    "pl": "Załadunek kontenera dla początkujących",
+    "ru": "Руководство по загрузке контейнера для начинающих",
+    "tr": "Yeni başlayanlar için konteyner yükleme rehberi",
+    "ar": "دليل تحميل الحاويات للمبتدئين",
+    "zh": "集装箱装载入门指南",
+    "ja": "初心者向けコンテナ積載ガイド",
+    "ko": "초보자를 위한 컨테이너 적재 가이드",
+    "hi": "शुरुआती लोगों के लिए कंटेनर लोडिंग मार्गदर्शिका",
+    "vi": "Hướng dẫn xếp hàng container cho người mới bắt đầu"
+  },
+  "/english-articles/how-to-calculate-cbm-for-sea-shipment": {
+    "es": "Cómo calcular el CBM de un envío marítimo",
+    "pt": "Como calcular o CBM de uma remessa marítima",
+    "fr": "Comment calculer le CBM d’un envoi maritime",
+    "de": "CBM für eine Seefracht berechnen",
+    "it": "Come calcolare il CBM di una spedizione marittima",
+    "nl": "CBM voor zeevracht berekenen",
+    "pl": "Jak obliczyć CBM dla przesyłki morskiej",
+    "ru": "Как рассчитать CBM для морской перевозки",
+    "tr": "Denizyolu gönderisi için CBM nasıl hesaplanır?",
+    "ar": "كيفية حساب CBM للشحن البحري",
+    "zh": "如何计算海运货物的CBM",
+    "ja": "海上輸送のCBMを計算する方法",
+    "ko": "해상 운송의 CBM 계산 방법",
+    "hi": "समुद्री शिपमेंट का CBM कैसे निकालें",
+    "vi": "Cách tính CBM cho lô hàng đường biển"
+  },
+  "/english-articles/freight-class-explained-nmfc-guide": {
+    "es": "Clases de carga explicadas: guía NMFC",
+    "pt": "Classes de frete explicadas: guia NMFC",
+    "fr": "Les classes de fret expliquées : guide NMFC",
+    "de": "Frachtklassen erklärt: NMFC-Leitfaden",
+    "it": "Classi di trasporto spiegate: guida NMFC",
+    "nl": "Vrachtklassen uitgelegd: NMFC-gids",
+    "pl": "Klasyfikacja frachtu: przewodnik NMFC",
+    "ru": "Классы грузов: руководство NMFC",
+    "tr": "Yük sınıfları: NMFC kılavuzu",
+    "ar": "شرح فئات الشحن: دليل NMFC",
+    "zh": "货运等级说明：NMFC指南",
+    "ja": "貨物クラスの解説：NMFCガイド",
+    "ko": "화물 등급 설명: NMFC 가이드",
+    "hi": "फ्रेट क्लास की व्याख्या: NMFC मार्गदर्शिका",
+    "vi": "Giải thích phân hạng hàng hóa: hướng dẫn NMFC"
+  },
+  "/english-articles/container-loading-calculator-excel": {
+    "es": "Calculadora de carga de contenedores: plantillas Excel y CSV",
+    "pt": "Calculadora de carregamento de contêineres: modelos Excel e CSV",
+    "fr": "Calculateur de chargement de conteneurs : modèles Excel et CSV",
+    "de": "Containerbeladungsrechner: Excel- und CSV-Vorlagen",
+    "it": "Calcolatore di carico container: modelli Excel e CSV",
+    "nl": "Containerlaadcalculator: Excel- en CSV-sjablonen",
+    "pl": "Kalkulator załadunku kontenera: szablony Excel i CSV",
+    "ru": "Калькулятор загрузки контейнера: шаблоны Excel и CSV",
+    "tr": "Konteyner yükleme hesaplayıcısı: Excel ve CSV şablonları",
+    "ar": "حاسبة تحميل الحاويات: قوالب Excel وCSV",
+    "zh": "集装箱装载计算器：Excel与CSV模板",
+    "ja": "コンテナ積載計算ツール：Excel・CSVテンプレート",
+    "ko": "컨테이너 적재 계산기: Excel 및 CSV 템플릿",
+    "hi": "कंटेनर लोडिंग कैलकुलेटर: Excel और CSV टेम्पलेट",
+    "vi": "Công cụ tính xếp hàng container: mẫu Excel và CSV"
+  },
+  "/english-articles/volumetric-weight-air-vs-sea-freight": {
+    "es": "Peso volumétrico en transporte aéreo y marítimo",
+    "pt": "Peso volumétrico no transporte aéreo e marítimo",
+    "fr": "Poids volumétrique en fret aérien et maritime",
+    "de": "Volumengewicht bei Luft- und Seefracht",
+    "it": "Peso volumetrico nel trasporto aereo e marittimo",
+    "nl": "Volumetrisch gewicht bij lucht- en zeevracht",
+    "pl": "Waga wymiarowa w transporcie lotniczym i morskim",
+    "ru": "Объемный вес в авиационных и морских перевозках",
+    "tr": "Hava ve deniz taşımacılığında hacimsel ağırlık",
+    "ar": "الوزن الحجمي في الشحن الجوي والبحري",
+    "zh": "空运与海运中的体积重量",
+    "ja": "航空・海上輸送における容積重量",
+    "ko": "항공 및 해상 운송의 부피 중량",
+    "hi": "हवाई और समुद्री माल में आयतनात्मक वजन",
+    "vi": "Trọng lượng thể tích trong vận tải hàng không và đường biển"
+  },
+  "/english-articles/how-to-optimize-container-loading": {
+    "es": "Cómo optimizar la carga de un contenedor",
+    "pt": "Como otimizar o carregamento de um contêiner",
+    "fr": "Comment optimiser le chargement d’un conteneur",
+    "de": "Containerbeladung optimieren",
+    "it": "Come ottimizzare il carico di un container",
+    "nl": "Containerbelading optimaliseren",
+    "pl": "Jak zoptymalizować załadunek kontenera",
+    "ru": "Как оптимизировать загрузку контейнера",
+    "tr": "Konteyner yüklemesi nasıl optimize edilir?",
+    "ar": "كيفية تحسين تحميل الحاويات",
+    "zh": "如何优化集装箱装载",
+    "ja": "コンテナ積載を最適化する方法",
+    "ko": "컨테이너 적재 최적화 방법",
+    "hi": "कंटेनर लोडिंग को बेहतर कैसे बनाएं",
+    "vi": "Cách tối ưu hóa việc xếp hàng container"
+  },
+  "/english-articles/convert-200-liters-to-gallons-easy-guide": {
+    "es": "Cómo convertir 200 litros a galones",
+    "pt": "Como converter 200 litros em galões",
+    "fr": "Comment convertir 200 litres en gallons",
+    "de": "200 Liter in Gallonen umrechnen",
+    "it": "Come convertire 200 litri in galloni",
+    "nl": "200 liter omrekenen naar gallons",
+    "pl": "Jak przeliczyć 200 litrów na galony",
+    "ru": "Как перевести 200 литров в галлоны",
+    "tr": "200 litre galona nasıl çevrilir?",
+    "ar": "كيفية تحويل 200 لتر إلى جالون",
+    "zh": "如何将200升换算为加仑",
+    "ja": "200リットルをガロンに換算する方法",
+    "ko": "200리터를 갤런으로 변환하는 방법",
+    "hi": "200 लीटर को गैलन में कैसे बदलें: आसान मार्गदर्शिका",
+    "vi": "Cách đổi 200 lít sang gallon: hướng dẫn đơn giản"
+  },
+  "/english-articles/top-10-container-loading-mistakes": {
+    "es": "Los 10 errores más comunes al cargar contenedores",
+    "pt": "Os 10 erros mais comuns no carregamento de contêineres",
+    "fr": "Les 10 erreurs les plus fréquentes lors du chargement de conteneurs",
+    "de": "Die 10 häufigsten Fehler bei der Containerbeladung",
+    "it": "I 10 errori più comuni nel carico dei container",
+    "nl": "De 10 meest voorkomende fouten bij containerbelading",
+    "pl": "10 najczęstszych błędów przy załadunku kontenera",
+    "ru": "10 распространенных ошибок при загрузке контейнера",
+    "tr": "Konteyner yüklemede en sık yapılan 10 hata",
+    "ar": "أكثر 10 أخطاء شيوعًا عند تحميل الحاويات",
+    "zh": "集装箱装载中最常见的10个错误",
+    "ja": "コンテナ積載でよくある10の間違い",
+    "ko": "컨테이너 적재 시 흔한 실수 10가지",
+    "hi": "कंटेनर लोडिंग की 10 आम गलतियां",
+    "vi": "10 lỗi thường gặp khi xếp hàng container"
+  },
+  "/english-articles/amazon-fba-shipment-cbm-planning": {
+    "es": "Planificación del CBM para envíos de Amazon FBA",
+    "pt": "Planejamento de CBM para remessas Amazon FBA",
+    "fr": "Planifier le CBM des expéditions Amazon FBA",
+    "de": "CBM-Planung für Amazon-FBA-Sendungen",
+    "it": "Pianificazione del CBM per le spedizioni Amazon FBA",
+    "nl": "CBM-planning voor Amazon FBA-zendingen",
+    "pl": "Planowanie CBM przesyłek Amazon FBA",
+    "ru": "Планирование CBM для отправок Amazon FBA",
+    "tr": "Amazon FBA gönderileri için CBM planlaması",
+    "ar": "تخطيط CBM لشحنات Amazon FBA",
+    "zh": "Amazon FBA货件的CBM规划",
+    "ja": "Amazon FBA出荷のCBM計画",
+    "ko": "Amazon FBA 배송 CBM 계획",
+    "hi": "Amazon FBA शिपमेंट के लिए CBM योजना",
+    "vi": "Lập kế hoạch CBM cho lô hàng Amazon FBA"
+  },
+  "/english-articles/lcl-vs-fcl-which-is-right-for-you": {
+    "es": "LCL o FCL: ¿qué opción te conviene?",
+    "pt": "LCL ou FCL: qual opção é a certa para você?",
+    "fr": "LCL ou FCL : quelle solution vous convient ?",
+    "de": "LCL oder FCL: Welche Option passt zu Ihnen?",
+    "it": "LCL o FCL: quale soluzione fa per te?",
+    "nl": "LCL of FCL: wat past het beste bij u?",
+    "pl": "LCL czy FCL: który rodzaj transportu wybrać?",
+    "ru": "LCL или FCL: какой вариант выбрать?",
+    "tr": "LCL mi FCL mi: hangisi sizin için uygun?",
+    "ar": "الشحن الجزئي LCL أم الكامل FCL: ما الأنسب لك؟",
+    "zh": "LCL还是FCL：哪种方式适合您？",
+    "ja": "LCLとFCL、どちらが適していますか？",
+    "ko": "LCL과 FCL 중 어떤 방식이 적합할까요?",
+    "hi": "LCL या FCL: आपके लिए कौन सा विकल्प सही है?",
+    "vi": "LCL hay FCL: phương án nào phù hợp với bạn?"
+  },
+  "/ar-blog/ما-هو-cbm": {
+    "ar": "ما هو CBM؟"
+  },
+  "/ar-blog/maqasat-hawiya-20-40-qadam": {
+    "ar": "أبعاد حاويات 20 و40 قدمًا"
+  },
+  "/ar-blog/tartib-tabali-al-shahn-fi-al-hawiya-wazn-al-tabaliya": {
+    "ar": "ترتيب الطبالي داخل الحاوية وحساب وزن التحميل"
+  },
+  "/ar-blog/hisab-al-wazn-al-hajmi-wal-shahn-al-juzi-lcl-fcl": {
+    "ar": "حساب الوزن الحجمي والشحن الجزئي LCL والكامل FCL"
+  },
+  "/hi-blog/export-pallet-packing-ti-hi-gross-weight-guide": {
+    "hi": "निर्यात पैलेट पैकिंग: TI-HI और कुल वजन की मार्गदर्शिका"
+  },
+  "/hi-blog/20ft-40ft-40hc-container-dimensions-pallet-box-capacity": {
+    "hi": "20, 40 और 40 HC कंटेनर: आयाम, पैलेट और बॉक्स क्षमता"
+  },
+  "/hi-blog/cft-to-cbm-volumetric-weight-container-guide": {
+    "hi": "CFT से CBM और आयतनात्मक वजन: कंटेनर मार्गदर्शिका"
+  },
+  "/hi-blog/cbm-india": {
+    "hi": "CBM क्या है? भारत में माल का आयतन कैसे निकालें"
+  },
+  "/vi-blog/kich-thuoc-xe-container-dau-keo-va-hang-fcl-lcl": {
+    "vi": "Kích thước xe đầu kéo container và hàng FCL/LCL"
+  },
+  "/vi-blog/kich-thuoc-container-20-feet-40-feet-40hc": {
+    "vi": "Kích thước container 20 feet, 40 feet và 40 HC"
+  },
+  "/vi-blog/cbm-la-gi": {
+    "vi": "CBM là gì? Cách tính thể tích hàng hóa"
+  },
+  "/vi-blog/kich-thuoc-pallet-tieu-chuan-va-trong-luong-the-tich": {
+    "vi": "Kích thước pallet tiêu chuẩn và trọng lượng thể tích"
+  },
+  "/ja-blog/20ft-40ft-t11-pallet-vanning": {
+    "ja": "20・40フィートコンテナへのT11パレット積載"
+  },
+  "/ja-blog/cbm-計算": {
+    "ja": "CBMの計算方法"
+  },
+  "/ja-blog/10ton-truck-nidai-sunpou-t11-pallet-lcl-fcl": {
+    "ja": "10トントラックの荷台寸法とT11パレット：LCL・FCL"
+  },
+  "/ja-blog/saisuu-keisan-ryuube-cbm-youseki-juuryou": {
+    "ja": "才数・立方メートル・CBMと容積重量の計算"
+  },
+  "/nl-blog/20ft-40ft-container-afmetingen-pallets-en-laadmeter": {
+    "nl": "Afmetingen van 20ft- en 40ft-containers, pallets en laadmeter"
+  },
+  "/nl-blog/cbm-berekenen": {
+    "nl": "CBM berekenen"
+  },
+  "/nl-blog/palletbelading-berekenen-ti-hi-stapelhoogte": {
+    "nl": "Palletbelading berekenen: TI-HI en stapelhoogte"
+  },
+  "/nl-blog/laadmeter-en-volumegewicht-berekenen-vrachtwagen-luchtvracht": {
+    "nl": "Laadmeter en volumegewicht berekenen voor weg- en luchtvracht"
+  },
+  "/pt-blog/medidas-container-20-40-pes-quantos-paletes-pbr-cabem": {
+    "pt": "Medidas de contêineres de 20 e 40 pés: quantos paletes PBR cabem?"
+  },
+  "/pt-blog/peso-cubado-calculo-cbm": {
+    "pt": "Peso cubado: como calcular o CBM"
+  },
+  "/pt-blog/fcl-vs-lcl-e-calculo-de-frete-maritimo-rodoviario": {
+    "pt": "FCL ou LCL: cálculo do frete marítimo e rodoviário"
+  },
+  "/pt-blog/quantos-paletes-pbr-cabem-em-uma-carreta-bau-sider": {
+    "pt": "Quantos paletes PBR cabem em uma carreta baú ou sider?"
+  },
+  "/pt-blog/o-que-e-cbm": {
+    "pt": "O que é CBM?"
+  },
+  "/es-blog/fcl-vs-lcl": {
+    "es": "FCL o LCL: diferencias y cómo elegir"
+  },
+  "/es-blog/peso-volumetrico": {
+    "es": "Peso volumétrico: cómo calcularlo"
+  },
+  "/es-blog/contenedor-20-pies-contenedor-40-pies": {
+    "es": "Contenedor de 20 o 40 pies: medidas y capacidad"
+  },
+  "/es-blog/caja-seca-53-pies-mexico-tarimas": {
+    "es": "Caja seca de 53 pies en México: medidas y tarimas"
+  },
+  "/es-blog/peso-cargable-aereo-maritimo-terrestre-fcl-vs-lcl": {
+    "es": "Peso cobrable aéreo, marítimo y terrestre: FCL frente a LCL"
+  },
+  "/es-blog/medidas-camion-trailer-13-60-cuantos-palets-caben": {
+    "es": "Medidas de tráiler de 13,60 m: ¿cuántos pallets caben?"
+  },
+  "/es-blog/plan-de-carga-3d": {
+    "es": "Plan de carga 3D: distribución de mercancías"
+  },
+  "/es-blog/que-es-cbm": {
+    "es": "Qué es el CBM y cómo calcularlo"
+  },
+  "/es-blog/carga-paletizada": {
+    "es": "Carga paletizada: medidas y planificación"
+  },
+  "/es-blog/tipos-de-contenedor": {
+    "es": "Tipos de contenedores de carga"
+  },
+  "/es-blog/optimizar-carga": {
+    "es": "Cómo optimizar la carga de un contenedor"
+  },
+  "/ru-blog/razmery-evropalleta-i-zagruzka-20-40-futovogo-konteynera": {
+    "ru": "Размеры европалет и загрузка контейнеров 20 и 40 футов"
+  },
+  "/ru-blog/cbm-что-это": {
+    "ru": "Что такое CBM и как его рассчитать"
+  },
+  "/ru-blog/obyomnyj-ves-i-sbornyj-gruz-raschet-cbm": {
+    "ru": "Объемный вес и сборный груз: расчет CBM"
+  },
+  "/ru-blog/evrofura-13-6-razmery-skolko-pallet-nagruzka-na-os": {
+    "ru": "Еврофура 13,6 м: размеры, количество палет и нагрузка на ось"
+  },
+  "/tr-blog/yukleme-metresi-ldm-hesaplama": {
+    "tr": "Yükleme metresi (LDM) nasıl hesaplanır?"
+  },
+  "/tr-blog/desi-hesaplama-cbm-hacimsel-agirlik": {
+    "tr": "Desi hesabı, CBM ve hacimsel ağırlık"
+  },
+  "/tr-blog/tir-dorse-olculeri-13-60-kac-palet-alir": {
+    "tr": "13,60 m tır dorsesi ölçüleri: kaç palet alır?"
+  },
+  "/tr-blog/parsiyel-tasimacilik-lcl-navlun-hesaplama": {
+    "tr": "Parsiyel taşımacılıkta (LCL) navlun nasıl hesaplanır?"
+  },
+  "/tr-blog/40-hc-konteyner-icin-palet-yerlesim-plani-nasil-optimize-edilir": {
+    "tr": "40 HC konteynerde palet yerleşimi nasıl optimize edilir?"
+  },
+  "/tr-blog/20-lik-konteyner": {
+    "tr": "20 feet konteyner: ölçüler ve kullanım"
+  },
+  "/tr-blog/konteyner-secimi": {
+    "tr": "Konteyner türü nasıl seçilir?"
+  },
+  "/tr-blog/cbm-nedir": {
+    "tr": "CBM nedir ve nasıl hesaplanır?"
+  },
+  "/tr-blog/paletli-ve-paletsiz-yuk-karsilastirmasi": {
+    "tr": "Paletli ve paletsiz yüklerin karşılaştırması"
+  },
+  "/tr-blog/konteynere-kac-palet-sigar": {
+    "tr": "Konteynere kaç palet sığar?"
+  },
+  "/tr-blog/konteynere-kac-koli-sigar": {
+    "tr": "Konteynere kaç koli sığar?"
+  },
+  "/de-blog/europalette-masse-industriepalette-vergleich": {
+    "de": "Europaletten und Industriepaletten im Vergleich"
+  },
+  "/de-blog/20-fuss-40-fuss-hc-container-masse-paletten": {
+    "de": "Maße von 20-, 40-Fuß- und HC-Containern mit Paletten"
+  },
+  "/de-blog/lademeter-berechnen-europaletten": {
+    "de": "Lademeter für Europaletten berechnen"
+  },
+  "/de-blog/volumengewicht-und-frachtkosten-berechnen": {
+    "de": "Volumengewicht und Frachtkosten berechnen"
+  },
+  "/de-blog/sattelauflieger-wechselbruecke-masse-paletten": {
+    "de": "Sattelauflieger und Wechselbrücke: Maße und Palettenkapazität"
+  },
+  "/de-blog/cbm-berechnen": {
+    "de": "CBM berechnen: Bedeutung und Formel"
+  },
+  "/fr-blog/dimensions-semi-remorque-combien-de-palettes": {
+    "fr": "Dimensions d’une semi-remorque : combien de palettes peut-elle transporter ?"
+  },
+  "/fr-blog/cbm": {
+    "fr": "CBM : définition et calcul du volume"
+  },
+  "/fr-blog/palettes-europe-conteneurs-20-40-pieds-metre-plancher": {
+    "fr": "Palettes Europe, conteneurs de 20 et 40 pieds et mètres de plancher"
+  },
+  "/fr-blog/poids-volumetrique-et-groupage-maritime-lcl-fcl": {
+    "fr": "Poids volumétrique et groupage maritime : LCL ou FCL"
+  },
+  "/it-blog/cbm-2": {
+    "it": "CBM: significato e calcolo del volume"
+  },
+  "/it-blog/dimensioni-container-20-40-piedi-quanti-bancali-europallet": {
+    "it": "Container da 20 e 40 piedi: dimensioni e numero di europallet"
+  },
+  "/it-blog/dimensioni-pallet-europallet-pallet-industriale-carico-container": {
+    "it": "Dimensioni dei pallet: europallet, pallet industriali e carico container"
+  },
+  "/it-blog/megatrailer-metri-lineari-e-calcolo-peso-volumetrico": {
+    "it": "Megatrailer, metri lineari e calcolo del peso volumetrico"
+  },
+  "/chinese-article/20ft-40ft-40hc-container-dimensions": {
+    "zh": "20英尺、40英尺及40英尺高柜集装箱尺寸"
+  },
+  "/chinese-article/cbm体积计算": {
+    "zh": "CBM体积计算方法"
+  },
+  "/chinese-article/caiji-jisuan-tijizhong-kongyun-haiyun-lcl-fcl": {
+    "zh": "材积计算：空运、海运及LCL/FCL货运"
+  },
+  "/chinese-article/3d集装箱模拟": {
+    "zh": "3D集装箱装载模拟"
+  },
+  "/kr-blog/20ft-컨테이너": {
+    "ko": "20피트 컨테이너: 규격과 적재"
+  },
+  "/kr-blog/cbm-계산": {
+    "ko": "CBM 계산 방법"
+  },
+  "/kr-blog/t11-pallet-container-loading-simulation": {
+    "ko": "T11 팔레트 컨테이너 적재 시뮬레이션"
+  },
+  "/kr-blog/bupijungnyang-gyesan-lcl-hanggong-hwamul": {
+    "ko": "항공 화물 LCL의 부피 중량 계산"
+  }
+}

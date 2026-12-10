@@ -1,0 +1,64 @@
+{
+  "caseId": "REF-038",
+  "title": "Road wheel arch obstacle",
+  "profileId": "road_53_dry",
+  "method": "axle_aware",
+  "settings": {
+    "transportMode": "road",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "axle_aware",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": [],
+      "wheelArch": {
+        "startXMm": 4000,
+        "lengthMm": 2500,
+        "intrusionPerSideMm": 180,
+        "heightMm": 400
+      }
+    }
+  },
+  "lines": [
+    {
+      "lineId": "floor",
+      "name": "Floor pallets",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 1200,
+      "widthMm": 1000,
+      "heightMm": 1500,
+      "quantity": 10,
+      "unitWeightG": 400000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 10
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

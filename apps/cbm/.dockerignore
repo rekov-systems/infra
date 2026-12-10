@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/.next-*
+**/.turbo
+**/.data
+**/.wrangler
+**/.env*
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+.git

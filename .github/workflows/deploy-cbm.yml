@@ -1,0 +1,201 @@
+name: Deploy CBM
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_production:
+        description: Deploy to cbm.rekov.co after staging passes
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-cbm-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load infrastructure and CBM secrets from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate credentials without printing values
+        env:
+          PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
+        run: |
+          set -euo pipefail
+          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_WEBHOOK_SECRET CREEM_TEST_PRODUCT_IDS)
+          if [[ "$PUBLISH_PRODUCTION" == true ]]; then
+            required+=(CBM_INTERNAL_API_TOKEN CREEM_API_KEY CREEM_WEBHOOK_SECRET CREEM_PRODUCT_IDS)
+          fi
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || { echo "Missing required Infisical secret: $name" >&2; exit 1; }
+          done
+          [[ ${#CBM_SESSION_SECRET} -ge 32 ]]
+          [[ ${#CBM_STAGING_INTERNAL_API_TOKEN} -ge 32 ]]
+          [[ ${#CREEM_TEST_PRODUCT_IDS} -gt 5 ]]
+          if [[ "$PUBLISH_PRODUCTION" == true ]]; then
+            [[ ${#CBM_INTERNAL_API_TOKEN} -ge 32 ]]
+            [[ ${#CREEM_PRODUCT_IDS} -gt 5 ]]
+          fi
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2 storage access key}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2 storage secret key}"
+          export AWS_REGION="${R2_STORAGE_REGION:?Missing R2 storage region}"
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Install and build CBM web
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm --dir apps/cbm install --frozen-lockfile
+          pnpm --dir apps/cbm --filter @cbm/web build
+
+      - name: Install Cloudflare Worker tooling
+        working-directory: apps/cbm/cloudflare
+        run: npm ci --ignore-scripts
+
+      - name: Stage Worker, database, object store, and signed Creem webhook
+        working-directory: apps/cbm/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --config wrangler.staging.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_TEST_PRODUCT_IDS"
+          printf '%s' "$CBM_STAGING_INTERNAL_API_TOKEN" | npx wrangler secret put CBM_INTERNAL_API_KEY --config wrangler.staging.jsonc
+          printf '%s' "$CREEM_TEST_API_KEY" | npx wrangler secret put CREEM_API_KEY --config wrangler.staging.jsonc
+          printf '%s' "$CREEM_TEST_WEBHOOK_SECRET" | npx wrangler secret put CREEM_WEBHOOK_SECRET --config wrangler.staging.jsonc
+          npx wrangler d1 migrations apply rekov-cbm-staging --remote --config wrangler.staging.jsonc
+          npx wrangler deploy --config wrangler.staging.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_TEST_PRODUCT_IDS"
+
+      - name: Provision the staging hostname in existing Cloudflare DNS
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_REGION="$R2_STORAGE_REGION"
+          terraform -chdir=terraform apply -input=false -auto-approve -target=cloudflare_dns_record.cbm_staging
+
+      - name: Deploy staging on the existing OCI host and verify it
+        env:
+          DEPLOY_TARGET: staging
+          CBM_INTERNAL_API_TOKEN: ${{ env.CBM_STAGING_INTERNAL_API_TOKEN }}
+          CBM_CREEM_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
+          CBM_CREEM_WEBHOOK_SECRET: ${{ env.CREEM_TEST_WEBHOOK_SECRET }}
+          CBM_CREEM_PRODUCT_IDS: ${{ env.CREEM_TEST_PRODUCT_IDS }}
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
+          tar -C apps/cbm --exclude='node_modules' --exclude='.turbo' --exclude='.next' --exclude='.next-*' --exclude='.next.*' --exclude='.wrangler' --exclude='.data' --exclude='.env*' --exclude='test-results' --exclude='playwright-report' --exclude='coverage' -czf "$RUNNER_TEMP/cbm.tar.gz" .
+          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api-staging.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
+          import os, shlex, sys
+          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL')
+          with open(sys.argv[1], 'w') as f:
+              for name in names: f.write(f'{name}={shlex.quote(os.environ.get(name, ""))}\n')
+          PY
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          chmod 600 "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo install -d -o ubuntu -g ubuntu -m 0700 /tmp/cbm-staging'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm.env" scripts/deploy-cbm-oci.sh "ubuntu@$OCI_IP:/tmp/cbm-staging/"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo install -o root -g root -m 0750 /tmp/cbm-staging/deploy-cbm-oci.sh /usr/local/sbin/deploy-cbm-oci.sh && sudo bash /usr/local/sbin/deploy-cbm-oci.sh staging '$GITHUB_SHA'"
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env" "$RUNNER_TEMP/cbm.tar.gz"
+
+      - name: Verify staging product catalog and Creem test checkout
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://api-staging.cbm.rekov.co/health >/dev/null
+          curl --fail --silent --show-error https://staging.cbm.rekov.co/api/billing/products | jq -e '.products | type == "array" and length > 0' >/dev/null
+          curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
+            -H 'content-type: application/json' \
+            --data "$(jq -n --arg productId "${CREEM_TEST_PRODUCT_IDS%%,*}" --arg email 'cbm-staging-checkout@rekov.co' '{productId:$productId,email:$email}')" \
+            | jq -e '.checkoutUrl | startswith("https://")' >/dev/null
+
+      - name: Deploy production Worker and migrate D1
+        if: ${{ inputs.publish_production }}
+        working-directory: apps/cbm/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --config wrangler.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_PRODUCT_IDS"
+          printf '%s' "$CBM_INTERNAL_API_TOKEN" | npx wrangler secret put CBM_INTERNAL_API_KEY --config wrangler.jsonc
+          printf '%s' "$CREEM_API_KEY" | npx wrangler secret put CREEM_API_KEY --config wrangler.jsonc
+          printf '%s' "$CREEM_WEBHOOK_SECRET" | npx wrangler secret put CREEM_WEBHOOK_SECRET --config wrangler.jsonc
+          npx wrangler d1 migrations apply rekov-cbm --remote --config wrangler.jsonc
+          npx wrangler deploy --config wrangler.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_PRODUCT_IDS"
+
+      - name: Provision the production hostname in existing Cloudflare DNS
+        if: ${{ inputs.publish_production }}
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_REGION="$R2_STORAGE_REGION"
+          terraform -chdir=terraform apply -input=false -auto-approve -target=cloudflare_dns_record.cbm
+
+      - name: Deploy production to cbm.rekov.co
+        if: ${{ inputs.publish_production }}
+        env:
+          CBM_INTERNAL_API_TOKEN: ${{ env.CBM_INTERNAL_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          tar -C apps/cbm --exclude='node_modules' --exclude='.turbo' --exclude='.next' --exclude='.next-*' --exclude='.next.*' --exclude='.wrangler' --exclude='.data' --exclude='.env*' --exclude='test-results' --exclude='playwright-report' --exclude='coverage' -czf "$RUNNER_TEMP/cbm.tar.gz" .
+          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
+          import os, shlex, sys
+          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL')
+          with open(sys.argv[1], 'w') as f:
+              for name in names: f.write(f'{name}={shlex.quote(os.environ.get(name, ""))}\n')
+          PY
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          chmod 600 "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo install -d -o ubuntu -g ubuntu -m 0700 /tmp/cbm-production'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm.env" scripts/deploy-cbm-oci.sh "ubuntu@$OCI_IP:/tmp/cbm-production/"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo install -o root -g root -m 0750 /tmp/cbm-production/deploy-cbm-oci.sh /usr/local/sbin/deploy-cbm-oci.sh && sudo bash /usr/local/sbin/deploy-cbm-oci.sh production '$GITHUB_SHA'"
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env" "$RUNNER_TEMP/cbm.tar.gz"
+
+      - name: Confirm production routes and service health
+        if: ${{ inputs.publish_production }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://api.cbm.rekov.co/health >/dev/null
+          curl --fail --silent --show-error https://cbm.rekov.co/api/config >/dev/null
+          curl --fail --silent --show-error https://cbm.rekov.co/api/billing/products | jq -e '.products | type == "array" and length > 0' >/dev/null

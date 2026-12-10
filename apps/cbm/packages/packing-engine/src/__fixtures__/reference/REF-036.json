@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-036",
+  "title": "Layer build method",
+  "profileId": "20DC",
+  "method": "layer_build",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "layer_build",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "layer",
+      "name": "Layer carton",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 600,
+      "widthMm": 800,
+      "heightMm": 400,
+      "quantity": 55,
+      "unitWeightG": 18000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 55
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}

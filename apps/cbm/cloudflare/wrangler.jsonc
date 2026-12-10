@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rekov-cbm-cloud",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": false,
+  "triggers": { "crons": ["0 5 * * *"] },
+  "routes": [
+    { "pattern": "api.cbm.rekov.co", "custom_domain": true }
+  ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "rekov-cbm", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [
+    { "binding": "OBJECTS", "bucket_name": "rekov-cbm" }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://cbm.rekov.co",
+    "CREEM_API_BASE_URL": "https://api.creem.io",
+    "CREEM_PRODUCT_IDS": ""
+  }
+}

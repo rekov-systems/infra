@@ -1,0 +1,58 @@
+{
+  "caseId": "REF-002",
+  "title": "Single oversized machine skid",
+  "profileId": "20DC",
+  "method": "max_volume",
+  "settings": {
+    "transportMode": "sea",
+    "planningMode": "standard",
+    "industryPresetId": "custom",
+    "packingMethod": "max_volume",
+    "searchBudgetMs": 90000,
+    "globalRules": {
+      "keepGroupsSeparate": false,
+      "strictStopOrder": false,
+      "allowPartialSupport": true,
+      "preferEasyUnloading": false,
+      "partialSupportThreshold": 0.75
+    },
+    "freight": {
+      "enabled": false,
+      "ratePerWM": 0,
+      "currency": "USD"
+    },
+    "equipmentOverrides": {
+      "obstacles": []
+    }
+  },
+  "lines": [
+    {
+      "lineId": "skid",
+      "name": "Machine skid",
+      "category": "other",
+      "shape": "box",
+      "lengthMm": 2200,
+      "widthMm": 1800,
+      "heightMm": 2100,
+      "quantity": 1,
+      "unitWeightG": 18500000,
+      "permissions": {
+        "rotation": "horizontal_only",
+        "uprightRequired": false,
+        "stackable": true,
+        "fragile": false,
+        "palletMode": "none"
+      }
+    }
+  ],
+  "cbm3": {
+    "version": null,
+    "capturedAt": null,
+    "placed": null,
+    "unplaced": null,
+    "requested": 1
+  },
+  "meta": {
+    "cbm3Captured": false
+  }
+}
