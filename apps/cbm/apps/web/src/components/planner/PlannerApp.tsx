@@ -1,6 +1,7 @@
 "use client";
 
 import { PackApiError, runEqualQuantityFclAsync, runPackAsync } from "@/lib/run-pack-async";
+import { checkUsage, commitUsage } from "@/lib/usage-client";
 import { createPlannerOperationGate } from "@/lib/planner-operation-gate";
 import { resolveProfile, usePlannerStore } from "@/stores/planner-store";
 import {
@@ -508,6 +509,12 @@ export function PlannerApp() {
       setPlanError("pallet.requiredBeforePlan");
       return;
     }
+    const usageOperation = state.plan.packingMethod === "deeper_search" || state.plan.planningMode === "equal_quantity_fcl" ? "advanced" : "planner";
+    const usageCheck = await checkUsage(usageOperation);
+    if (usageCheck !== "allowed") {
+      setPlanError(usageCheck === "limit" ? "quota.limit" : "quota.unavailable");
+      return;
+    }
     if (!packOperationGateRef.current.tryAcquire("plan")) return;
     const controller = new AbortController();
     packAbortRef.current = controller;
@@ -616,6 +623,11 @@ export function PlannerApp() {
       }
       const latest = usePlannerStore.getState();
       if (JSON.stringify({ lines: latest.lines, plan: latest.plan, loadSpace: latest.loadSpace }) !== inputSnapshot) return;
+      const usageCommit = await commitUsage(usageOperation);
+      if (usageCommit !== "allowed") {
+        setPlanError(usageCommit === "limit" ? "quota.limit" : "quota.unavailable");
+        return;
+      }
       state.setResult({ ...result, warnings: [...result.warnings, ...verifiedWarnings] });
       setManualUndo([]); setManualRedo([]); setManualStatus("");
       setSelectedContainerIndex(0);
@@ -681,6 +693,11 @@ export function PlannerApp() {
 
   async function compareStrategies() {
     if (busy || scenarioBusy || !cargoSummary.items || cargoSummary.incomplete || state.plan.planningMode !== "standard") return;
+    const usageCheck = await checkUsage("advanced");
+    if (usageCheck !== "allowed") {
+      setScenarioError(usageCheck === "limit" ? "quota.limit" : "quota.unavailable");
+      return;
+    }
     if (!packOperationGateRef.current.tryAcquire("compare")) return;
     const controller = new AbortController();
     scenarioAbortRef.current = controller;
@@ -708,6 +725,11 @@ export function PlannerApp() {
         );
         results.push({ method, result });
         setScenarioProgress(i + 1);
+      }
+      const usageCommit = await commitUsage("advanced");
+      if (usageCommit !== "allowed") {
+        setScenarioError(usageCommit === "limit" ? "quota.limit" : "quota.unavailable");
+        return;
       }
       setScenarioResults(results);
       setScenarioSignature(currentScenarioSignature);
@@ -865,7 +887,7 @@ export function PlannerApp() {
           <div className="config-heading"><span className="config-icon">03</span><div><h2>{t("planner.execution")}</h2><p>{t("planner.recalculateHint")}</p></div></div>
           <button type="button" className="btn btn-primary calculate-button" disabled={busy || scenarioBusy || !hasCompleteCargo || preflightWarnings.some((warning) => warning.code === "EQUIPMENT_RESTRICTION_OUT_OF_BOUNDS" || warning.code === "DOOR_CARGO_NO_ORIENTATION_FITS")} onClick={() => void calculate()}>{busy ? t("planner.calculating") : t("btn.calculatePlan")}</button>
           {busy ? <button type="button" className="btn btn-ghost" onClick={() => packAbortRef.current?.abort()}>{t("btn.cancel")}</button> : null}
-          {planError ? <p className="result-unplaced" role="alert">{planError === "planner.noCargoToPlan" ? t(planError) : `${t("planner.calculationError")}: ${td(planError).replace("{max}", String(TECH_LIMITS.maxExpandedPackingItems))}`}</p> : null}
+          {planError ? <p className="result-unplaced" role="alert">{planError === "planner.noCargoToPlan" ? t(planError) : planError === "quota.limit" ? (locale.startsWith("es") ? "Llegaste al límite diario del plan gratuito. Inicia sesión para ampliar el cupo o cambia a Web Pro." : "You reached the free plan’s daily limit. Sign in for a higher allowance or upgrade to Web Pro.") : planError === "quota.unavailable" ? (locale.startsWith("es") ? "No se pudo validar el cupo. Inténtalo de nuevo cuando el servicio esté disponible." : "The usage allowance could not be checked. Try again when the service is available.") : `${t("planner.calculationError")}: ${td(planError).replace("{max}", String(TECH_LIMITS.maxExpandedPackingItems))}`}</p> : null}
           {state.result ? <div className="run-result"><b>{state.result.placed} / {state.result.requested}</b><span>{t("planner.placed")}</span><span className={state.result.unplaced ? "result-unplaced" : "result-ok"}>{state.result.unplaced} {t("planner.unplaced")}</span></div> : <p className="quiet-copy">{t("planner.emptyHint")}</p>}
           {state.result && state.plan.planningMode === "equal_quantity_fcl" && equalFclQty != null ? <p className={equalFclQty ? "units-note" : "result-unplaced"} role="status">
             {equalFclQty ? `${t("planner.equalFclResult")}: ${equalFclQty}` : t("planner.equalFclNoFit")}
@@ -1192,7 +1214,7 @@ export function PlannerApp() {
           {scenarioBusy ? <span role="status">{t("scenario.progress")}: {scenarioProgress}/{SHIPPED_PACKING_METHODS.length}</span> : null}
           {scenarioBusy ? <button type="button" className="btn btn-ghost" onClick={() => scenarioAbortRef.current?.abort()}>{t("btn.cancel")}</button> : null}
           {state.plan.planningMode !== "standard" ? <span className="quiet-copy">{t("scenario.standardOnly")}</span> : null}
-          {scenarioError ? <span className="result-unplaced" role="alert">{t("scenario.error")}: {td(scenarioError)}</span> : null}
+          {scenarioError ? <span className="result-unplaced" role="alert">{scenarioError === "quota.limit" ? (locale.startsWith("es") ? "Llegaste al límite diario de optimización avanzada del plan gratuito." : "You reached the free plan’s daily advanced optimization limit.") : scenarioError === "quota.unavailable" ? (locale.startsWith("es") ? "No se pudo validar el cupo. Inténtalo de nuevo cuando el servicio esté disponible." : "The usage allowance could not be checked. Try again when the service is available.") : `${t("scenario.error")}: ${td(scenarioError)}`}</span> : null}
         </div>
         {scenarioResults ? <>
           {scenarioSignature !== currentScenarioSignature ? <p className="mt-3 text-sm text-amber-800" role="status">{t("scenario.stale")}</p> : null}

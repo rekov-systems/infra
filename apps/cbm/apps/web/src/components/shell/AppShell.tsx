@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LOCALES, LocaleProvider, useLocale } from "./locale";
+import { FreeAdPlacements } from "@/components/ads/Adsterra";
 
 const PRIMARY_LINKS = [
   { href: "/cbm-calculator", key: "nav.calculator" },
@@ -111,6 +112,7 @@ export function AppShell({ children, initialLocale }: { children: React.ReactNod
       <div className="app-shell">
         <Bar />
         <div className="app-main">{children}</div>
+        <FreeAdPlacements />
       </div>
     </LocaleProvider>
   );

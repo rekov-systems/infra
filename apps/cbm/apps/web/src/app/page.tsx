@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useLocale } from "@/components/shell/locale";
+import { PlanPreview } from "@/components/marketing/PlanPreview";
 
 const tools = [
   ["/cbm-calculator", "nav.calculator", "01"],
@@ -46,6 +47,8 @@ export default function HomePage() {
       </div>
     </section>
 
+    <PlanPreview />
+
     <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-20" aria-labelledby="workflow-title">
       <div className="flex flex-wrap items-end justify-between gap-5 border-b border-slate-200 pb-6">
         <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">{es ? "Un flujo de trabajo práctico" : "A practical workflow"}</p><h2 id="workflow-title" className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">{es ? "De las medidas al plan." : "From dimensions to a plan."}</h2></div>
@@ -63,8 +66,8 @@ export default function HomePage() {
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-12 sm:px-8 md:grid-cols-[1fr_2fr] md:items-center">
         <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">{es ? "Estado del producto" : "Product status"}</p><h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">{es ? "Empieza en la web, sin promesas confusas." : "Start on the web. No guesswork."}</h2></div>
         <div className="grid gap-5 sm:grid-cols-2">
-          <div className="border-l-2 border-emerald-700 pl-4"><p className="text-sm font-semibold text-slate-950">{es ? "Disponible ahora" : "Available now"}</p><p className="mt-1 text-sm leading-6 text-slate-600">{es ? "Calculadoras, planificador, herramientas y proyectos locales en el navegador." : "Calculators, planner, tools and browser-local projects."}</p></div>
-          <div className="border-l-2 border-amber-600 pl-4"><p className="text-sm font-semibold text-slate-950">{es ? "En preparación" : "In progress"}</p><p className="mt-1 text-sm leading-6 text-slate-600">{es ? "Cuentas con sincronización en la nube y los instaladores de escritorio. Todavía no están habilitados para compra." : "Cloud-synced accounts and desktop installers. They are not available for purchase yet."}</p></div>
+          <div className="border-l-2 border-emerald-700 pl-4"><p className="text-sm font-semibold text-slate-950">{es ? "Web disponible" : "Web available"}</p><p className="mt-1 text-sm leading-6 text-slate-600">{es ? "Calculadoras y planificador gratuitos. Con cuenta puedes sincronizar 10 proyectos; Web Pro amplía el límite a 200 y quita la publicidad." : "Free calculators and planning. Accounts sync 10 projects; Web Pro raises the limit to 200 and removes advertising."}</p></div>
+          <div className="border-l-2 border-amber-600 pl-4"><p className="text-sm font-semibold text-slate-950">{es ? "Desktop en preparación" : "Desktop in progress"}</p><p className="mt-1 text-sm leading-6 text-slate-600">{es ? "La licencia perpetua se cobra por instalación. Los instaladores todavía no están publicados." : "The perpetual license is sold per installation. Installers are not published yet."}</p></div>
         </div>
       </div>
     </section>

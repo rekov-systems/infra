@@ -1,5 +1,6 @@
 import { findAccountSession } from "@/lib/account-store";
 import type { AccountUser } from "@/lib/account-store";
+import { cloudApiReady } from "@/lib/cloud-api";
 
 export const SESSION_COOKIE = "cbm_session";
 
@@ -17,5 +18,5 @@ export async function getRequestUser(request: Request): Promise<AccountUser | nu
 }
 
 export function accountStorageReady() {
-  return Boolean(process.env.DATABASE_URL?.trim()) && (process.env.SESSION_SECRET ?? "").length >= 32;
+  return cloudApiReady();
 }

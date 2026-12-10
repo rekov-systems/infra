@@ -63,6 +63,7 @@ async function products(env) {
 }
 
 async function createCheckout(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
   if (!env.CREEM_API_KEY) return json({ error: "BILLING_NOT_CONFIGURED" }, 503);
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > 8192) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
@@ -70,8 +71,10 @@ async function createCheckout(request, env) {
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const productId = typeof body?.productId === "string" ? body.productId : "";
+  const userId = request.headers.get("x-cbm-owner-id") ?? "";
+  const account = userId ? await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(userId).first() : null;
   const units = body?.units === undefined ? 1 : body.units;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !productIds(env).includes(productId) || !Number.isInteger(units) || units < 1 || units > 100) {
+  if (!account || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email !== String(account.email).toLowerCase() || !productIds(env).includes(productId) || !Number.isInteger(units) || units < 1 || units > 100) {
     return json({ error: "INVALID_CHECKOUT_REQUEST" }, 400);
   }
   let product;
@@ -81,8 +84,8 @@ async function createCheckout(request, env) {
   if (product.billing_type === "onetime" && product.id !== productId) return json({ error: "PRODUCT_MISMATCH" }, 400);
   const orderRef = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO cbm_checkout_orders (order_ref, creem_product_id, customer_email, units, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`)
-    .bind(orderRef, productId, email, units, now, now).run();
+  await env.DB.prepare(`INSERT INTO cbm_checkout_orders (order_ref, creem_product_id, customer_email, units, status, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`)
+    .bind(orderRef, productId, email, units, now, now, userId).run();
   try {
     const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/checkouts`, {
       method: "POST",
@@ -93,7 +96,7 @@ async function createCheckout(request, env) {
         request_id: orderRef,
         customer: { email },
         success_url: `${env.APP_ORIGIN}/pricing?checkout=returned&order=${encodeURIComponent(orderRef)}`,
-        metadata: { orderRef, productId },
+        metadata: { orderRef, productId, userId },
       }),
     });
     const checkout = await response.json().catch(() => null);
@@ -154,15 +157,17 @@ async function creemWebhook(request, env) {
   if (event.eventType === "checkout.completed" && typeof orderRef === "string") {
     const order = object.order ?? {};
     const email = object.customer?.email ?? order.customer?.email ?? null;
-    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = COALESCE(?, checkout_id), creem_order_id = ?, customer_email = COALESCE(?, customer_email), units = COALESCE(?, units), amount = ?, currency = ?, status = 'paid', updated_at = ? WHERE order_ref = ?`)
-      .bind(object.id ?? null, typeof order.id === "string" ? order.id : null, email, Number.isInteger(object.units) ? object.units : null, Number.isInteger(order.amount) ? order.amount : null, typeof order.currency === "string" ? order.currency : null, now, orderRef).run();
+    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = COALESCE(?, checkout_id), creem_order_id = ?, customer_email = COALESCE(?, customer_email), units = COALESCE(?, units), amount = ?, currency = ?, status = 'paid', updated_at = ?, user_id = COALESCE(user_id, (SELECT id FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1)) WHERE order_ref = ?`)
+      .bind(object.id ?? null, typeof order.id === "string" ? order.id : null, email, Number.isInteger(object.units) ? object.units : null, Number.isInteger(order.amount) ? order.amount : null, typeof order.currency === "string" ? order.currency : null, now, email, orderRef).run();
   } else if (["subscription.active", "subscription.paid", "subscription.update", "subscription.canceled", "subscription.expired", "subscription.paused", "subscription.unpaid"].includes(event.eventType)) {
     const product = object.product;
     const customer = object.customer;
     if (typeof object.id === "string" && typeof product?.id === "string") {
+      const matchedUser = typeof customer?.email === "string" ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(customer.email.toLowerCase()).first() : null;
+      const userId = typeof object.metadata?.userId === "string" ? object.metadata.userId : matchedUser?.id ?? null;
       const status = event.eventType === "subscription.expired" ? "expired" : (object.status ?? event.eventType.replace("subscription.", ""));
-      await env.DB.prepare(`INSERT INTO cbm_subscriptions (creem_subscription_id, creem_customer_id, creem_product_id, customer_email, status, current_period_end, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(creem_subscription_id) DO UPDATE SET creem_customer_id = excluded.creem_customer_id, creem_product_id = excluded.creem_product_id, customer_email = excluded.customer_email, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at`)
-        .bind(object.id, typeof customer?.id === "string" ? customer.id : null, product.id, typeof customer?.email === "string" ? customer.email.toLowerCase() : null, status, object.current_period_end_date ?? null, now).run();
+      await env.DB.prepare(`INSERT INTO cbm_subscriptions (creem_subscription_id, creem_customer_id, creem_product_id, customer_email, status, current_period_end, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(creem_subscription_id) DO UPDATE SET creem_customer_id = excluded.creem_customer_id, creem_product_id = excluded.creem_product_id, customer_email = excluded.customer_email, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at, user_id = COALESCE(excluded.user_id, cbm_subscriptions.user_id)`)
+        .bind(object.id, typeof customer?.id === "string" ? customer.id : null, product.id, typeof customer?.email === "string" ? customer.email.toLowerCase() : null, status, object.current_period_end_date ?? null, now, userId).run();
     }
   } else if (event.eventType === "refund.created" || event.eventType === "dispute.created") {
     const order = object.order;
@@ -218,6 +223,208 @@ async function deleteShare(token, ownerId, env) {
   return json({ ok: true });
 }
 
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function bytesToHex(value) { return [...value].map((byte) => byte.toString(16).padStart(2, "0")).join(""); }
+function hexToBytes(value) { return Uint8Array.from(value.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16)); }
+function newSessionToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+async function sha256(value) { return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)))); }
+async function derivePassword(password, saltHex) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: hexToBytes(saltHex), iterations: 310_000 }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+function safeCompare(a, b) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  return difference === 0;
+}
+async function accountRateLimit(request, env, scope, email = "") {
+  const ip = request.headers.get("x-cbm-client-ip") ?? request.headers.get("cf-connecting-ip") ?? "unknown";
+  const attemptKey = await sha256(`${env.CBM_INTERNAL_API_KEY}:${scope}:${ip}:${email}`);
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const row = await env.DB.prepare(`INSERT INTO cbm_auth_attempts (attempt_key, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT(attempt_key) DO UPDATE SET window_start = CASE WHEN cbm_auth_attempts.window_start <= ? THEN ? ELSE cbm_auth_attempts.window_start END, attempts = CASE WHEN cbm_auth_attempts.window_start <= ? THEN 1 ELSE cbm_auth_attempts.attempts + 1 END RETURNING attempts`)
+    .bind(attemptKey, now, now - windowMs, now, now - windowMs).first();
+  return Number(row?.attempts ?? 99) <= (scope === "register" ? 5 : 10);
+}
+async function accountAction(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const body = await request.json().catch(() => null);
+  const action = body?.action;
+  if (action === "logout") {
+    if (typeof body.sessionToken === "string") await env.DB.prepare(`DELETE FROM cbm_sessions WHERE token_hash = ?`).bind(await sha256(body.sessionToken)).run();
+    return json({ ok: true });
+  }
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length < 12 || password.length > 128) return json({ error: "INVALID_CREDENTIALS_FORMAT" }, 400);
+  if (action !== "login" && action !== "register") return json({ error: "INVALID_ACTION" }, 400);
+  if (!await accountRateLimit(request, env, action, email)) return json({ error: "AUTH_RATE_LIMITED" }, 429, { "retry-after": "900" });
+
+  let user;
+  if (action === "register") {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const saltHex = bytesToHex(salt);
+    const passwordHash = await derivePassword(password, saltHex);
+    const id = crypto.randomUUID();
+    const created = await env.DB.prepare(`INSERT INTO cbm_users (id, email, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING RETURNING id, email`)
+      .bind(id, email, saltHex, passwordHash, Date.now()).first();
+    if (!created) return json({ error: "AUTH_EMAIL_IN_USE" }, 409);
+    user = { id: created.id, email: created.email };
+  } else {
+    const row = await env.DB.prepare(`SELECT id, email, password_salt, password_hash FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first();
+    const salt = typeof row?.password_salt === "string" ? row.password_salt : "00000000000000000000000000000000";
+    const actual = await derivePassword(password, salt);
+    if (!row || !safeCompare(actual, String(row.password_hash))) return json({ error: "AUTH_INVALID_CREDENTIALS" }, 401);
+    user = { id: row.id, email: row.email };
+  }
+
+  await env.DB.prepare(`DELETE FROM cbm_sessions WHERE user_id = ?`).bind(user.id).run();
+  const token = newSessionToken();
+  const now = Date.now();
+  await env.DB.prepare(`INSERT INTO cbm_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`)
+    .bind(await sha256(token), user.id, now, now + SESSION_TTL_MS).run();
+  return json({ user, sessionToken: token, expiresAt: now + SESSION_TTL_MS }, 200, { "cache-control": "no-store" });
+}
+async function sessionUser(token, env) {
+  if (!token || !/^[A-Za-z0-9_-]{40,50}$/.test(token)) return null;
+  return env.DB.prepare(`SELECT u.id, u.email FROM cbm_sessions s JOIN cbm_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? LIMIT 1`)
+    .bind(await sha256(token), Date.now()).first();
+}
+async function accountSession(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const user = await sessionUser(request.headers.get("x-cbm-session-token"), env);
+  return json({ configured: true, user: user ? { id: user.id, email: user.email } : null }, 200, { "cache-control": "no-store" });
+}
+async function accountAccess(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
+  const user = await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first();
+  if (!user) return json({ error: "AUTH_REQUIRED" }, 401);
+  const [webProductId, desktopProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
+  const subscription = webProductId ? await env.DB.prepare(`SELECT status, current_period_end FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') ORDER BY updated_at DESC LIMIT 1`).bind(user.id, webProductId).first() : null;
+  const desktop = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(user.id, desktopProductId).first() : null;
+  const cloudProjects = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_cloud_projects WHERE user_id = ?`).bind(user.id).first();
+  const desktopInstallations = Number(desktop?.units ?? 0);
+  const cloudProjectLimit = subscription ? 200 : 10;
+  return json({ plan: subscription ? "web_pro" : desktopInstallations > 0 ? "desktop" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription && desktopInstallations === 0 }, 200, { "cache-control": "no-store" });
+}
+async function accountData(request, env, kind, id = "") {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
+  if (!ownerId || !(await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first())) return json({ error: "AUTH_REQUIRED" }, 401);
+  const method = request.method;
+  const body = method === "POST" || method === "PATCH" ? await request.json().catch(() => null) : null;
+  if (kind === "projects") {
+    if (method === "GET" && !id) {
+      const rows = await env.DB.prepare(`SELECT project_id AS id, name, tags, customer, updated_at AS updatedAt FROM cbm_cloud_projects WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000`).bind(ownerId).all();
+      return json({ projects: rows.results.map((row) => ({ ...row, tags: JSON.parse(row.tags || "[]") })) });
+    }
+    if (method === "GET" && id) {
+      const row = await env.DB.prepare(`SELECT project_id AS id, name, tags, customer, updated_at AS updatedAt, payload FROM cbm_cloud_projects WHERE user_id = ? AND project_id = ? LIMIT 1`).bind(ownerId, id).first();
+      return row ? json({ project: { ...row, tags: JSON.parse(row.tags || "[]") } }) : json({ error: "PROJECT_NOT_FOUND" }, 404);
+    }
+    if (method === "POST" && !id && body) {
+      const productId = (env.CREEM_PRODUCT_IDS ?? "").split(",")[0]?.trim();
+      const pro = productId ? Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(ownerId, productId).first()) : false;
+      const projectLimit = pro ? 200 : 10;
+      const saved = await env.DB.prepare(`INSERT INTO cbm_cloud_projects (user_id, project_id, name, tags, customer, updated_at, payload) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM cbm_cloud_projects WHERE user_id = ? AND project_id = ?) OR (SELECT COUNT(*) FROM cbm_cloud_projects WHERE user_id = ?) < ? ON CONFLICT(user_id, project_id) DO UPDATE SET name = excluded.name, tags = excluded.tags, customer = excluded.customer, updated_at = excluded.updated_at, payload = excluded.payload WHERE excluded.updated_at > cbm_cloud_projects.updated_at RETURNING project_id`)
+        .bind(ownerId, body.id, body.name, JSON.stringify(body.tags ?? []), body.customer ?? null, body.updatedAt, body.payload, ownerId, body.id, ownerId, projectLimit).first();
+      if (saved) return json({ ok: true });
+      const existing = await env.DB.prepare(`SELECT 1 FROM cbm_cloud_projects WHERE user_id = ? AND project_id = ?`).bind(ownerId, body.id).first();
+      if (existing) return json({ error: "PROJECT_VERSION_CONFLICT" }, 409);
+      const count = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_cloud_projects WHERE user_id = ?`).bind(ownerId).first();
+      return json({ error: "CLOUD_PROJECT_LIMIT", limit: projectLimit, count: Number(count?.count ?? 0) }, 403);
+    }
+    if (method === "PATCH" && id && body) {
+      const saved = await env.DB.prepare(`UPDATE cbm_cloud_projects SET tags = ?, updated_at = ? WHERE user_id = ? AND project_id = ? RETURNING project_id`)
+        .bind(JSON.stringify(body.tags ?? []), Date.now(), ownerId, id).first();
+      return saved ? json({ tags: body.tags }) : json({ error: "PROJECT_NOT_FOUND" }, 404);
+    }
+    if (method === "DELETE" && id) {
+      const deleted = await env.DB.prepare(`DELETE FROM cbm_cloud_projects WHERE user_id = ? AND project_id = ? RETURNING project_id`).bind(ownerId, id).first();
+      return deleted ? json({ ok: true }) : json({ error: "PROJECT_NOT_FOUND" }, 404);
+    }
+  }
+  if (kind === "scenarios") {
+    if (method === "GET" && !id) {
+      const rows = await env.DB.prepare(`SELECT scenario_id AS id, mode, label, rate_per_wm AS ratePerWM, rate_basis AS rateBasis, divisor, currency, saved_at AS savedAt, valid_from AS validFrom, valid_to AS validTo FROM cbm_tariff_scenarios WHERE user_id = ? ORDER BY saved_at DESC LIMIT 500`).bind(ownerId).all();
+      return json({ scenarios: rows.results });
+    }
+    if (method === "POST" && !id && body) {
+      const result = await env.DB.prepare(`INSERT INTO cbm_tariff_scenarios (user_id, scenario_id, mode, label, rate_per_wm, rate_basis, divisor, currency, saved_at, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, scenario_id) DO UPDATE SET mode = excluded.mode, label = excluded.label, rate_per_wm = excluded.rate_per_wm, rate_basis = excluded.rate_basis, divisor = excluded.divisor, currency = excluded.currency, saved_at = excluded.saved_at, valid_from = excluded.valid_from, valid_to = excluded.valid_to WHERE excluded.saved_at > cbm_tariff_scenarios.saved_at RETURNING scenario_id`)
+        .bind(ownerId, body.id, body.mode, body.label, body.ratePerWM, body.rateBasis, body.divisor, body.currency, body.savedAt, body.validFrom ?? null, body.validTo ?? null).first();
+      return result ? json({ ok: true }) : json({ error: "SCENARIO_VERSION_CONFLICT" }, 409);
+    }
+    if (method === "DELETE" && id) {
+      await env.DB.prepare(`DELETE FROM cbm_tariff_scenarios WHERE user_id = ? AND scenario_id = ?`).bind(ownerId, id).run();
+      return json({ ok: true });
+    }
+  }
+  if (kind === "quotes") {
+    if (method === "GET") {
+      const rows = await env.DB.prepare(`SELECT quote FROM cbm_freight_quotes WHERE user_id = ? ORDER BY saved_at DESC LIMIT 100`).bind(ownerId).all();
+      return json({ quotes: rows.results.map((row) => JSON.parse(row.quote)) });
+    }
+    if (method === "POST" && body?.quote) {
+      await env.DB.prepare(`INSERT INTO cbm_freight_quotes (user_id, quote_id, quote, saved_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, quote_id) DO UPDATE SET quote = excluded.quote, saved_at = excluded.saved_at`)
+        .bind(ownerId, body.quote.id, JSON.stringify(body.quote), body.quote.createdAt).run();
+      return json({ ok: true });
+    }
+    if (method === "DELETE" && id) {
+      await env.DB.prepare(`DELETE FROM cbm_freight_quotes WHERE user_id = ? AND quote_id = ?`).bind(ownerId, id).run();
+      return json({ ok: true });
+    }
+  }
+  return json({ error: "NOT_FOUND" }, 404);
+}
+async function consumeUsage(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const body = await request.json().catch(() => null);
+  const identity = typeof body?.identity === "string" ? body.identity : "";
+  const operation = body?.operation;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(identity) || !["planner", "advanced"].includes(operation)) return json({ error: "INVALID_USAGE_REQUEST" }, 400);
+  const owner = body.userId ? await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(body.userId).first() : null;
+  let pro = false;
+  if (owner) {
+    const webProductId = (env.CREEM_PRODUCT_IDS ?? "").split(",")[0]?.trim();
+    if (webProductId) pro = Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(owner.id, webProductId).first());
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const limit = pro ? Number.MAX_SAFE_INTEGER : operation === "planner" ? (owner ? 20 : 5) : (owner ? 5 : 1);
+  const identityKey = await sha256(`${env.CBM_INTERNAL_API_KEY}:${identity}`);
+  const current = await env.DB.prepare(`SELECT consumed FROM cbm_usage_daily WHERE identity_key = ? AND operation = ? AND usage_day = ?`).bind(identityKey, operation, day).first();
+  if (body.phase === "check") {
+    const consumed = Number(current?.consumed ?? 0);
+    return json({ allowed: pro || consumed < limit, operation, limit: pro ? null : limit, consumed, plan: pro ? "web_pro" : owner ? "free_account" : "guest" });
+  }
+  if (body.phase !== "commit") return json({ error: "INVALID_USAGE_PHASE" }, 400);
+  const row = await env.DB.prepare(`INSERT INTO cbm_usage_daily (identity_key, operation, usage_day, consumed) VALUES (?, ?, ?, 1) ON CONFLICT(identity_key, operation, usage_day) DO UPDATE SET consumed = cbm_usage_daily.consumed + 1 WHERE cbm_usage_daily.consumed < ? RETURNING consumed`)
+    .bind(identityKey, operation, day, limit).first();
+  if (!row) return json({ allowed: false, operation, limit, consumed: Number(current?.consumed ?? 0), plan: pro ? "web_pro" : owner ? "free_account" : "guest" }, 429);
+  return json({ allowed: true, operation, limit: pro ? null : limit, consumed: Number(row.consumed), plan: pro ? "web_pro" : owner ? "free_account" : "guest" });
+}
+async function desktopDownload(request, env, platform) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
+  const [, desktopProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
+  const account = ownerId ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first() : null;
+  if (!account) return json({ error: "AUTH_REQUIRED" }, 401);
+  const entitlement = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(ownerId, desktopProductId).first() : null;
+  if (Number(entitlement?.units ?? 0) < 1) return json({ error: "DESKTOP_LICENSE_REQUIRED" }, 403);
+  const keys = { "windows-x64": "releases/desktop/windows-x64/latest.exe", "linux-x64-appimage": "releases/desktop/linux-x64/latest.AppImage", "linux-x64-deb": "releases/desktop/linux-x64/latest.deb" };
+  const key = keys[platform];
+  if (!key) return json({ error: "UNSUPPORTED_PLATFORM" }, 400);
+  const object = await env.OBJECTS.get(key);
+  if (!object) return json({ error: "INSTALLER_NOT_PUBLISHED" }, 404);
+  return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType ?? "application/octet-stream", "content-disposition": `attachment; filename=\"${key.split("/").at(-1)}\"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -229,6 +436,14 @@ export default {
       try { return json({ products: await products(env) }, 200, { "cache-control": "public, max-age=300" }); }
       catch { return json({ error: "PRODUCTS_UNAVAILABLE" }, 502); }
     }
+    if (request.method === "POST" && url.pathname === "/v1/accounts/action") return accountAction(request, env);
+    if (request.method === "GET" && url.pathname === "/v1/accounts/session") return accountSession(request, env);
+    if (request.method === "GET" && url.pathname === "/v1/accounts/access") return accountAccess(request, env);
+    if (request.method === "POST" && url.pathname === "/v1/usage/consume") return consumeUsage(request, env);
+    const desktopDownloadMatch = url.pathname.match(/^\/v1\/desktop\/download\/([a-z0-9-]+)$/);
+    if (request.method === "GET" && desktopDownloadMatch) return desktopDownload(request, env, desktopDownloadMatch[1]);
+    const accountDataMatch = url.pathname.match(/^\/v1\/accounts\/(projects|scenarios|quotes)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
+    if (accountDataMatch) return accountData(request, env, accountDataMatch[1], accountDataMatch[2] ?? "");
     if (request.method === "POST" && url.pathname === "/v1/checkout") return createCheckout(request, env);
     if (request.method === "POST" && url.pathname === "/webhooks/creem") return creemWebhook(request, env);
     const licenseMatch = url.pathname.match(/^\/v1\/licenses\/(activate|validate|deactivate)$/);

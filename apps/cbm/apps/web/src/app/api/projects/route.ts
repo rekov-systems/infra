@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     if (!saved) return NextResponse.json({ error: "PROJECT_VERSION_CONFLICT" }, { status: 409 });
     return NextResponse.json({ project: { ...project, payload: undefined } });
   } catch (cause) {
+    if (cause instanceof Error && cause.message === "CLOUD_PROJECT_LIMIT") return NextResponse.json({ error: "CLOUD_PROJECT_LIMIT" }, { status: 403 });
     if (cause instanceof SyntaxError) return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400 });
     return NextResponse.json({ error: "PROJECT_STORAGE_UNAVAILABLE" }, { status: 503 });
   }
