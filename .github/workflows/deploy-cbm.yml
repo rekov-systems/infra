@@ -92,6 +92,27 @@ jobs:
         working-directory: apps/cbm/cloudflare
         run: npm ci --ignore-scripts
 
+      - name: Ensure CBM R2 buckets exist
+        working-directory: apps/cbm/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
+          PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
+        run: |
+          set -euo pipefail
+          ensure_bucket() {
+            local name="$1" config="$2"
+            if npx wrangler r2 bucket info "$name" --json --config "$config" >/dev/null 2>&1; then
+              echo "R2 bucket already exists: $name"
+            else
+              npx wrangler r2 bucket create "$name" --config "$config"
+            fi
+          }
+          ensure_bucket rekov-cbm-staging wrangler.staging.jsonc
+          if [[ "$PUBLISH_PRODUCTION" == true ]]; then
+            ensure_bucket rekov-cbm wrangler.jsonc
+          fi
+
       - name: Create or verify the two Creem test products
         working-directory: apps/cbm/cloudflare
         env:
