@@ -5,10 +5,8 @@ import { useEffect, useState } from "react";
 import { useLocale } from "@/components/shell/locale";
 import { projectMatchesSearch } from "@/lib/project-tags";
 import { getGuestShareOwnerKey } from "@/lib/guest-share-owner";
-import Link from "next/link";
 
 type User = { id: string; email: string };
-type Access = { plan: string; webProActive: boolean; cloudProjects: number; cloudProjectLimit: number; desktopInstallations: number };
 type CloudProject = Omit<LocalProject, "payload">;
 type OwnedShare = { token: string; createdAt: number; expiresAt?: number };
 
@@ -18,9 +16,7 @@ export function DashboardClient() {
   const [localProjects, setLocalProjects] = useState<LocalProject[]>([]);
   const [cloudProjects, setCloudProjects] = useState<CloudProject[]>([]);
   const [shares, setShares] = useState<OwnedShare[]>([]);
-  const [configured, setConfigured] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [access, setAccess] = useState<Access | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,12 +35,6 @@ export function DashboardClient() {
     if (shareResponse.ok) setShares((await shareResponse.json() as { shares?: OwnedShare[] }).shares ?? []);
   }
 
-  async function refreshAccess() {
-    const response = await fetch("/api/billing/access", { cache: "no-store" });
-    if (!response.ok) throw new Error("ACCESS_STATUS_UNAVAILABLE");
-    setAccess(await response.json() as Access);
-  }
-
   useEffect(() => {
     let active = true;
     void Promise.all([
@@ -53,10 +43,9 @@ export function DashboardClient() {
     ]).then(async ([local, auth]) => {
       if (!active) return;
       setLocalProjects(local);
-      setConfigured(auth.data.configured === true);
       setUser(auth.data.user ?? null);
       if (!auth.ok) setError("account.unavailable");
-      if (auth.data.user) await Promise.all([refreshCloud(), refreshAccess()]);
+      if (auth.data.user) await refreshCloud();
       else {
         const ownerKey = getGuestShareOwnerKey();
         const response = await fetch("/api/share", { cache: "no-store", headers: ownerKey ? { "x-share-owner-key": ownerKey } : {} });
@@ -196,15 +185,11 @@ export function DashboardClient() {
   return (
     <>
       <h1 className="page-title">{t("dashboard.title")}</h1>
-      <section className="card mt-4 p-4">
-        <h2 className="font-semibold">{es ? "Sesión" : "Session"}</h2>
-        {user ? <><p className="mt-2 text-sm">{es ? "Sesión activa" : "Signed in as"}: <strong>{user.email}</strong></p>{access ? <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 py-3 text-sm"><span>Plan: <strong>{access.webProActive ? "Web Pro" : access.desktopInstallations > 0 ? "Desktop + Web Free" : "Web Free"}</strong></span><span>{es ? "Proyectos nube" : "Cloud projects"}: <strong>{access.cloudProjects}/{access.cloudProjectLimit}</strong></span><span>{es ? "Instalaciones Desktop" : "Desktop installations"}: <strong>{access.desktopInstallations}</strong></span><button type="button" className="text-sm font-semibold underline underline-offset-4" onClick={() => void refreshAccess().catch(() => setError("ACCESS_STATUS_UNAVAILABLE"))}>{es ? "Validar compras" : "Refresh purchases"}</button></div> : null}<Link href="/account" className="mt-3 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Administrar cuenta" : "Manage account"} →</Link>{localProjects.length > 0 ? <div className="mt-3"><button className="btn btn-primary" type="button" disabled={busy} onClick={() => void syncLocalProjects()}>{t("dashboard.syncLocal")} ({localProjects.length})</button></div> : null}</> : <><p className="mt-2 text-sm text-slate-600">{es ? "Puedes usar el planificador sin cuenta. Inicia sesión solo para compras y sincronización." : "You can use the planner without an account. Sign in only for purchases and sync."}</p><Link href="/account" className="mt-3 inline-flex bg-slate-950 px-4 py-2 text-sm font-semibold text-white">{es ? "Iniciar sesión / Crear cuenta" : "Sign in / Create account"}</Link></>}
-        {!configured ? <p className="mt-2 text-sm text-slate-600">{t("account.notConfigured")}</p> : null}
-        {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error === "CLOUD_PROJECT_LIMIT" ? (locale.startsWith("es") ? "Tu plan gratuito permite 10 proyectos en la nube. Mejora a Web Pro para guardar hasta 200." : "Free includes 10 cloud projects. Upgrade to Web Pro for up to 200.") : td(error)}</p> : null}
-        {message ? <p className="mt-3 text-sm text-green-700" role="status">{td(message)}</p> : null}
-      </section>
       <h2 className="mt-6 font-semibold">{t("dashboard.savedTitle")}</h2>
       <p className="mt-2 text-sm text-slate-600">{t("dashboard.explanation")}</p>
+      {user && localProjects.length > 0 ? <button className="btn btn-primary mt-4" type="button" disabled={busy} onClick={() => void syncLocalProjects()}>{t("dashboard.syncLocal")} ({localProjects.length})</button> : null}
+      {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error === "CLOUD_PROJECT_LIMIT" ? (es ? "Tu plan gratuito permite 10 proyectos en la nube. Mejora a Web Pro para guardar hasta 200." : "Free includes 10 cloud projects. Upgrade to Web Pro for up to 200.") : td(error)}</p> : null}
+      {message ? <p className="mt-3 text-sm text-green-700" role="status">{td(message)}</p> : null}
       {loading ? <p className="mt-3 text-sm text-slate-600">{t("dashboard.loading")}</p> : null}
       {!loading && localProjects.length === 0 && cloudProjects.length === 0 ? <p className="mt-3 text-sm text-slate-600">{t("dashboard.empty")}</p> : null}
       <label className="form-field mt-4">{t("dashboard.search")}<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("dashboard.searchHint")} /></label>
