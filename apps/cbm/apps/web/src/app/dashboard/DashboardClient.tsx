@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocale } from "@/components/shell/locale";
 import { projectMatchesSearch } from "@/lib/project-tags";
 import { getGuestShareOwnerKey } from "@/lib/guest-share-owner";
+import Link from "next/link";
 
 type User = { id: string; email: string };
 type Access = { plan: string; webProActive: boolean; cloudProjects: number; cloudProjectLimit: number; desktopInstallations: number };
@@ -13,15 +14,13 @@ type OwnedShare = { token: string; createdAt: number; expiresAt?: number };
 
 export function DashboardClient() {
   const { t, td, locale  } = useLocale();
+  const es = locale.startsWith("es");
   const [localProjects, setLocalProjects] = useState<LocalProject[]>([]);
   const [cloudProjects, setCloudProjects] = useState<CloudProject[]>([]);
   const [shares, setShares] = useState<OwnedShare[]>([]);
   const [configured, setConfigured] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,32 +65,6 @@ export function DashboardClient() {
     }).catch(() => { if (active) setError("dashboard.readError"); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [t]);
-
-  async function accountAction(action: "login" | "register") {
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const response = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, email, password }) });
-      const data = await response.json() as { user?: User; error?: string };
-      if (!response.ok || !data.user) {
-        const key = data.error === "AUTH_RATE_LIMITED" ? "account.rateLimited" : data.error === "AUTH_INVALID_CREDENTIALS" ? "account.invalidLogin" : data.error === "INVALID_CREDENTIALS_FORMAT" ? "account.invalidFormat" : "account.unavailable";
-        throw new Error(key);
-      }
-      setUser(data.user); setShares([]); setPassword(""); setMessage(action === "register" ? "account.registered" : "account.loggedIn");
-      await Promise.all([refreshCloud(), refreshAccess()]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "account.unavailable"); }
-    finally { setBusy(false); }
-  }
-
-  async function logout() {
-    setBusy(true); setError("");
-    try { await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }); setUser(null); setAccess(null); setCloudProjects([]);
-      const ownerKey = getGuestShareOwnerKey();
-      const response = await fetch("/api/share", { cache: "no-store", headers: ownerKey ? { "x-share-owner-key": ownerKey } : {} });
-      if (response.ok) setShares((await response.json() as { shares?: OwnedShare[] }).shares ?? []);
-      setMessage("account.loggedOut"); }
-    catch { setError("account.unavailable"); }
-    finally { setBusy(false); }
-  }
 
   async function syncLocalProjects() {
     if (!user) return;
@@ -224,18 +197,9 @@ export function DashboardClient() {
     <>
       <h1 className="page-title">{t("dashboard.title")}</h1>
       <section className="card mt-4 p-4">
-        <h2 className="font-semibold">{t("account.title")}</h2>
-        {!configured ? <p className="mt-2 text-sm text-slate-600">{t("account.notConfigured")}</p> : user ? <>
-          <p className="mt-2 text-sm">{t("account.signedIn")}: <strong>{user.email}</strong></p>
-          {access ? <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 py-3 text-sm"><span>{locale.startsWith("es") ? "Plan" : "Plan"}: <strong>{access.webProActive ? "Web Pro" : access.desktopInstallations > 0 ? "Desktop + Web Free" : "Web Free"}</strong></span><span>{locale.startsWith("es") ? "Proyectos en nube" : "Cloud projects"}: <strong>{access.cloudProjects}/{access.cloudProjectLimit}</strong></span><span>{locale.startsWith("es") ? "Instalaciones Desktop" : "Desktop installations"}: <strong>{access.desktopInstallations}</strong></span><button type="button" className="text-sm font-semibold underline underline-offset-4" onClick={() => void refreshAccess().catch(() => setError("ACCESS_STATUS_UNAVAILABLE"))}>{locale.startsWith("es") ? "Actualizar acceso" : "Refresh access"}</button></div> : null}
-          <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void logout()}>{t("account.logout")}</button><button className="btn btn-primary" type="button" disabled={busy || localProjects.length === 0} onClick={() => void syncLocalProjects()}>{t("dashboard.syncLocal")} ({localProjects.length})</button></div>
-        </> : <>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <label className="form-field">{t("account.email")}<input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <label className="form-field">{t("account.password")}<input type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={12} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="text-xs text-slate-500">{t("account.passwordHint")}</span></label>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-primary" type="button" disabled={busy} onClick={() => void accountAction(registering ? "register" : "login")}>{t(registering ? "account.register" : "account.login")}</button><button className="btn btn-ghost" type="button" onClick={() => setRegistering((value) => !value)}>{t(registering ? "account.switchLogin" : "account.switchRegister")}</button></div>
-        </>}
+        <h2 className="font-semibold">{es ? "Sesión" : "Session"}</h2>
+        {user ? <><p className="mt-2 text-sm">{es ? "Sesión activa" : "Signed in as"}: <strong>{user.email}</strong></p>{access ? <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-200 py-3 text-sm"><span>Plan: <strong>{access.webProActive ? "Web Pro" : access.desktopInstallations > 0 ? "Desktop + Web Free" : "Web Free"}</strong></span><span>{es ? "Proyectos nube" : "Cloud projects"}: <strong>{access.cloudProjects}/{access.cloudProjectLimit}</strong></span><span>{es ? "Instalaciones Desktop" : "Desktop installations"}: <strong>{access.desktopInstallations}</strong></span><button type="button" className="text-sm font-semibold underline underline-offset-4" onClick={() => void refreshAccess().catch(() => setError("ACCESS_STATUS_UNAVAILABLE"))}>{es ? "Validar compras" : "Refresh purchases"}</button></div> : null}<Link href="/account" className="mt-3 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Administrar cuenta" : "Manage account"} →</Link>{localProjects.length > 0 ? <div className="mt-3"><button className="btn btn-primary" type="button" disabled={busy} onClick={() => void syncLocalProjects()}>{t("dashboard.syncLocal")} ({localProjects.length})</button></div> : null}</> : <><p className="mt-2 text-sm text-slate-600">{es ? "Puedes usar el planificador sin cuenta. Inicia sesión solo para compras y sincronización." : "You can use the planner without an account. Sign in only for purchases and sync."}</p><Link href="/account" className="mt-3 inline-flex bg-slate-950 px-4 py-2 text-sm font-semibold text-white">{es ? "Iniciar sesión / Crear cuenta" : "Sign in / Create account"}</Link></>}
+        {!configured ? <p className="mt-2 text-sm text-slate-600">{t("account.notConfigured")}</p> : null}
         {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error === "CLOUD_PROJECT_LIMIT" ? (locale.startsWith("es") ? "Tu plan gratuito permite 10 proyectos en la nube. Mejora a Web Pro para guardar hasta 200." : "Free includes 10 cloud projects. Upgrade to Web Pro for up to 200.") : td(error)}</p> : null}
         {message ? <p className="mt-3 text-sm text-green-700" role="status">{td(message)}</p> : null}
       </section>

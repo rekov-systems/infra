@@ -260,6 +260,22 @@ async function accountAction(request, env) {
     if (typeof body.sessionToken === "string") await env.DB.prepare(`DELETE FROM cbm_sessions WHERE token_hash = ?`).bind(await sha256(body.sessionToken)).run();
     return json({ ok: true });
   }
+  if (action === "delete") {
+    const user = await sessionUser(body.sessionToken, env);
+    if (!user) return json({ error: "AUTH_REQUIRED" }, 401);
+    const [webProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
+    const activeSubscription = webProductId ? await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(user.id, webProductId).first() : null;
+    if (activeSubscription) return json({ error: "CANCEL_SUBSCRIPTION_FIRST" }, 409);
+    const shares = await env.DB.prepare(`SELECT object_key FROM cbm_shares WHERE owner_id = ?`).bind(user.id).all();
+    for (const share of shares.results) await env.OBJECTS.delete(share.object_key);
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM cbm_shares WHERE owner_id = ?`).bind(user.id),
+      env.DB.prepare(`UPDATE cbm_checkout_orders SET user_id = NULL, customer_email = NULL WHERE user_id = ?`).bind(user.id),
+      env.DB.prepare(`UPDATE cbm_subscriptions SET user_id = NULL, customer_email = NULL, creem_customer_id = NULL WHERE user_id = ?`).bind(user.id),
+      env.DB.prepare(`DELETE FROM cbm_users WHERE id = ?`).bind(user.id),
+    ]);
+    return json({ ok: true });
+  }
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length < 12 || password.length > 128) return json({ error: "INVALID_CREDENTIALS_FORMAT" }, 400);
@@ -313,6 +329,29 @@ async function accountAccess(request, env) {
   const desktopInstallations = Number(desktop?.units ?? 0);
   const cloudProjectLimit = subscription ? 200 : 10;
   return json({ plan: subscription ? "web_pro" : desktopInstallations > 0 ? "desktop" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription && desktopInstallations === 0 }, 200, { "cache-control": "no-store" });
+}
+async function accountOrderStatus(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
+  const body = await request.json().catch(() => null);
+  const orderRef = typeof body?.orderRef === "string" ? body.orderRef : "";
+  if (!ownerId || !/^[0-9a-f-]{36}$/i.test(orderRef)) return json({ error: "INVALID_ORDER_REFERENCE" }, 400);
+  const order = await env.DB.prepare(`SELECT status, units, creem_product_id FROM cbm_checkout_orders WHERE order_ref = ? AND user_id = ? LIMIT 1`).bind(orderRef, ownerId).first();
+  if (!order) return json({ error: "ORDER_NOT_FOUND" }, 404);
+  return json({ status: order.status, units: Number(order.units ?? 1), productType: order.creem_product_id === (env.CREEM_PRODUCT_IDS ?? "").split(",")[1]?.trim() ? "desktop" : "web" }, 200, { "cache-control": "no-store" });
+}
+async function customerBillingPortal(request, env) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
+  const subscription = await env.DB.prepare(`SELECT creem_customer_id FROM cbm_subscriptions WHERE user_id = ? AND creem_customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1`).bind(ownerId).first();
+  if (!subscription?.creem_customer_id) return json({ error: "BILLING_CUSTOMER_NOT_FOUND" }, 404);
+  const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/customers/billing`, {
+    method: "POST", headers: { "x-api-key": env.CREEM_API_KEY, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ customer_id: subscription.creem_customer_id }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || typeof payload?.customer_portal_link !== "string") return json({ error: "BILLING_PORTAL_UNAVAILABLE" }, 502);
+  return json({ portalUrl: payload.customer_portal_link }, 200, { "cache-control": "no-store" });
 }
 async function accountData(request, env, kind, id = "") {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
@@ -439,6 +478,8 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/accounts/action") return accountAction(request, env);
     if (request.method === "GET" && url.pathname === "/v1/accounts/session") return accountSession(request, env);
     if (request.method === "GET" && url.pathname === "/v1/accounts/access") return accountAccess(request, env);
+    if (request.method === "POST" && url.pathname === "/v1/accounts/order-status") return accountOrderStatus(request, env);
+    if (request.method === "POST" && url.pathname === "/v1/customers/billing") return customerBillingPortal(request, env);
     if (request.method === "POST" && url.pathname === "/v1/usage/consume") return consumeUsage(request, env);
     const desktopDownloadMatch = url.pathname.match(/^\/v1\/desktop\/download\/([a-z0-9-]+)$/);
     if (request.method === "GET" && desktopDownloadMatch) return desktopDownload(request, env, desktopDownloadMatch[1]);
