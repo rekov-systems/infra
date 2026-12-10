@@ -10,6 +10,7 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/ packages/
 RUN pnpm install --frozen-lockfile
 COPY apps/web/ apps/web/
+RUN mkdir -p apps/web/public
 RUN pnpm --filter @cbm/web build
 
 FROM node:22-alpine AS runtime
