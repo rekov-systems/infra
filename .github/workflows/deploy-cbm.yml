@@ -76,6 +76,7 @@ jobs:
             -backend-config="skip_s3_checksum=true" \
             -backend-config="use_path_style=true"
           echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+          echo "CONTABO_IP=$(terraform -chdir=terraform output -raw contabo_supabase_public_ip)" >> "$GITHUB_ENV"
           umask 077
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
@@ -143,6 +144,10 @@ jobs:
           npx wrangler deploy --config wrangler.staging.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_TEST_PRODUCT_IDS"
 
       - name: Provision the staging hostname in existing Cloudflare DNS
+        env:
+          TF_VAR_cloudflare_root_domain: ${{ env.CLOUDFLARE_ROOT_DOMAIN }}
+          TF_VAR_contabo_public_ip: ${{ env.CONTABO_IP }}
+          TF_VAR_ssh_public_key: ${{ env.OCI_NEXT_SSH_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
@@ -203,6 +208,10 @@ jobs:
 
       - name: Provision the production hostname in existing Cloudflare DNS
         if: ${{ inputs.publish_production }}
+        env:
+          TF_VAR_cloudflare_root_domain: ${{ env.CLOUDFLARE_ROOT_DOMAIN }}
+          TF_VAR_contabo_public_ip: ${{ env.CONTABO_IP }}
+          TF_VAR_ssh_public_key: ${{ env.OCI_NEXT_SSH_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
