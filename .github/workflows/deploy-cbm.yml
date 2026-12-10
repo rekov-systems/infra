@@ -46,7 +46,7 @@ jobs:
           PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
         run: |
           set -euo pipefail
-          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_WEBHOOK_SECRET CREEM_TEST_PRODUCT_IDS)
+          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_WEBHOOK_SECRET)
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             required+=(CBM_INTERNAL_API_TOKEN CREEM_API_KEY CREEM_WEBHOOK_SECRET CREEM_PRODUCT_IDS)
           fi
@@ -55,7 +55,6 @@ jobs:
           done
           [[ ${#CBM_SESSION_SECRET} -ge 32 ]]
           [[ ${#CBM_STAGING_INTERNAL_API_TOKEN} -ge 32 ]]
-          [[ ${#CREEM_TEST_PRODUCT_IDS} -gt 5 ]]
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             [[ ${#CBM_INTERNAL_API_TOKEN} -ge 32 ]]
             [[ ${#CREEM_PRODUCT_IDS} -gt 5 ]]
@@ -90,6 +89,20 @@ jobs:
         working-directory: apps/cbm/cloudflare
         run: npm ci --ignore-scripts
 
+      - name: Create or verify the two Creem test products
+        working-directory: apps/cbm/cloudflare
+        env:
+          CREEM_TEST_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/ensure-test-products.mjs > "$RUNNER_TEMP/creem-test-products.json"
+          product_ids="$(jq -er '.productIds | join(",")' "$RUNNER_TEMP/creem-test-products.json")"
+          echo "CREEM_TEST_PRODUCT_IDS=$product_ids" >> "$GITHUB_ENV"
+          {
+            echo '### Creem test catalog'
+            jq -r '.products[] | "- " + .name + ": " + .currency + " " + ((.price / 100) | tostring) + " (" + .billing_type + ") — `" + .id + "`"' "$RUNNER_TEMP/creem-test-products.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Stage Worker, database, object store, and signed Creem webhook
         working-directory: apps/cbm/cloudflare
         env:
@@ -118,9 +131,9 @@ jobs:
           CBM_INTERNAL_API_TOKEN: ${{ env.CBM_STAGING_INTERNAL_API_TOKEN }}
           CBM_CREEM_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
           CBM_CREEM_WEBHOOK_SECRET: ${{ env.CREEM_TEST_WEBHOOK_SECRET }}
-          CBM_CREEM_PRODUCT_IDS: ${{ env.CREEM_TEST_PRODUCT_IDS }}
         run: |
           set -euo pipefail
+          export CBM_CREEM_PRODUCT_IDS="$CREEM_TEST_PRODUCT_IDS"
           export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
           export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"

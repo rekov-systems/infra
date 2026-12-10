@@ -70,18 +70,26 @@ async function createCheckout(request, env) {
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const productId = typeof body?.productId === "string" ? body.productId : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !productIds(env).includes(productId)) {
+  const units = body?.units === undefined ? 1 : body.units;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !productIds(env).includes(productId) || !Number.isInteger(units) || units < 1 || units > 100) {
     return json({ error: "INVALID_CHECKOUT_REQUEST" }, 400);
   }
+  let product;
+  try { product = await creem(`products?product_id=${encodeURIComponent(productId)}`, env); }
+  catch { return json({ error: "PRODUCT_UNAVAILABLE" }, 502); }
+  if (product.billing_type === "recurring" && units !== 1) return json({ error: "SUBSCRIPTION_UNITS_MUST_BE_ONE" }, 400);
+  if (product.billing_type === "onetime" && product.id !== productId) return json({ error: "PRODUCT_MISMATCH" }, 400);
   const orderRef = crypto.randomUUID();
-  await env.DB.prepare(`INSERT INTO cbm_checkout_orders (order_ref, creem_product_id, customer_email, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)`)
-    .bind(orderRef, productId, email, now, now).run();
+  const now = Date.now();
+  await env.DB.prepare(`INSERT INTO cbm_checkout_orders (order_ref, creem_product_id, customer_email, units, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)`)
+    .bind(orderRef, productId, email, units, now, now).run();
   try {
     const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/checkouts`, {
       method: "POST",
       headers: { "x-api-key": env.CREEM_API_KEY, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         product_id: productId,
+        units,
         request_id: orderRef,
         customer: { email },
         success_url: `${env.APP_ORIGIN}/pricing?checkout=returned&order=${encodeURIComponent(orderRef)}`,
@@ -146,8 +154,8 @@ async function creemWebhook(request, env) {
   if (event.eventType === "checkout.completed" && typeof orderRef === "string") {
     const order = object.order ?? {};
     const email = object.customer?.email ?? order.customer?.email ?? null;
-    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = COALESCE(?, checkout_id), creem_order_id = ?, customer_email = COALESCE(?, customer_email), amount = ?, currency = ?, status = 'paid', updated_at = ? WHERE order_ref = ?`)
-      .bind(object.id ?? null, typeof order.id === "string" ? order.id : null, email, Number.isInteger(order.amount) ? order.amount : null, typeof order.currency === "string" ? order.currency : null, now, orderRef).run();
+    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = COALESCE(?, checkout_id), creem_order_id = ?, customer_email = COALESCE(?, customer_email), units = COALESCE(?, units), amount = ?, currency = ?, status = 'paid', updated_at = ? WHERE order_ref = ?`)
+      .bind(object.id ?? null, typeof order.id === "string" ? order.id : null, email, Number.isInteger(object.units) ? object.units : null, Number.isInteger(order.amount) ? order.amount : null, typeof order.currency === "string" ? order.currency : null, now, orderRef).run();
   } else if (["subscription.active", "subscription.paid", "subscription.update", "subscription.canceled", "subscription.expired", "subscription.paused", "subscription.unpaid"].includes(event.eventType)) {
     const product = object.product;
     const customer = object.customer;
