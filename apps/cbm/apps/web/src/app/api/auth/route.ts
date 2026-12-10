@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       method: "POST", headers: { "content-type": "application/json", "x-cbm-client-ip": request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? "unknown" }, body: JSON.stringify(payload),
     });
     const result = await upstream.json().catch(() => ({})) as { user?: { id: string; email: string }; sessionToken?: string; error?: string };
-    const response = NextResponse.json({ user: result.user, error: result.error, ok: upstream.ok && body.action === "logout" ? true : undefined }, { status: upstream.status, headers: { "cache-control": "no-store" } });
+    const response = NextResponse.json({ user: result.user, error: result.error, ok: upstream.ok && (body.action === "logout" || body.action === "delete") ? true : undefined }, { status: upstream.status, headers: { "cache-control": "no-store" } });
     if ((body.action === "logout" || body.action === "delete") && upstream.ok) response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
     else if (upstream.ok && typeof result.sessionToken === "string") setSessionCookie(response, result.sessionToken, COOKIE_TTL_SECONDS);
     return response;
