@@ -5,7 +5,7 @@ El código original se conserva dentro de `apps/cbm`; los archivos locales (`.en
 ## Topología prevista
 
 - Web Next.js en el OCI existente, detrás del Caddy de ChatterMate. Comparte las redes existentes y no publica un puerto de producción.
-- Prueba de staging temporal en el mismo host, en `staging.cbm.rekov.co`; el contenedor solo expone su puerto dentro de la red Docker compartida y usa recursos Cloudflare/Creem separados.
+- Staging está desplegado en el mismo host, en `staging.cbm.rekov.co`; el contenedor solo expone su puerto dentro de la red Docker compartida y usa recursos Cloudflare/Creem separados.
 - `api-staging.cbm.rekov.co` y `api.cbm.rekov.co` son Workers con D1 y un bucket R2 privado cada uno. Los entornos mantienen datos y llaves Creem separados.
 - `cbm.rekov.co` y `staging.cbm.rekov.co` llegan al Caddy del host OCI. No se instala otro proxy ni se abre un puerto público adicional. Staging se retira al terminar su validación.
 - Los snapshots compartidos existentes pasan a D1 (índice, propietario y caducidad) y R2 (contenido). La web llama el Worker desde sus rutas Next; la clave entre servicios nunca llega al navegador.
@@ -26,7 +26,9 @@ Registrar en Creem un webhook para `https://api-staging.cbm.rekov.co/webhooks/cr
 ## Estado pendiente
 
 - El Worker registra checkouts, pagos, suscripciones, reembolsos y disputas, y retransmite activación/validación/desactivación de licencias a Creem. La entrega de claves depende de activar la función de licencias y el correo en cada producto Creem; CBM aún no incluye la app de escritorio Tauri ni su interfaz de activación.
-- La autenticación y sincronización de cuentas/proyectos existentes aún dependen de PostgreSQL; D1 ya aloja enlaces compartidos y registros comerciales.
-- No se ha creado ni desplegado ningún recurso de Cloudflare ni se ha modificado el DNS de producción. Este entorno no tiene sesión de Cloudflare.
-- El despliegue OCI no se ejecuta hasta que la acción tenga los secretos/variables de ambos entornos y el proyecto se publique en el remoto usado por GitHub Actions.
+- El staging web y el Worker de staging están desplegados y responden por Cloudflare. Producción (`cbm.rekov.co` y `api.cbm.rekov.co`) no se ha publicado.
+- La autenticación actual es código propio, no Better Auth. El endpoint de staging `/api/auth` responde `configured:false`: falta `CBM_DATABASE_URL`, así que no hay registro, inicio de sesión ni sincronización cloud funcionales allí. Los proyectos locales en el navegador siguen funcionando.
+- No hay aplicación Tauri ni instaladores `.exe`, `.msi`, `.AppImage` o `.deb` en el repositorio. El producto Desktop de Creem está configurado como checkout de staging, pero no debe venderse hasta entregar instaladores y activación verificable.
+- El checkout de Creem en staging está en modo de prueba; se comprobó la creación de una sesión de checkout, no un pago real ni la concesión completa de acceso.
+- Staging se puede retirar después de validar el lanzamiento. La producción y su DNS permanecen separados.
 - Los productos de producción no se crean automáticamente. El catálogo de pruebas usa USD 14,99/mes para Web Pro y USD 499 por instalación Desktop, de acuerdo con los valores elegidos en la conversación.
