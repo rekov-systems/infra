@@ -58,7 +58,7 @@ if (configuredIds.length) {
   if (web.price !== 1499 || web.currency !== "USD" || web.billing_period !== "every-month") {
     throw new Error(`Web Pro must be USD 14.99/month; Creem reports ${web.currency} ${Number(web.price) / 100} (${web.billing_type} ${web.billing_period ?? ""}).`);
   }
-  if (desktop.price !== 49900 || desktop.currency !== "USD" || desktop.billing_period != null) {
+  if (desktop.price !== 49900 || desktop.currency !== "USD" || (desktop.billing_period != null && desktop.billing_period !== "once")) {
     throw new Error(`Desktop must be a USD 499 one-time product; Creem reports ${desktop.currency} ${Number(desktop.price) / 100} (${desktop.billing_type} ${desktop.billing_period ?? ""}).`);
   }
   products = [web, desktop];
