@@ -46,7 +46,7 @@ jobs:
           PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
         run: |
           set -euo pipefail
-          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_WEBHOOK_SECRET)
+          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_PRODUCT_IDS CREEM_TEST_WEBHOOK_SECRET)
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             required+=(CBM_INTERNAL_API_TOKEN CREEM_API_KEY CREEM_WEBHOOK_SECRET CREEM_PRODUCT_IDS)
           fi
@@ -55,6 +55,8 @@ jobs:
           done
           [[ ${#CBM_SESSION_SECRET} -ge 32 ]]
           [[ ${#CBM_STAGING_INTERNAL_API_TOKEN} -ge 32 ]]
+          IFS=, read -r -a test_product_ids <<< "$CREEM_TEST_PRODUCT_IDS"
+          [[ ${#test_product_ids[@]} -eq 2 && "${test_product_ids[0]}" =~ ^prod_[A-Za-z0-9]+$ && "${test_product_ids[1]}" =~ ^prod_[A-Za-z0-9]+$ && "${test_product_ids[0]}" != "${test_product_ids[1]}" ]] || { echo 'CREEM_TEST_PRODUCT_IDS must contain two distinct test product IDs separated by a comma.' >&2; exit 1; }
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             [[ ${#CBM_INTERNAL_API_TOKEN} -ge 32 ]]
             [[ ${#CREEM_PRODUCT_IDS} -gt 5 ]]
@@ -94,6 +96,7 @@ jobs:
         working-directory: apps/cbm/cloudflare
         env:
           CREEM_TEST_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
+          CREEM_TEST_PRODUCT_IDS: ${{ env.CREEM_TEST_PRODUCT_IDS }}
         run: |
           set -euo pipefail
           node scripts/ensure-test-products.mjs > "$RUNNER_TEMP/creem-test-products.json"
