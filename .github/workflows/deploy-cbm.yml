@@ -184,8 +184,8 @@ jobs:
       - name: Verify staging product catalog and Creem test checkout
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error https://api-staging.cbm.rekov.co/health >/dev/null
-          curl --fail --silent --show-error https://staging.cbm.rekov.co/api/billing/products | jq -e '.products | type == "array" and length > 0' >/dev/null
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://api-staging.cbm.rekov.co/health | jq -e '.ok == true and .service == "cbm-cloud"' >/dev/null
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://staging.cbm.rekov.co/api/billing/products | jq -e '(.products | length == 2) and any(.products[]; .price == 1499 and .billingType == "recurring" and .billingPeriod == "every-month") and any(.products[]; .price == 49900 and .billingType == "onetime" and .billingPeriod == "once")' >/dev/null
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
             -H 'content-type: application/json' \
             --data "$(jq -n --arg productId "${CREEM_TEST_PRODUCT_IDS%%,*}" --arg email 'cbm-staging-checkout@rekov.co' '{productId:$productId,email:$email}')" \
