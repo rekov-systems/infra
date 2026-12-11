@@ -204,6 +204,11 @@ STALWART_DNS_ZONE_FILE=/opt/rekov/stalwart-oci/dns-zone-file.txt \
 python3 /opt/rekov/stalwart-oci/configure-stalwart.py provision
 rm -f /opt/rekov/stalwart-oci/migration.override.yml
 docker compose --project-name rekov-stalwart-oci -f /opt/rekov/stalwart-oci/docker-compose.yml up -d
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error --max-time 3 https://mail.rekov.co/healthz/live >/dev/null 2>&1; then break; fi
+  [[ "$attempt" != 60 ]] || { echo 'OCI Stalwart did not become ready after removing the temporary recovery credential.' >&2; exit 13; }
+  sleep 3
+done
 set_mail_route 127.0.0.1
 account_inventory > "$work/restored-accounts"
 diff -u "$work/source-accounts" "$work/restored-accounts" >/dev/null || {
