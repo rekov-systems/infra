@@ -7,6 +7,10 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: rekov-cbm-deployment
+  cancel-in-progress: false
+
 jobs:
   cleanup:
     runs-on: ubuntu-latest
@@ -76,31 +80,30 @@ jobs:
             /Type:/ { type=$2; printf "%s | reclaimable=%s shared=%s type=%s size=%s last_used=%s | %s\n", id, reclaimable, shared, type, size, last_used, description }
           '
           printf '%s\n' "$cache_report" | grep -F -B3 -A3 'pnpm --filter @cbm/web build' || true
-          cache_ids_file="$(mktemp)"
-          trap 'rm -f "$cache_ids_file"' EXIT
-          printf '%s\n' "$cache_report" | awk '
-            /ID:/ { id=$2; target=0; reclaimable="" }
+          matching_caches="$(printf '%s\n' "$cache_report" | awk '
+            /ID:/ { id=$2; reclaimable=""; shared=""; size=""; description=""; type="" }
             /Reclaimable:/ { reclaimable=$2 }
-            /Description:.*pnpm --filter @cbm\/web build/ { target=1 }
-            target && /Type:/ {
-              if (reclaimable == "true" && $2 == "regular") print id
-              target=0; id=""; reclaimable=""
+            /Shared:/ { shared=$2 }
+            /Size:/ { size=$2 }
+            /Description:.*pnpm/ { description=substr($0, index($0, $2)) }
+            /Type:/ {
+              type=$2
+              if (description ~ /pnpm/ && reclaimable == "true" && shared == "false" && type == "regular")
+                printf "%s %s %s\n", id, size, description
             }
-          ' > "$cache_ids_file"
-          if [[ ! -s "$cache_ids_file" ]]; then
+          ')"
+          if [[ -z "$matching_caches" ]]; then
             echo "No reclaimable CBM web build cache records were found." >&2
             exit 1
           fi
-          while IFS= read -r cache_id; do
-            [[ "$cache_id" =~ ^[a-z0-9]{20,64}$ ]] || { echo "Unexpected cache ID format." >&2; exit 1; }
-            echo "Removing reclaimable CBM web build cache $cache_id (unused for at least 10 minutes)."
-            sudo docker buildx prune --force \
-              --verbose \
-              --filter 'description~=pnpm.*@cbm/web' \
-              --filter 'private=true' \
-              --filter 'type=regular' \
-              --filter 'until=10m'
-          done < "$cache_ids_file"
+          printf 'Reclaimable, private CBM pnpm build cache records:\n%s\n' "$matching_caches"
+          # BuildKit's description filter uses a substring match. All pnpm cache
+          # commands in this Dockerfile are CBM web install/build layers.
+          sudo docker buildx prune --force --verbose \
+            --filter 'description=pnpm' \
+            --filter 'private=true' \
+            --filter 'type=regular' \
+            --filter 'until=10m'
           sudo df -h /
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
