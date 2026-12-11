@@ -245,15 +245,18 @@ docker network create --internal rekov-mail-recovery-net >/dev/null 2>&1 || true
 docker run -d --name rekov-stalwart-recovery \
   --network rekov-mail-recovery-net \
   -p 127.0.0.1:18443:443 \
+  -p 127.0.0.1:18181:8080 \
   -v rekov-mail-recovery-etc:/etc/stalwart \
   -v rekov-mail-recovery-data:/var/lib/stalwart \
   stalwartlabs/stalwart:v1.2.4 >/dev/null
 recovery_running=1
 for attempt in $(seq 1 60); do
   if curl --insecure --fail --silent --max-time 3 -H 'Host: mail.rekov.co' \
-      https://127.0.0.1:18443/healthz/live >/dev/null 2>&1; then break; fi
+      https://127.0.0.1:18443/healthz/live >/dev/null 2>&1 || \
+     curl --fail --silent --max-time 3 http://127.0.0.1:18181/healthz/live >/dev/null 2>&1; then break; fi
   if [[ "$attempt" == 60 ]]; then
     echo 'Could not start isolated Stalwart from the encrypted OCI snapshot; recovery container log follows.' >&2
+    docker inspect --format 'Recovery container state={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} ports={{json .NetworkSettings.Ports}}' rekov-stalwart-recovery >&2 || true
     docker logs --tail 100 rekov-stalwart-recovery >&2 || true
     exit 12
   fi
