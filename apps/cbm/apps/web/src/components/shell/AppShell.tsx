@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { LOCALES, LocaleProvider, useLocale } from "./locale";
 import { FreeAdPlacements } from "@/components/ads/Adsterra";
 
@@ -54,10 +55,10 @@ const MENUS = [
   },
 ];
 
-function Bar() {
+function Bar({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
-  const marketingHome = path === "/";
+  const marketingOnly = !signedIn;
 
   return (
     <header className="topbar">
@@ -65,17 +66,14 @@ function Bar() {
         <span className="brand-mark">cbm.</span><span className="brand-by">by Rekov</span>
       </Link>
       <nav className="top-nav" aria-label={t("nav.primary")}>
-        {(marketingHome ? [
-          { href: "/tools", key: "nav.tools" },
-          { href: "/guides", key: "nav.guides" },
+        {(marketingOnly ? [
           { href: "/pricing", key: "info.pricing" },
-          { href: "/about-us", key: "info.product" },
           { href: "/account", key: "account.title" },
         ] : PRIMARY_LINKS).map((item) => {
           const active = path === item.href || path.startsWith(`${item.href}/`);
           return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
         })}
-        {!marketingHome && MENUS.map((group) => {
+        {!marketingOnly && MENUS.map((group) => {
           const groupActive = group.items.some(({ href }) => path === href || path.startsWith(`${href}/`));
           return <details key={group.id} className="nav-menu">
             <summary className={groupActive ? "nav-menu-trigger is-active" : "nav-menu-trigger"}>{td(group.label)}</summary>
@@ -98,7 +96,7 @@ function Bar() {
           </details>;
         })}
       </nav>
-      {marketingHome ? <Link href="/planner" className="hidden rounded-sm bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:inline-flex">{locale.startsWith("es") ? "Usar gratis" : "Start free"}</Link> : null}
+      {marketingOnly ? <Link href="/account?register=1" className="rounded-sm bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">{locale.startsWith("es") ? "Entrar gratis" : "Start free"}</Link> : null}
       <select
         className="lang"
         aria-label={t("nav.language")}
@@ -115,15 +113,51 @@ function Bar() {
   );
 }
 
+const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools"];
+
+function requiresAccount(path: string) {
+  if (path.startsWith("/planner/share/")) return false;
+  return PRODUCT_ROUTES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
+function ShellContent({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const router = useRouter();
+  const [signedIn, setSignedIn] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const refresh = (event?: Event) => {
+      const nextSession = event instanceof CustomEvent ? event.detail?.signedIn : undefined;
+      if (typeof nextSession === "boolean") { setSignedIn(nextSession); setSessionChecked(true); }
+      void fetch("/api/auth", { cache: "no-store" }).then((response) => response.json()).then((result: { user?: unknown }) => {
+      if (live) { setSignedIn(Boolean(result.user)); setSessionChecked(true); }
+      }).catch(() => { if (live) { setSignedIn(false); setSessionChecked(true); } });
+    };
+    refresh();
+    const onAuthChange = (event: Event) => refresh(event);
+    window.addEventListener("cbm:auth-change", onAuthChange);
+    return () => { live = false; window.removeEventListener("cbm:auth-change", onAuthChange); };
+  }, []);
+
+  const protectedRoute = requiresAccount(path);
+  useEffect(() => {
+    if (sessionChecked && protectedRoute && !signedIn) router.replace(`/account?next=${encodeURIComponent(path)}`);
+  }, [path, protectedRoute, router, sessionChecked, signedIn]);
+
+  return <div className="app-shell">
+    <Bar signedIn={signedIn} />
+    {signedIn ? <FreeAdPlacements placement="top" /> : null}
+    <div className="app-main">{protectedRoute && (!sessionChecked || !signedIn) ? null : children}</div>
+    {signedIn ? <FreeAdPlacements /> : null}
+  </div>;
+}
+
 export function AppShell({ children, initialLocale }: { children: React.ReactNode; initialLocale: string }) {
   return (
     <LocaleProvider initialLocale={initialLocale}>
-      <div className="app-shell">
-        <Bar />
-        <FreeAdPlacements placement="top" />
-        <div className="app-main">{children}</div>
-        <FreeAdPlacements />
-      </div>
+      <ShellContent>{children}</ShellContent>
     </LocaleProvider>
   );
 }

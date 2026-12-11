@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/shell/locale";
 
@@ -10,6 +11,7 @@ type Product = { id: string; billingType: string; price?: number; currency?: str
 type Purchase = "web_pro" | "desktop" | null;
 
 export function AccountClient() {
+  const router = useRouter();
   const { locale } = useLocale();
   const es = locale.startsWith("es");
   const [user, setUser] = useState<User | null>(null);
@@ -63,7 +65,8 @@ export function AccountClient() {
     const params = new URLSearchParams(window.location.search);
     const intendedPurchase: Purchase = params.get("buy") === "web_pro" ? "web_pro" : params.get("buy") === "desktop" ? "desktop" : null;
     const installCount = Math.max(1, Math.min(100, Number(params.get("units") ?? "1") || 1));
-    setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1");
+    const nextPath = params.get("next");
+    setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1" || Boolean(nextPath));
     void fetch("/api/billing/products", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((catalog) => {
       if (Array.isArray(catalog?.products)) setProducts(catalog.products as Product[]);
     }).catch(() => undefined);
@@ -74,11 +77,12 @@ export function AccountClient() {
       setEmail(data.user.email);
       await refreshAccess();
       if (intendedPurchase) void startCheckout(data.user, intendedPurchase, installCount);
+      else if (params.get("register") === "1" || nextPath) router.replace(nextPath?.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard");
     }).catch(() => { if (active) setNotice(es ? "No se pudo consultar la sesión." : "Could not load the current session."); });
     return () => { active = false; };
   // The purchase comes from the URL and is intentionally handled once per page load.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router]);
 
   async function authenticate(action: "login" | "register") {
     setBusy(true); setNotice("");
@@ -99,7 +103,11 @@ export function AccountClient() {
       setUser(result.user); setEmail(result.user.email); setPassword("");
       await refreshAccess();
       if (purchase) await startCheckout(result.user, purchase, units);
-      else setNotice(action === "register" ? (es ? "Cuenta creada." : "Account created.") : (es ? "Sesión iniciada." : "Signed in."));
+      else {
+        window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
+        const nextPath = new URLSearchParams(window.location.search).get("next");
+        router.replace(nextPath?.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard");
+      }
     } catch (error) { setNotice(error instanceof Error ? error.message : (es ? "No se pudo validar la cuenta." : "Account could not be verified.")); }
     finally { setBusy(false); }
   }
@@ -109,6 +117,7 @@ export function AccountClient() {
     try {
       await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
       setUser(null); setAccess(null); setNotice(es ? "Sesión cerrada." : "Signed out.");
+      window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: false } }));
     } finally { setBusy(false); }
   }
 
@@ -139,6 +148,7 @@ export function AccountClient() {
         throw new Error(es ? "No se pudo eliminar la cuenta." : "Account could not be deleted.");
       }
       setUser(null); setAccess(null); setEmail(""); setPassword("");
+      window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: false } }));
       setNotice(es ? "Cuenta eliminada y sesión cerrada." : "Account deleted and signed out.");
     } catch (error) { setNotice(error instanceof Error ? error.message : (es ? "No se pudo eliminar la cuenta." : "Account could not be deleted.")); }
     finally { setBusy(false); }
@@ -151,13 +161,13 @@ export function AccountClient() {
     <section className="mx-auto max-w-6xl">
     <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{es ? "Tu cuenta" : "Your account"}</p>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
-      <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu espacio de trabajo." : "Your workspace.") : purchase ? (es ? "Crea tu cuenta. Continúa a la compra." : "Create an account. Continue to checkout.") : (es ? "Empieza gratis. Tu cuenta sigue siendo tuya." : "Start free. Your account stays yours.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o regístrate para vincular esta compra a tu cuenta. Después te llevaremos al checkout seguro de Creem." : "Sign in or register to link this purchase to your account. Then we’ll take you to Creem’s secure checkout.") : (es ? "Usa las herramientas gratis con anuncios sin registrarte. Crea una cuenta para guardar proyectos y administrar compras; elige Free, Web Pro o Desktop de por vida." : "Use free tools with ads without registering. Create an account to save projects and manage purchases; choose Free, Web Pro or lifetime Desktop.")}</p>
-        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Vas a comprar" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "instalación · una sola vez" : "instalaciones · una sola vez") : (units === 1 ? "installation · one time" : "installations · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : <div className="mt-7 grid gap-3 sm:grid-cols-2"><Link href="/planner" className="bg-slate-950 px-5 py-4 text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Usar gratis ahora" : "Use free now"}<span className="ml-2">↗</span><span className="mt-1 block text-xs font-normal text-slate-300">{es ? "Sin cuenta · con anuncios y límites" : "No account · ads and usage limits"}</span></Link><Link href="/pricing" className="border border-slate-300 bg-white px-5 py-4 text-sm font-semibold text-slate-900 transition hover:border-emerald-700">{es ? "Elegir un plan" : "Choose a plan"}<span className="ml-2">→</span><span className="mt-1 block text-xs font-normal text-slate-500">{es ? "Web Pro o Desktop de por vida" : "Web Pro or lifetime Desktop"}</span></Link></div>}
+      <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu espacio de trabajo." : "Your workspace.") : purchase ? (es ? "Crea tu cuenta. Continúa a la compra." : "Create an account. Continue to checkout.") : (es ? "Entra a CBM." : "Sign in to CBM.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o regístrate para vincular esta compra a tu cuenta. Después te llevaremos al checkout seguro de Creem." : "Sign in or register to link this purchase to your account. Then we’ll take you to Creem’s secure checkout.") : (es ? "Crea tu cuenta gratuita para entrar a las herramientas, guardar proyectos y administrar tus compras." : "Create a free account to open the tools, save projects and manage purchases.")}</p>
+        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Vas a comprar" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "instalación · una sola vez" : "instalaciones · una sola vez") : (units === 1 ? "installation · one time" : "installations · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : <div className="mt-7 grid gap-3 sm:grid-cols-2"><Link href="/account?register=1" className="bg-slate-950 px-5 py-4 text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Crear cuenta Free" : "Create Free account"}<span className="ml-2">↗</span><span className="mt-1 block text-xs font-normal text-slate-300">{es ? "Acceso a las herramientas" : "Access to the tools"}</span></Link><Link href="/pricing" className="border border-slate-300 bg-white px-5 py-4 text-sm font-semibold text-slate-900 transition hover:border-emerald-700">{es ? "Ver precios" : "View pricing"}<span className="ml-2">→</span><span className="mt-1 block text-xs font-normal text-slate-500">{es ? "Web Pro o Desktop de por vida" : "Web Pro or lifetime Desktop"}</span></Link></div>}
       </div>
       <div className="border border-slate-200 bg-white p-5 shadow-[0_18px_50px_-36px_rgba(15,23,42,.45)] sm:p-8">
         {user ? <>
           <p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Sesión activa" : "Signed in"}</p><p className="mt-2 break-all text-lg font-semibold text-slate-950">{user.email}</p>
-          {access ? <dl className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-200 py-4 text-sm"><div><dt className="text-slate-500">{es ? "Plan web" : "Web plan"}</dt><dd className="mt-1 font-semibold">{access.webProActive ? "Web Pro" : "Web Free"}</dd></div><div><dt className="text-slate-500">{es ? "Proyectos en nube" : "Cloud projects"}</dt><dd className="mt-1 font-semibold">{access.cloudProjects}/{access.cloudProjectLimit}</dd></div><div><dt className="text-slate-500">{es ? "Instalaciones Desktop" : "Desktop installations"}</dt><dd className="mt-1 font-semibold">{access.desktopInstallations}</dd></div><div><dt className="text-slate-500">{es ? "Anuncios" : "Ads"}</dt><dd className="mt-1 font-semibold">{access.adsEnabled ? (es ? "Activos" : "On") : (es ? "Desactivados" : "Off")}</dd></div></dl> : null}
+          {access ? <dl className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-200 py-4 text-sm"><div><dt className="text-slate-500">{es ? "Plan web" : "Web plan"}</dt><dd className="mt-1 font-semibold">{access.webProActive ? "Web Pro" : "Web Free"}</dd></div><div><dt className="text-slate-500">{es ? "Proyectos en nube" : "Cloud projects"}</dt><dd className="mt-1 font-semibold">{access.cloudProjects}/{access.cloudProjectLimit}</dd></div><div><dt className="text-slate-500">{es ? "Instalaciones Desktop" : "Desktop installations"}</dt><dd className="mt-1 font-semibold">{access.desktopInstallations}</dd></div></dl> : null}
           <div className="mt-5 flex flex-wrap gap-3"><button type="button" disabled={busy} onClick={() => void refreshAccess().catch(() => setNotice(es ? "No se pudo actualizar el estado de compra." : "Could not refresh purchase status."))} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Validar compras" : "Refresh purchases"}</button>{access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Administrar suscripción" : "Manage subscription"}</button> : null}<button type="button" disabled={busy} onClick={() => void logout()} className="px-4 py-2 text-sm font-semibold text-slate-600">{es ? "Cerrar sesión" : "Sign out"}</button></div>
           <button type="button" disabled={busy} onClick={() => void deleteAccount()} className="mt-7 border-t border-slate-200 pt-4 text-left text-xs text-red-700 underline underline-offset-2">{es ? "Eliminar mi cuenta y datos sincronizados" : "Delete my account and synced data"}</button>
           <Link href="/dashboard" className="mt-5 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Abrir mis proyectos" : "Open my projects"} →</Link>
@@ -172,7 +182,7 @@ export function AccountClient() {
         {notice ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{notice}</p> : null}
       </div>
     </div>
-    {!purchase ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes y comprar" : "View plans and buy"}</Link><Link href="/planner" className="font-semibold text-slate-700 underline underline-offset-4">{es ? "Usar gratis sin cuenta" : "Use free without an account"}</Link></div> : null}
+    {!purchase ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes y comprar" : "View plans and buy"}</Link></div> : null}
     </section>
   </main>;
 }
