@@ -107,9 +107,12 @@ jobs:
             "$snapshot_archive" --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
           target="ubuntu@$OCI_POS_IP"
           remote_dir=/tmp/rekov-stalwart-mail-migration
+          migration_complete=0
           cleanup() {
+            remote_cleanup="sudo rm -rf '$remote_dir' /tmp/rekov-contabo-migration-key /tmp/rekov-stalwart-admin-password /tmp/rekov-stalwart-cloudflare-token /tmp/rekov-stalwart-recovery-passphrase"
+            if [[ "$migration_complete" == 1 ]]; then remote_cleanup="$remote_cleanup /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc"; fi
             ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-              "$target" "sudo rm -rf '$remote_dir' /tmp/rekov-contabo-migration-key /tmp/rekov-stalwart-admin-password /tmp/rekov-stalwart-cloudflare-token /tmp/rekov-stalwart-recovery-passphrase /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc" >/dev/null 2>&1 || true
+              "$target" "$remote_cleanup" >/dev/null 2>&1 || true
             rm -f "$oci_key" "$source_key" "$password_file" "$cloudflare_file" "$recovery_file" "$snapshot_archive"
           }
           trap cleanup EXIT
@@ -118,13 +121,18 @@ jobs:
           scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             scripts/migrate-stalwart-mail-vps.sh "$target:$remote_dir/migrate.sh"
           scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-            "$source_key" "$password_file" "$cloudflare_file" "$recovery_file" "$snapshot_archive" "$target:$remote_dir/"
+            "$source_key" "$password_file" "$cloudflare_file" "$recovery_file" "$target:$remote_dir/"
+          if ! ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+              "$target" 'sudo test -s /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc'; then
+            scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+              "$snapshot_archive" "$target:$remote_dir/"
+          fi
           ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             "$target" "sudo install -o root -g root -m 0600 '$remote_dir/contabo_key' /tmp/rekov-contabo-migration-key && \
               sudo install -o root -g root -m 0600 '$remote_dir/mail-admin-password' /tmp/rekov-stalwart-admin-password && \
               sudo install -o root -g root -m 0600 '$remote_dir/cloudflare-token' /tmp/rekov-stalwart-cloudflare-token && \
               sudo install -o root -g root -m 0600 '$remote_dir/recovery-passphrase' /tmp/rekov-stalwart-recovery-passphrase && \
-              sudo install -o root -g root -m 0600 '$remote_dir/oci-pre-migration-state.tar.gz.enc' /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc && \
+              if [ -s '$remote_dir/oci-pre-migration-state.tar.gz.enc' ]; then sudo install -o root -g root -m 0600 '$remote_dir/oci-pre-migration-state.tar.gz.enc' /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc; fi && \
               sudo install -o root -g root -m 0700 '$remote_dir/migrate.sh' /usr/local/sbin/rekov-migrate-stalwart-mail && \
               sudo rm -rf '$remote_dir' && \
               sudo CONTABO_MIGRATION_KEY_FILE=/tmp/rekov-contabo-migration-key \
@@ -133,3 +141,4 @@ jobs:
                 OCI_SNAPSHOT_ARCHIVE_FILE=/tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc \
                 RECOVERY_PASSPHRASE_FILE=/tmp/rekov-stalwart-recovery-passphrase \
                 /usr/local/sbin/rekov-migrate-stalwart-mail '$CONTABO_PUBLIC_IP' '${CONTABO_SSH_USER:-root}'" | tee -a "$GITHUB_STEP_SUMMARY"
+          migration_complete=1

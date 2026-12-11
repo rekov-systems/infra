@@ -33,6 +33,7 @@ export CLOUDFLARE_API_TOKEN="$(cat "$cloudflare_token_file")"
 source_stopped=0
 target_stopped=0
 recovery_running=0
+migration_success=0
 
 cleanup() {
   docker rm -f rekov-stalwart-recovery >/dev/null 2>&1 || true
@@ -55,7 +56,8 @@ cleanup() {
     docker start rekov-stalwart-oci >/dev/null 2>&1 || true
   fi
   cp -p "$work/hosts.original" /etc/hosts 2>/dev/null || true
-  rm -f "$source_key" "$password_file" "$cloudflare_token_file" "$snapshot_file" "$recovery_passphrase_file"
+  rm -f "$source_key" "$password_file" "$cloudflare_token_file" "$recovery_passphrase_file"
+  if (( migration_success )); then rm -f "$snapshot_file"; fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -250,7 +252,11 @@ recovery_running=1
 for attempt in $(seq 1 60); do
   if curl --insecure --fail --silent --max-time 3 -H 'Host: mail.rekov.co' \
       https://127.0.0.1:18443/healthz/live >/dev/null 2>&1; then break; fi
-  [[ "$attempt" != 60 ]] || { echo 'Could not start isolated Stalwart from the encrypted OCI snapshot.' >&2; exit 12; }
+  if [[ "$attempt" == 60 ]]; then
+    echo 'Could not start isolated Stalwart from the encrypted OCI snapshot; recovery container log follows.' >&2
+    docker logs --tail 100 rekov-stalwart-recovery >&2 || true
+    exit 12
+  fi
   sleep 3
 done
 set_mail_route 127.0.0.1
@@ -288,3 +294,4 @@ expected_accounts="$(wc -l < "$work/source-accounts" | tr -d ' ')"
 [[ "$final_accounts" == "$expected_accounts" ]]
 curl --fail --silent --show-error --max-time 10 https://mail.rekov.co/healthz/live >/dev/null
 echo "Mail migration completed: $final_accounts accounts are present on OCI; Contabo remains online as rollback source."
+migration_success=1
