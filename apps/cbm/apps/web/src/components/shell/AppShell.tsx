@@ -9,14 +9,8 @@ import { FreeAdPlacements } from "@/components/ads/Adsterra";
 const PRIMARY_LINKS = [
   { href: "/cbm-calculator", key: "nav.calculator" },
   { href: "/planner", key: "nav.planner" },
-  { href: "/freight-class", key: "nav.class" },
-  { href: "/pallet", key: "nav.pallet" },
-  { href: "/co2", key: "nav.co2" },
-  { href: "/fba", key: "nav.fba" },
   { href: "/dashboard", key: "nav.dashboard" },
   { href: "/account", key: "account.title" },
-  { href: "/transport", key: "nav.quotes" },
-  { href: "/guides", key: "nav.guides" },
 ];
 
 const MENUS = [
@@ -58,9 +52,8 @@ const MENUS = [
 function Bar({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
-  // The root is the storefront. Public app routes show their tools navigation
-  // even for visitors using Free without an account.
-  const marketingOnly = path === "/" || (!signedIn && !isApplicationRoute(path));
+  // Public pages are a storefront; work routes use a separate app navigation.
+  const marketingOnly = !isApplicationRoute(path);
   const appLinks = signedIn ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/account" ? { ...item, key: "account.login" } : item);
 
   return (

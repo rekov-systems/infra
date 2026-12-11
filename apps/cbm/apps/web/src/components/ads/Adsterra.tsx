@@ -16,7 +16,7 @@ const ADS: Record<Format, { width: number; height: number; key?: string; src?: s
 type AdBreakpoint = { minWidth: number; format: Format };
 const HOME_FORMATS: AdBreakpoint[] = [{ minWidth: 640, format: "leaderboard" }, { minWidth: 0, format: "mobile" }];
 const TOOL_FOOTER_FORMATS: AdBreakpoint[] = [{ minWidth: 768, format: "rectangle" }, { minWidth: 0, format: "mobile" }];
-const GUIDE_FORMATS: AdBreakpoint[] = [{ minWidth: 1280, format: "shortRail" }, { minWidth: 768, format: "native" }, { minWidth: 640, format: "wide" }, { minWidth: 0, format: "mobile" }];
+const GUIDE_FORMATS: AdBreakpoint[] = [{ minWidth: 1600, format: "rail" }, { minWidth: 1280, format: "shortRail" }, { minWidth: 768, format: "native" }, { minWidth: 640, format: "wide" }, { minWidth: 0, format: "mobile" }];
 
 function ResponsiveAd({ formats }: { formats: AdBreakpoint[] }) {
   const [format, setFormat] = useState<Format | null>(null);
@@ -48,7 +48,8 @@ function AdFrame({ format }: { format: Format }) {
   }, [format]);
   // Adsterra checks the publisher referrer. Suppressing it makes valid tags
   // look like empty inventory even though the slot is mounted.
-  return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
+  // Keep a normal iframe origin so the provider can run its publisher tag.
+  return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" srcDoc={markup} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
 }
 
 export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {

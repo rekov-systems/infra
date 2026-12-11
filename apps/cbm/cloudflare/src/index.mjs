@@ -95,7 +95,7 @@ async function createCheckout(request, env) {
         units,
         request_id: orderRef,
         customer: { email },
-        success_url: `${env.APP_ORIGIN}/pricing?checkout=returned&order=${encodeURIComponent(orderRef)}`,
+        success_url: `${env.APP_ORIGIN}/account?checkout=returned&order=${encodeURIComponent(orderRef)}`,
         metadata: { orderRef, productId, userId },
       }),
     });
@@ -278,26 +278,55 @@ async function accountAction(request, env) {
   }
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
+  let user;
+  if (action === "verify") {
+    const code = typeof body?.code === "string" ? body.code : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !/^\d{6}$/.test(code)) return json({ error: "INVALID_VERIFICATION_CODE" }, 400);
+    if (!await accountRateLimit(request, env, "verify", email)) return json({ error: "AUTH_RATE_LIMITED" }, 429, { "retry-after": "900" });
+    const challenge = await env.DB.prepare(`SELECT user_id, code_hash, expires_at, attempts FROM cbm_email_verifications WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first();
+    const candidate = await sha256(`${env.CBM_INTERNAL_API_KEY}:${email}:${code}`);
+    if (!challenge || Number(challenge.expires_at) <= Date.now() || Number(challenge.attempts) >= 6 || !safeCompare(candidate, String(challenge.code_hash))) {
+      if (challenge) await env.DB.prepare(`UPDATE cbm_email_verifications SET attempts = attempts + 1 WHERE email = ? COLLATE NOCASE`).bind(email).run();
+      return json({ error: "INVALID_VERIFICATION_CODE" }, 400);
+    }
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE cbm_users SET email_verified = 1 WHERE id = ?`).bind(challenge.user_id),
+      env.DB.prepare(`DELETE FROM cbm_email_verifications WHERE email = ? COLLATE NOCASE`).bind(email),
+    ]);
+    user = await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(challenge.user_id).first();
+  } else {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length < 12 || password.length > 128) return json({ error: "INVALID_CREDENTIALS_FORMAT" }, 400);
   if (action !== "login" && action !== "register") return json({ error: "INVALID_ACTION" }, 400);
   if (!await accountRateLimit(request, env, action, email)) return json({ error: "AUTH_RATE_LIMITED" }, 429, { "retry-after": "900" });
 
-  let user;
   if (action === "register") {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const saltHex = bytesToHex(salt);
-    const passwordHash = await derivePassword(password, saltHex);
-    const id = crypto.randomUUID();
-    const created = await env.DB.prepare(`INSERT INTO cbm_users (id, email, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING RETURNING id, email`)
-      .bind(id, email, saltHex, passwordHash, Date.now()).first();
-    if (!created) return json({ error: "AUTH_EMAIL_IN_USE" }, 409);
-    user = { id: created.id, email: created.email };
+    const existing = await env.DB.prepare(`SELECT id, email, password_salt, password_hash, email_verified FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first();
+    if (existing?.email_verified) return json({ error: "AUTH_EMAIL_IN_USE" }, 409);
+    let pending = existing;
+    if (pending) {
+      const existingHash = await derivePassword(password, String(pending.password_salt));
+      if (!safeCompare(existingHash, String(pending.password_hash))) return json({ error: "AUTH_EMAIL_IN_USE" }, 409);
+    } else {
+      const saltHex = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+      const passwordHash = await derivePassword(password, saltHex);
+      pending = await env.DB.prepare(`INSERT INTO cbm_users (id, email, password_salt, password_hash, created_at, email_verified) VALUES (?, ?, ?, ?, ?, 0) RETURNING id, email`)
+        .bind(crypto.randomUUID(), email, saltHex, passwordHash, Date.now()).first();
+    }
+    if (!pending) return json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, 503);
+    const random = crypto.getRandomValues(new Uint32Array(1))[0];
+    const code = String(random % 1000000).padStart(6, "0");
+    const now = Date.now();
+    await env.DB.prepare(`INSERT INTO cbm_email_verifications (email, user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(email) DO UPDATE SET user_id = excluded.user_id, code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, created_at = excluded.created_at`)
+      .bind(email, pending.id, await sha256(`${env.CBM_INTERNAL_API_KEY}:${email}:${code}`), now + 10 * 60 * 1000, now).run();
+    return json({ verificationRequired: true, verificationCode: code, email }, 200, { "cache-control": "no-store" });
   } else {
-    const row = await env.DB.prepare(`SELECT id, email, password_salt, password_hash FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first();
+    const row = await env.DB.prepare(`SELECT id, email, password_salt, password_hash, email_verified FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first();
     const salt = typeof row?.password_salt === "string" ? row.password_salt : "00000000000000000000000000000000";
     const actual = await derivePassword(password, salt);
     if (!row || !safeCompare(actual, String(row.password_hash))) return json({ error: "AUTH_INVALID_CREDENTIALS" }, 401);
+    if (!row.email_verified) return json({ error: "EMAIL_NOT_VERIFIED" }, 403);
     user = { id: row.id, email: row.email };
+  }
   }
 
   await env.DB.prepare(`DELETE FROM cbm_sessions WHERE user_id = ?`).bind(user.id).run();

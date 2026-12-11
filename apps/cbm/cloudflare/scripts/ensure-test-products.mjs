@@ -2,7 +2,7 @@ const apiKey = process.env.CREEM_TEST_API_KEY;
 if (!apiKey) throw new Error("CREEM_TEST_API_KEY is required");
 
 const apiBase = "https://test-api.creem.io/v1";
-const successUrl = "https://staging.cbm.rekov.co/pricing?checkout=returned";
+const successUrl = "https://staging.cbm.rekov.co/account";
 const definitions = [
   {
     name: "CBM Web Pro — Mensual",
@@ -15,7 +15,7 @@ const definitions = [
   },
   {
     name: "CBM Desktop — Licencia perpetua por instalación",
-    description: "Licencia perpetua de CBM Desktop por instalación. Pago único, sin renovación. Instalador y activación todavía en preparación.",
+    description: "Licencia perpetua de CBM Desktop para un equipo. Pago único, sin renovación mensual. Acceso al instalador y activación desde tu cuenta.",
     price: 49900,
     currency: "USD",
     billing_type: "onetime",

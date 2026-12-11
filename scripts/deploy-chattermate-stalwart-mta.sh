@@ -5,9 +5,12 @@ readonly expected_host="rekov-control"
 readonly root="/opt/rekov/chattermate"
 readonly source_dir="$root/stalwart-mta-source-0b015346"
 readonly staged_archive="/tmp/chattermate-stalwart-mta-source.tar.gz"
+readonly staged_identity_env="/tmp/rekov-stalwart-mta/mcp-identity.env"
 readonly staged_override="/tmp/chattermate-stalwart-mta-compose.override.yml"
 readonly override="$root/docker-compose.override.yml"
+readonly identity_env="$root/.env.rekov"
 readonly backup_override="/tmp/chattermate-stalwart-mta-compose.override.previous"
+readonly backup_identity_env="/tmp/chattermate-stalwart-mta-identity-env.previous"
 readonly backend_image="rekov/chattermate-backend:1.0.35-stalwart-mta"
 readonly frontend_image="rekov/chattermate-frontend:1.0.35-stalwart-mta"
 readonly compose=(docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override")
@@ -45,7 +48,8 @@ for name in chattermate-backend-1 chattermate-frontend-1; do
   }
   revision="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")"
   version="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$name")"
-  if [[ "$revision" != "0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9" || "$version" != "1.0.35" ]]; then
+  if [[ "$revision" != "0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9" || \
+        ("$version" != "1.0.35" && "$version" != "1.0.35-stalwart-mta") ]]; then
     echo "Refusing rebuild: $name is not the audited ChatterMate 1.0.35 source revision." >&2
     exit 72
   fi
@@ -62,9 +66,14 @@ if (( disk_available < 12 * 1024 * 1024 * 1024 )); then
   exit 74
 fi
 
-[[ -s "$staged_archive" && -s "$staged_override" ]] || {
-  echo "The tested ChatterMate source archive or compose override is missing." >&2
+[[ -s "$staged_archive" && -s "$staged_override" && -s "$staged_identity_env" ]] || {
+  echo "The tested ChatterMate source, compose override, or MCP identity secret is missing." >&2
   exit 75
+}
+identity_secret="$(sed -n 's/^REKOV_MCP_IDENTITY_SIGNING_SECRET=//p' "$staged_identity_env")"
+[[ "$identity_secret" =~ ^[a-f0-9]{64}$ ]] || {
+  echo "The shared MCP identity secret is missing or malformed." >&2
+  exit 79
 }
 install -d -m 0755 "$root"
 source_stage="${source_dir}.new"
@@ -77,6 +86,7 @@ grep -Fxq 'source_revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9' "$source_st
 }
 
 had_override=false
+had_identity_env=false
 old_backend_image=""
 old_frontend_image=""
 if docker image inspect "$backend_image" >/dev/null 2>&1; then
@@ -89,6 +99,10 @@ if [[ -f "$override" ]]; then
   cp -a "$override" "$backup_override"
   had_override=true
 fi
+if [[ -f "$identity_env" ]]; then
+  cp -a "$identity_env" "$backup_identity_env"
+  had_identity_env=true
+fi
 rollback() {
   local rc=$?
   trap - ERR
@@ -96,6 +110,11 @@ rollback() {
     cp -a "$backup_override" "$override"
   else
     rm -f "$override"
+  fi
+  if [[ "$had_identity_env" == true ]]; then
+    cp -a "$backup_identity_env" "$identity_env"
+  else
+    rm -f "$identity_env"
   fi
   if [[ -n "$old_backend_image" ]]; then docker image tag "$old_backend_image" "$backend_image" || true; fi
   if [[ -n "$old_frontend_image" ]]; then docker image tag "$old_frontend_image" "$frontend_image" || true; fi
@@ -119,6 +138,7 @@ rollback() {
 trap rollback ERR
 
 install -m 0644 "$staged_override" "$override"
+install -o root -g root -m 0600 "$staged_identity_env" "$identity_env"
 if [[ -d "$source_dir" ]]; then
   rm -rf "${source_dir}.previous"
   mv "$source_dir" "${source_dir}.previous"
@@ -156,6 +176,17 @@ relay = "/api/v1/internal/email-verification/send"
 if relay not in spec.get("paths", {}):
     raise SystemExit("Private email verification relay is missing from the running backend")
 print("Stalwart MTA Hook and private email verification relay are present in the running backend.")
+from app.core.config import settings
+from app.services.mcp_identity import signed_identity_header
+if len(settings.REKOV_MCP_IDENTITY_SIGNING_SECRET.encode()) < 32:
+    raise SystemExit("Shared Rekov Ops MCP identity secret is missing from ChatterMate")
+header = signed_identity_header({
+    "org_id": "deployment-check", "channel": "web",
+    "subject": "deployment-check", "session_id": "deployment-check",
+})
+if "X-ChatterMate-Identity" not in header:
+    raise SystemExit("ChatterMate could not sign a Rekov Ops MCP identity header")
+print("Shared Rekov Ops MCP identity signing is configured in the running backend.")
 PY
 
 docker image inspect rekov/chattermate-backend:1.0.35-stalwart-mta \
@@ -163,5 +194,5 @@ docker image inspect rekov/chattermate-backend:1.0.35-stalwart-mta \
 docker image inspect rekov/chattermate-frontend:1.0.35-stalwart-mta \
   --format 'frontend={{index .Config.Labels "org.opencontainers.image.revision"}}'
 "${compose[@]}" ps --format '{{.Name}} | {{.Status}}'
-rm -f "$backup_override" "$staged_archive" "$staged_override"
+rm -f "$backup_override" "$backup_identity_env" "$staged_archive" "$staged_override" "$staged_identity_env"
 trap - ERR

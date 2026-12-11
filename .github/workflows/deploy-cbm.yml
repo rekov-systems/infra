@@ -46,7 +46,7 @@ jobs:
           PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
         run: |
           set -euo pipefail
-          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_PRODUCT_IDS CREEM_TEST_WEBHOOK_SECRET)
+          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_PRODUCT_IDS CREEM_TEST_WEBHOOK_SECRET CONVERSATION_SECRET_KEY)
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             required+=(CBM_INTERNAL_API_TOKEN CREEM_API_KEY CREEM_WEBHOOK_SECRET CREEM_PRODUCT_IDS)
           fi
@@ -80,6 +80,20 @@ jobs:
           umask 077
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Derive the private ChatterMate mail relay credential
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, hmac, os
+          master = os.environ['CONVERSATION_SECRET_KEY'].encode()
+          if len(master) < 32:
+              raise SystemExit('CONVERSATION_SECRET_KEY must contain at least 32 bytes')
+          token = hmac.new(master, b'rekov-itflow-mcp-identity-v1', hashlib.sha256).hexdigest()
+          print(f"::add-mask::{token}")
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'CBM_EMAIL_RELAY_TOKEN={token}\n')
+          PY
 
       - name: Install and build CBM web
         run: |
@@ -161,6 +175,7 @@ jobs:
           CBM_INTERNAL_API_TOKEN: ${{ env.CBM_STAGING_INTERNAL_API_TOKEN }}
           CBM_CREEM_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
           CBM_CREEM_WEBHOOK_SECRET: ${{ env.CREEM_TEST_WEBHOOK_SECRET }}
+          CBM_EMAIL_RELAY_TOKEN: ${{ env.CBM_EMAIL_RELAY_TOKEN }}
         run: |
           set -euo pipefail
           export CBM_CREEM_PRODUCT_IDS="$CREEM_TEST_PRODUCT_IDS"
@@ -168,9 +183,9 @@ jobs:
           export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
           tar -C apps/cbm --exclude='node_modules' --exclude='.turbo' --exclude='.next' --exclude='.next-*' --exclude='.next.*' --exclude='.wrangler' --exclude='.data' --exclude='.env*' --exclude='test-results' --exclude='playwright-report' --exclude='coverage' -czf "$RUNNER_TEMP/cbm.tar.gz" .
-          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api-staging.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
+          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api-staging.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" CBM_EMAIL_RELAY_TOKEN="$CBM_EMAIL_RELAY_TOKEN" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
           import os, shlex, sys
-          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL')
+          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL', 'CBM_EMAIL_RELAY_TOKEN')
           with open(sys.argv[1], 'w') as f:
               for name in names: f.write(f'{name}={shlex.quote(os.environ.get(name, ""))}\n')
           PY
@@ -194,24 +209,25 @@ jobs:
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/auth \
             -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -c "$jar" \
             --data "$(jq -n --arg email "$email" --arg password "$password" '{action:"register",email:$email,password:$password}')" \
-            | jq -e --arg email "$email" '.user.email == $email' >/dev/null
+            | jq -e --arg email "$email" '.verificationRequired == true and .email == $email' >/dev/null
           curl --fail --silent --show-error -b "$jar" https://staging.cbm.rekov.co/api/auth \
-            | jq -e --arg email "$email" '.configured == true and .user.email == $email' >/dev/null
+            | jq -e '.configured == true and .user == null' >/dev/null
+          login_status="$(curl --silent --show-error -o "$RUNNER_TEMP/cbm-unverified-login.json" -w '%{http_code}' -X POST https://staging.cbm.rekov.co/api/auth \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' \
+            --data "$(jq -n --arg email "$email" --arg password "$password" '{action:"login",email:$email,password:$password}')")"
+          [[ "$login_status" == 403 ]]
+          jq -e '.error == "EMAIL_NOT_VERIFIED"' "$RUNNER_TEMP/cbm-unverified-login.json" >/dev/null
           curl --fail --silent --show-error -b "$jar" -H 'content-type: application/json' -X POST https://staging.cbm.rekov.co/api/billing/usage \
             -H 'Origin: https://staging.cbm.rekov.co' \
-            --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 20 and .plan == "free_account"' >/dev/null
+            --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           download_status="$(curl --silent --show-error -b "$jar" -o "$RUNNER_TEMP/cbm-download-denial.json" -w '%{http_code}' 'https://staging.cbm.rekov.co/api/billing/desktop-download?platform=windows-x64')"
           [[ "$download_status" == 403 ]]
           jq -e '.error == "DESKTOP_LICENSE_REQUIRED"' "$RUNNER_TEMP/cbm-download-denial.json" >/dev/null
-          IFS=, read -r web_pro_id desktop_id <<< "$CREEM_TEST_PRODUCT_IDS"
-          curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
+          checkout_status="$(curl --silent --show-error -o "$RUNNER_TEMP/cbm-guest-checkout.json" -w '%{http_code}' -X POST https://staging.cbm.rekov.co/api/billing/checkout \
             -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" \
-            --data "$(jq -n --arg productId "$web_pro_id" --arg email "$email" '{productId:$productId,email:$email}')" \
-            | jq -e '.checkoutUrl | startswith("https://")' >/dev/null
-          curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
-            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" \
-            --data "$(jq -n --arg productId "$desktop_id" --arg email "$email" '{productId:$productId,email:$email,units:7}')" \
-            | jq -e '.checkoutUrl | startswith("https://")' >/dev/null
+            --data '{"productId":"prod_staging_unverified","email":"guest@example.test"}')"
+          [[ "$checkout_status" == 401 ]]
+          jq -e '.error == "AUTH_REQUIRED"' "$RUNNER_TEMP/cbm-guest-checkout.json" >/dev/null
           rm -f "$jar"
 
       - name: Deploy production Worker and migrate D1
@@ -246,12 +262,13 @@ jobs:
         if: ${{ inputs.publish_production }}
         env:
           CBM_INTERNAL_API_TOKEN: ${{ env.CBM_INTERNAL_API_TOKEN }}
+          CBM_EMAIL_RELAY_TOKEN: ${{ env.CBM_EMAIL_RELAY_TOKEN }}
         run: |
           set -euo pipefail
           tar -C apps/cbm --exclude='node_modules' --exclude='.turbo' --exclude='.next' --exclude='.next-*' --exclude='.next.*' --exclude='.wrangler' --exclude='.data' --exclude='.env*' --exclude='test-results' --exclude='playwright-report' --exclude='coverage' -czf "$RUNNER_TEMP/cbm.tar.gz" .
-          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
+          CBM_IMAGE_TAG="$GITHUB_SHA" CBM_CLOUD_API_URL=https://api.cbm.rekov.co CBM_INTERNAL_API_TOKEN="$CBM_INTERNAL_API_TOKEN" CBM_DATABASE_URL="${CBM_DATABASE_URL:-}" CBM_EMAIL_RELAY_TOKEN="$CBM_EMAIL_RELAY_TOKEN" python3 - "$RUNNER_TEMP/cbm.env" <<'PY'
           import os, shlex, sys
-          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL')
+          names = ('CBM_IMAGE_TAG', 'CBM_CLOUD_API_URL', 'CBM_INTERNAL_API_TOKEN', 'CBM_SESSION_SECRET', 'CBM_DATABASE_URL', 'CBM_EMAIL_RELAY_TOKEN')
           with open(sys.argv[1], 'w') as f:
               for name in names: f.write(f'{name}={shlex.quote(os.environ.get(name, ""))}\n')
           PY

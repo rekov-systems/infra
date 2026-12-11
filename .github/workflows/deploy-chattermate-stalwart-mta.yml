@@ -27,6 +27,21 @@ jobs:
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
 
+      - name: Prepare the shared MCP identity secret
+        run: |
+          set -euo pipefail
+          : "${CONVERSATION_SECRET_KEY:?The shared ChatterMate/Rekov Ops secret must be available from Infisical}"
+          python3 - <<'PY' > "$RUNNER_TEMP/mcp-identity.env"
+          import hashlib, hmac, os
+          master = os.environ['CONVERSATION_SECRET_KEY'].encode()
+          if len(master) < 32:
+              raise SystemExit('CONVERSATION_SECRET_KEY must contain at least 32 bytes')
+          print('REKOV_MCP_IDENTITY_SIGNING_SECRET=' + hmac.new(
+              master, b'rekov-itflow-mcp-identity-v1', hashlib.sha256
+          ).hexdigest())
+          PY
+          chmod 0600 "$RUNNER_TEMP/mcp-identity.env"
+
       - name: Fetch the exact source revision used by production images
         env:
           CHATTERMATE_SOURCE_REVISION: 0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
@@ -40,8 +55,11 @@ jobs:
           test "$(git -C "$source" rev-parse HEAD)" = "$CHATTERMATE_SOURCE_REVISION"
           git -C "$source" apply --check --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
           git -C "$source" apply --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
+          git -C "$source" apply --check "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch"
+          git -C "$source" apply "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch"
           printf 'source_revision=%s\n' "$CHATTERMATE_SOURCE_REVISION" > "$source/.rekov-build-metadata"
           sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch" | awk '{print "patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
+          sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch" | awk '{print "identity_patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
           echo "$source" > "$RUNNER_TEMP/chattermate-source-path"
 
       - name: Set up the production Python version
@@ -121,6 +139,7 @@ jobs:
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes \
             "$RUNNER_TEMP/chattermate-source.tar.gz" \
+            "$RUNNER_TEMP/mcp-identity.env" \
             overlays/chattermate/docker-compose.override.yml \
             scripts/deploy-chattermate-stalwart-mta.sh \
             "ubuntu@$OCI_POS_IP:/tmp/rekov-stalwart-mta/"
@@ -130,3 +149,4 @@ jobs:
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
             'sudo install -o root -g root -m 0755 /tmp/rekov-stalwart-mta/deploy-chattermate-stalwart-mta.sh /usr/local/sbin/deploy-chattermate-stalwart-mta && sudo mv /tmp/rekov-stalwart-mta/chattermate-source.tar.gz /tmp/chattermate-stalwart-mta-source.tar.gz && sudo mv /tmp/rekov-stalwart-mta/docker-compose.override.yml /tmp/chattermate-stalwart-mta-compose.override.yml && sudo /usr/local/sbin/deploy-chattermate-stalwart-mta'
+          rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/mcp-identity.env"

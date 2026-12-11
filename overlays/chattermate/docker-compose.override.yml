@@ -9,6 +9,8 @@ services:
         org.opencontainers.image.version: 1.0.35-stalwart-mta
         org.opencontainers.image.revision: 0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
   backend:
+    env_file:
+      - ./.env.rekov
     image: rekov/chattermate-backend:1.0.35-stalwart-mta
     build:
       context: ./stalwart-mta-source-0b015346

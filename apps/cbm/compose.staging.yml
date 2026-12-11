@@ -16,6 +16,8 @@ services:
       DATABASE_URL: ${CBM_DATABASE_URL:-}
       CBM_CLOUD_API_URL: ${CBM_CLOUD_API_URL:?Set staging CBM Cloud API URL}
       CBM_CLOUD_API_TOKEN: ${CBM_INTERNAL_API_TOKEN:?Set staging CBM API token}
+      CBM_EMAIL_RELAY_URL: ${CBM_EMAIL_RELAY_URL:-http://backend:8000/api/v1/internal/email-verification/send}
+      CBM_EMAIL_RELAY_TOKEN: ${CBM_EMAIL_RELAY_TOKEN:?Set ChatterMate email relay token}
     expose:
       - "3000"
     networks:

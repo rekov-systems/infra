@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useLocale } from "@/components/shell/locale";
-import { PlanPreview } from "@/components/marketing/PlanPreview";
 
 function LoadPlanArt({ es }: { es: boolean }) {
   return <div aria-label={es ? "Vista previa de un plan de carga" : "Cargo plan preview"} role="img" className="relative mx-auto aspect-[1.16/1] w-full max-w-[560px] overflow-hidden rounded-lg border border-white/10 bg-[#101a27] p-5 shadow-2xl shadow-slate-950/20 sm:p-7">
@@ -31,8 +30,8 @@ export default function HomePage() {
           <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.04] tracking-[-.04em] sm:text-6xl">{es ? <>Cada carga tiene un plan. <span className="text-lime-300">Haz que cuente.</span></> : <>Every load has a plan. <span className="text-lime-300">Make it count.</span></>}</h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">{es ? "Calcula volúmenes, distribuye mercancía y prepara planes de carga visuales para contenedores y transporte." : "Calculate volumes, arrange cargo and prepare visual load plans for containers and transport."}</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/planner" className="inline-flex items-center gap-3 bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200">{es ? "Usar gratis" : "Start free"}<span aria-hidden="true">↗</span></Link>
-            <Link href="/pricing" className="inline-flex items-center gap-3 border border-white/20 px-5 py-3 text-sm font-semibold text-white transition hover:border-white/50">{es ? "Ver planes" : "View plans"}<span aria-hidden="true">→</span></Link>
+            <Link href="/start" className="inline-flex items-center gap-3 bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200">{es ? "Empezar gratis" : "Start free"}</Link>
+            <Link href="/pricing" className="inline-flex items-center gap-3 border border-white/20 px-5 py-3 text-sm font-semibold text-white transition hover:border-white/50">{es ? "Ver planes" : "View plans"}</Link>
           </div>
           <p className="mt-5 text-sm text-slate-400">{es ? "¿Ya tienes cuenta?" : "Already have an account?"} <Link href="/account" className="text-white underline decoration-slate-500 underline-offset-4 hover:decoration-white">{es ? "Inicia sesión" : "Sign in"}</Link></p>
         </div>
@@ -40,6 +39,13 @@ export default function HomePage() {
       </div>
     </section>
 
-    <PlanPreview />
+    <section className="mx-auto grid max-w-7xl gap-5 px-5 py-14 sm:px-8 md:grid-cols-3">
+      {[
+        [es ? "Calcula" : "Calculate", es ? "Volumen, peso cobrable y capacidad con unidades claras." : "Volume, chargeable weight and capacity with clear units."],
+        [es ? "Planifica" : "Plan", es ? "Organiza cajas y mercancía en contenedores con una vista 3D." : "Arrange cartons and cargo in containers with a 3D view."],
+        [es ? "Comparte" : "Share", es ? "Guarda tus planes en este dispositivo o sincronízalos con Web Pro." : "Keep plans on this device or sync them with Web Pro."],
+      ].map(([title, copy]) => <article key={title} className="border-t-2 border-slate-900 pt-4"><h2 className="text-xl font-semibold text-slate-950">{title}</h2><p className="mt-2 max-w-sm text-base leading-7 text-slate-600">{copy}</p></article>)}
+      <div className="md:col-span-3"><Link href="/pricing" className="text-sm font-semibold text-slate-900 underline underline-offset-4">{es ? "Ver precios y lo que incluye cada opción" : "See pricing and what each option includes"}</Link></div>
+    </section>
   </main>;
 }

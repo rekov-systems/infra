@@ -41,7 +41,7 @@ export default function PricingClient() {
           for (let attempt = 0; attempt < 8; attempt += 1) {
             const order = await checkOrder();
             if (order?.status === "paid") {
-              setNotice(es ? "Compra confirmada. Tu plan ya está activo." : "Purchase confirmed. Your plan is active.");
+              window.location.replace(`/account?checkout=returned&order=${encodeURIComponent(returnedOrderRef)}`);
               return;
             }
             if (order?.status === "refunded" || order?.status === "disputed") {
@@ -88,7 +88,7 @@ export default function PricingClient() {
         <h1 className="mt-5 text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl">{es ? "Planes y precios." : "Plans and pricing."}</h1>
         <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{es ? "Prueba CBM gratis, sin registrarte. Elige un plan cuando quieras más." : "Try CBM free, no account needed. Choose a plan when you need more."}</p>
       </div>
-      <Link href="/account" className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{es ? "Iniciar sesión" : "Sign in"}<span aria-hidden="true" className="ml-2">↗</span></Link>
+      <Link href="/account" className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{es ? "Iniciar sesión" : "Sign in"}</Link>
     </header>
 
     <section aria-label={es ? "Planes disponibles" : "Available plans"} className="mt-9 grid gap-px overflow-hidden border border-slate-200 bg-slate-200 md:grid-cols-3">
@@ -100,7 +100,7 @@ export default function PricingClient() {
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Calculadoras sin límite" : "Unlimited calculators"}</li><li>{es ? "Planificación: hasta 5 al día" : "Planning: up to 5 per day"}</li><li>{es ? "Optimización avanzada: 1 al día" : "Advanced optimization: 1 per day"}</li><li>{es ? "Planes guardados en este navegador" : "Plans saved in this browser"}</li><li>{es ? "Anuncios incluidos" : "Ads included"}</li>
         </ul>
-        <Link href="/planner" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Usar gratis" : "Start free"}<span aria-hidden="true" className="ml-2">→</span></Link>
+        <Link href="/start" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Empezar gratis" : "Start free"}</Link>
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-[#f7f9f6] p-6 sm:p-8">
@@ -131,6 +131,6 @@ export default function PricingClient() {
       </article>
     </section>
 
-    {notice && <p role="status" className="mt-5 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{notice}</p>}
+    {notice && <div role="status" className="mt-5 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700"><p>{notice}</p>{new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).get("checkout") === "returned" && !account ? <Link className="mt-2 inline-block font-semibold text-emerald-900 underline underline-offset-4" href={`/account?checkout=returned&order=${encodeURIComponent(new URLSearchParams(window.location.search).get("order") ?? "")}`}>{es ? "Iniciar sesión" : "Sign in"}</Link> : null}</div>}
   </main>;
 }

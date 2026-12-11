@@ -18,7 +18,7 @@ new file mode 100644
 index 00000000..e36627eb
 --- /dev/null
 +++ b/backend/app/api/internal_email.py
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,71 @@
 +"""Private relay for one-time verification email sent through the connected inbox."""
 +import asyncio
 +import hashlib
@@ -31,16 +31,18 @@ index 00000000..e36627eb
 +from pydantic import BaseModel, Field
 +from sqlalchemy.orm import Session
 +
-+from app.channels.email import send_smtp, smtp_config
++from app.channels.email import smtp_config
++from app.services.ticket_email import send_smtp
 +from app.core.config import settings
 +from app.database import get_db
++from app.models.channels import ChannelAccount
 +from app.repositories.channels.accounts import ChannelAccountRepository
 +
 +router = APIRouter()
 +
 +
 +class EmailCodeRequest(BaseModel):
-+    organization_id: str
++    organization_id: str | None = None
 +    recipient: str = Field(min_length=5, max_length=254)
 +    code: str = Field(pattern=r"^\d{6}$")
 +
@@ -57,12 +59,19 @@ index 00000000..e36627eb
 +        raise HTTPException(status_code=401, detail="Unauthorized")
 +    if "@" not in payload.recipient or any(char.isspace() for char in payload.recipient):
 +        raise HTTPException(status_code=400, detail="Invalid recipient")
-+    try:
-+        organization_id = UUID(payload.organization_id)
-+    except ValueError as exc:
-+        raise HTTPException(status_code=400, detail="Invalid organization") from exc
-+    accounts = ChannelAccountRepository(db).list_by_org(organization_id, "email")
 +    expected_from = settings.EMAIL_VERIFICATION_FROM_EMAIL.strip().casefold()
++    if payload.organization_id:
++        try:
++            organization_id = UUID(payload.organization_id)
++        except ValueError as exc:
++            raise HTTPException(status_code=400, detail="Invalid organization") from exc
++        accounts = ChannelAccountRepository(db).list_by_org(organization_id, "email")
++    else:
++        accounts = db.query(ChannelAccount).filter(
++            ChannelAccount.channel_type == "email",
++            ChannelAccount.external_account_id == expected_from,
++            ChannelAccount.is_active.is_(True),
++        ).all()
 +    account = next((item for item in accounts if item.is_active and
 +                    str(item.external_account_id or "").strip().casefold() == expected_from), None)
 +    if account is None:
@@ -1263,7 +1272,7 @@ index e751e55e..0880ea1e 100644
      TEST_CONNECT_BUDGET_SECONDS,
      _connect_error_message,
      _connect_timeout,
-@@ -41,6 +47,112 @@ from app.tools.mcp_manager import (
+@@ -41,6 +47,113 @@ from app.tools.mcp_manager import (
      cleanup_mcp_tools,
      initialize_mcp_tools,
  )
@@ -1279,7 +1288,7 @@ index e751e55e..0880ea1e 100644
 +            "session_id": "session-1",
 +        })
 +
-+    token = headers["x-chattermate-identity"]
++    token = headers["X-ChatterMate-Identity"]
 +    encoded_header, encoded_claims, encoded_signature = token.split(".")
 +    decode = lambda value: json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
 +    assert decode(encoded_header) == {"alg": "HS256", "typ": "JWT"}
@@ -1319,7 +1328,8 @@ index e751e55e..0880ea1e 100644
 +    config.terminate_on_close = True
 +    context = {"org_id": "org-1", "channel": "web", "subject": "s1", "session_id": "s1"}
 +
-+    with patch("app.tools.mcp_manager.check_outbound_target"), \
++    with patch("app.services.mcp_identity.settings.REKOV_MCP_IDENTITY_SIGNING_SECRET", "d" * 64), \
++         patch("app.tools.mcp_manager.check_outbound_target"), \
 +         patch("app.tools.mcp_manager.remote_params_classes", return_value=(Params, Params)), \
 +         patch("app.tools.mcp_manager.MCPTools") as mcp_tools:
 +        MCPToolsManager._build_remote_tool(config, identity_context=context)
