@@ -35,6 +35,8 @@ jobs:
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
 
       - name: Resolve existing Contabo VPS
+        env:
+          CONTABO_START_IF_STOPPED: true
         run: scripts/discover-contabo-instance.sh
 
       - name: Point mail.rekov.co to Contabo in Cloudflare
