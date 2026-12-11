@@ -1,0 +1,101 @@
+name: Diagnose CBM staging mail relay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve existing OCI host
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          set -euo pipefail
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Inspect mail relay configuration without changing services
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          backend=chattermate-backend-1
+          sudo docker inspect "$backend" >/dev/null
+          sudo docker exec "$backend" python - <<'PY'
+          import json
+          from app.core.config import settings
+          from app.database import SessionLocal
+          from app.channels.email import smtp_config
+          from app.models.channels import ChannelAccount
+
+          def mask(address):
+              local, sep, domain = address.partition('@')
+              return (local[:1] + '***@' + domain) if sep else '[unset]'
+
+          expected = settings.EMAIL_VERIFICATION_FROM_EMAIL.strip().casefold()
+          with SessionLocal() as db:
+              accounts = db.query(ChannelAccount).filter(
+                  ChannelAccount.channel_type == 'email',
+                  ChannelAccount.is_active.is_(True),
+              ).all()
+              rows = []
+              for account in accounts:
+                  cfg = smtp_config(account)
+                  rows.append({
+                      'sender': mask(str(account.external_account_id or '').strip()),
+                      'matches_verification_sender': str(account.external_account_id or '').strip().casefold() == expected,
+                      'smtp_host_configured': bool(cfg.get('host')),
+                      'smtp_port_configured': bool(cfg.get('port')),
+                      'smtp_credentials_configured': bool(cfg.get('username') and cfg.get('password')),
+                  })
+          print(json.dumps({
+              'verification_sender': mask(expected),
+              'active_email_account_count': len(rows),
+              'accounts': rows,
+              'identity_secret_configured': len(settings.REKOV_MCP_IDENTITY_SIGNING_SECRET.encode()) >= 32,
+          }))
+          PY
+          printf '\nRecent relay-related errors (addresses and tokens redacted):\n'
+          sudo docker logs --since 2h "$backend" 2>&1 | \
+            grep -Ei 'internal/email-verification|verification.*(inbox|email|smtp)|SMTP.*(error|fail)|Could not send verification' | tail -40 | \
+            sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
+                   -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
+                   -e 's/[0-9]{6}/[code]/g' || true
+          REMOTE
