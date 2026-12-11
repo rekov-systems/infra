@@ -1,7 +1,7 @@
 import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { cloudApi } from "@/lib/cloud-api";
-import { getSessionToken, SESSION_COOKIE } from "@/lib/account-session";
+import { getSessionToken, hasGuestSession, GUEST_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/account-session";
 import { accountStorageReady } from "@/lib/account-session";
 
 export const runtime = "nodejs";
@@ -13,13 +13,15 @@ function setSessionCookie(response: NextResponse, token: string, maxAge: number)
 }
 
 export async function GET(request: Request) {
-  if (!accountStorageReady()) return NextResponse.json({ configured: false, user: null });
+  const guestActive = hasGuestSession(request);
+  if (!accountStorageReady()) return NextResponse.json({ configured: false, user: null, guestActive }, { headers: { "cache-control": "no-store" } });
   try {
     const token = getSessionToken(request);
     const upstream = await cloudApi("/v1/accounts/session", { headers: token ? { "x-cbm-session-token": token } : {} });
-    return new Response(await upstream.text(), { status: upstream.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    const data = await upstream.json().catch(() => ({})) as { configured?: boolean; user?: { id: string; email: string } | null };
+    return NextResponse.json({ ...data, guestActive }, { status: upstream.status, headers: { "cache-control": "no-store" } });
   } catch {
-    return NextResponse.json({ configured: false, user: null }, { status: 503 });
+    return NextResponse.json({ configured: false, user: null, guestActive }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
 
@@ -51,8 +53,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ verificationRequired: true, email: result.email }, { status: 202, headers: { "cache-control": "no-store" } });
     }
     const response = NextResponse.json({ user: result.user, error: result.error, ok: upstream.ok && (body.action === "logout" || body.action === "delete") ? true : undefined }, { status: upstream.status, headers: { "cache-control": "no-store" } });
-    if ((body.action === "logout" || body.action === "delete") && upstream.ok) response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
-    else if (upstream.ok && typeof result.sessionToken === "string") setSessionCookie(response, result.sessionToken, COOKIE_TTL_SECONDS);
+    if ((body.action === "logout" || body.action === "delete") && upstream.ok) {
+      const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: 0 };
+      response.cookies.set(SESSION_COOKIE, "", options);
+      response.cookies.set(GUEST_SESSION_COOKIE, "", options);
+    } else if (upstream.ok && typeof result.sessionToken === "string") {
+      setSessionCookie(response, result.sessionToken, COOKIE_TTL_SECONDS);
+      response.cookies.set(GUEST_SESSION_COOKIE, "", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 0 });
+    }
     return response;
   } catch {
     return NextResponse.json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, { status: 503 });

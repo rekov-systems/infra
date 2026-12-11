@@ -6,12 +6,15 @@ import { useLocale } from "@/components/shell/locale";
 
 type Product = { id: string; name: string; description: string; price: number; currency: string; billingType: string; billingPeriod: string | null };
 type Account = { id: string; email: string };
+type Access = { plan: string; webProActive: boolean; desktopInstallations: number; adsEnabled: boolean };
 
 export default function PricingClient() {
   const { locale } = useLocale();
   const es = locale.startsWith("es");
   const [products, setProducts] = useState<Product[]>([]);
   const [account, setAccount] = useState<Account | null>(null);
+  const [access, setAccess] = useState<Access | null>(null);
+  const [guestActive, setGuestActive] = useState(false);
   const [units, setUnits] = useState(1);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -26,9 +29,12 @@ export default function PricingClient() {
       if (Array.isArray(data.products)) setProducts(data.products);
     }).catch(() => undefined);
     fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
-      const data = await response.json() as { configured?: boolean; user?: Account | null };
+      const data = await response.json() as { configured?: boolean; user?: Account | null; guestActive?: boolean };
       setAccount(data.user ?? null);
+      setGuestActive(data.guestActive === true);
       if (data.user) {
+        const accessResponse = await fetch("/api/billing/access", { cache: "no-store" });
+        if (accessResponse.ok) setAccess(await accessResponse.json() as Access);
         if (returnedFromCheckout) {
           const checkOrder = async () => {
             if (!returnedOrderRef) return null;
@@ -81,14 +87,27 @@ export default function PricingClient() {
     }
   }
 
+  async function manageSubscription() {
+    setBusy(true); setNotice("");
+    try {
+      const response = await fetch("/api/billing/portal", { method: "POST" });
+      const data = await response.json() as { portalUrl?: string };
+      if (!response.ok || !data.portalUrl) throw new Error();
+      window.location.assign(data.portalUrl);
+    } catch {
+      setBusy(false);
+      setNotice(es ? "No se pudo abrir la administración de tu plan." : "Could not open plan management.");
+    }
+  }
+
   return <main className="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8">
     <header className="grid gap-8 border-b border-slate-200 pb-10 md:grid-cols-[1fr_auto] md:items-end">
       <div className="max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">CBM by Rekov <span className="mx-2 text-slate-300">/</span> {es ? "Planes" : "Plans"}</p>
         <h1 className="mt-5 text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl">{es ? "Planes y precios." : "Plans and pricing."}</h1>
-        <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{es ? "Prueba CBM gratis, sin registrarte. Elige un plan cuando quieras más." : "Try CBM free, no account needed. Choose a plan when you need more."}</p>
+        <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{account ? (es ? "Consulta lo que tienes activo y cambia de plan cuando lo necesites." : "See your current access and change plans whenever you need.") : guestActive ? (es ? "Estás usando Web Free. Elige un plan cuando necesites más capacidad." : "You are using Web Free. Choose a plan when you need more capacity.") : (es ? "Prueba CBM gratis, sin registrarte. Elige un plan cuando quieras más." : "Try CBM free, no account needed. Choose a plan when you need more.")}</p>
       </div>
-      <Link href="/account" className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{es ? "Iniciar sesión" : "Sign in"}</Link>
+      <Link href={account ? "/account" : guestActive ? "/dashboard" : "/account"} className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{account ? (es ? "Mi cuenta" : "My account") : guestActive ? (es ? "Volver a CBM" : "Back to CBM") : (es ? "Iniciar sesión" : "Sign in")}</Link>
     </header>
 
     <section aria-label={es ? "Planes disponibles" : "Available plans"} className="mt-9 grid gap-px overflow-hidden border border-slate-200 bg-slate-200 md:grid-cols-3">
@@ -100,7 +119,7 @@ export default function PricingClient() {
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Calculadoras sin límite" : "Unlimited calculators"}</li><li>{es ? "Planificación: hasta 5 al día" : "Planning: up to 5 per day"}</li><li>{es ? "Optimización avanzada: 1 al día" : "Advanced optimization: 1 per day"}</li><li>{es ? "Planes guardados en este navegador" : "Plans saved in this browser"}</li><li>{es ? "Anuncios incluidos" : "Ads included"}</li>
         </ul>
-        <Link href="/start" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Empezar gratis" : "Start free"}</Link>
+        {account ? <Link href="/planner" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{access?.webProActive ? (es ? "Plan actual" : "Current plan") : (es ? "Abrir Web Free" : "Open Web Free")}</Link> : guestActive ? <Link href="/planner" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Abrir Web Free" : "Open Web Free"}</Link> : <Link href="/account?entry=free&next=%2Fplanner" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Empezar gratis" : "Start free"}</Link>}
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-[#f7f9f6] p-6 sm:p-8">
@@ -111,7 +130,7 @@ export default function PricingClient() {
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Sin anuncios" : "No ads"}</li><li>{es ? "Hasta 200 proyectos sincronizados" : "Up to 200 synced projects"}</li><li>{es ? "Planificación y optimización sin límite diario" : "No daily planning or optimization limit"}</li>
         </ul>
-        {webProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Elegir Web Pro" : "Choose Web Pro")}</button> : <Link href="/account?buy=web_pro" className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Elegir Web Pro" : "Choose Web Pro"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-700">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
+        {webProduct ? (access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="mt-auto w-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-900 transition hover:border-slate-900">{es ? "Administrar plan" : "Manage plan"}</button> : account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Elegir Web Pro" : "Choose Web Pro")}</button> : <Link href="/account?buy=web_pro" className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Elegir Web Pro" : "Choose Web Pro"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-700">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">

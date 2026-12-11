@@ -27,6 +27,7 @@ export function AccountClient() {
   const [checkoutOrderRef, setCheckoutOrderRef] = useState("");
   const [units, setUnits] = useState(1);
   const [products, setProducts] = useState<Product[]>([]);
+  const [guestActive, setGuestActive] = useState(false);
   const started = useRef(false);
   const checkingReturn = useRef(false);
 
@@ -104,17 +105,20 @@ export function AccountClient() {
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams(window.location.search);
+    if (params.get("session") === "refresh") setNotice(es ? "No pudimos validar tu sesión. Inicia sesión de nuevo." : "We could not validate your session. Please sign in again.");
     setCheckoutOrderRef(params.get("checkout") === "returned" ? params.get("order") ?? "" : "");
     const intendedPurchase: Purchase = params.get("buy") === "web_pro" ? "web_pro" : params.get("buy") === "desktop" ? "desktop" : null;
     const installCount = Math.max(1, Math.min(100, Number(params.get("units") ?? "1") || 1));
     const nextPath = params.get("next");
-    setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1" || Boolean(nextPath));
+    setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1");
     void fetch("/api/billing/products", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((catalog) => {
       if (Array.isArray(catalog?.products)) setProducts(catalog.products as Product[]);
     }).catch(() => undefined);
     void fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
-      const data = await response.json() as { user?: User | null };
-      if (!active || !data.user) return;
+      const data = await response.json() as { user?: User | null; guestActive?: boolean };
+      if (!active) return;
+      setGuestActive(data.guestActive === true);
+      if (!data.user) return;
       setUser(data.user);
       setEmail(data.user.email);
       await refreshAccess();
@@ -123,7 +127,7 @@ export function AccountClient() {
         return;
       }
       if (intendedPurchase) void startCheckout(data.user, intendedPurchase, installCount);
-      else if (params.get("register") === "1" || nextPath) router.replace(nextPath?.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard");
+      else if (params.get("register") === "1" || nextPath) router.replace(safeNextPath(nextPath) ?? "/dashboard");
     }).catch(() => { if (active) setNotice(es ? "No se pudo consultar la sesión." : "Could not load the current session."); });
     return () => { active = false; };
   // The purchase comes from the URL and is intentionally handled once per page load.
@@ -170,7 +174,7 @@ export function AccountClient() {
       else {
         window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
         const nextPath = new URLSearchParams(window.location.search).get("next");
-        router.replace(nextPath?.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard");
+        router.replace(safeNextPath(nextPath) ?? "/dashboard");
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : (es ? "No se pudo validar la cuenta." : "Account could not be verified.")); }
     finally { setBusy(false); }
@@ -180,8 +184,33 @@ export function AccountClient() {
     setBusy(true);
     try {
       await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
-      setUser(null); setAccess(null); setNotice(es ? "Sesión cerrada." : "Signed out.");
+      setUser(null); setAccess(null); setGuestActive(false); setNotice(es ? "Sesión cerrada." : "Signed out.");
       window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: false } }));
+      window.location.assign("/");
+    } finally { setBusy(false); }
+  }
+
+  async function continueAsGuest() {
+    setBusy(true); setNotice("");
+    try {
+      const response = await fetch("/api/guest-session", { method: "POST", headers: { "content-type": "application/json" } });
+      if (!response.ok) throw new Error();
+      setGuestActive(true);
+      window.dispatchEvent(new CustomEvent("cbm:guest-session"));
+      const nextPath = new URLSearchParams(window.location.search).get("next");
+      window.location.assign(safeNextPath(nextPath) ?? "/planner");
+    } catch {
+      setNotice(es ? "No se pudo iniciar el acceso gratuito. Recarga e inténtalo otra vez." : "Free access could not be started. Reload and try again.");
+    } finally { setBusy(false); }
+  }
+
+  async function leaveGuestSession() {
+    setBusy(true);
+    try {
+      await fetch("/api/guest-session", { method: "DELETE", headers: { "content-type": "application/json" } });
+      setGuestActive(false);
+      window.dispatchEvent(new CustomEvent("cbm:guest-session"));
+      window.location.assign("/");
     } finally { setBusy(false); }
   }
 
@@ -225,8 +254,8 @@ export function AccountClient() {
     <section className="mx-auto max-w-6xl">
       <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{es ? "Cuenta" : "Account"}</p>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
-      <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu cuenta CBM." : "Your CBM account.") : purchase ? (es ? "Continúa con tu cuenta." : "Continue with your account.") : registering ? (es ? "Crea tu cuenta." : "Create your account.") : (es ? "Iniciar sesión." : "Sign in.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o crea una cuenta para asociar tu compra." : "Sign in or create an account to link your purchase.") : registering ? (es ? "Una cuenta te permite sincronizar proyectos y administrar tus compras. Para usar Free no necesitas cuenta." : "An account lets you sync projects and manage purchases. Free does not require an account.") : (es ? "Accede a tus proyectos sincronizados y compras. Puedes usar Free sin registrarte." : "Access your synced projects and purchases. Free does not require an account.")}</p>
-        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Tu selección" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "equipo · pago único" : "equipos · pago único") : (units === 1 ? "computer · one time" : "computers · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : <Link href="/planner" className="mt-7 inline-flex text-sm font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-4">{es ? "Usar gratis sin cuenta" : "Use Free without an account"} →</Link>}
+      <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu cuenta CBM." : "Your CBM account.") : purchase ? (es ? "Continúa con tu cuenta." : "Continue with your account.") : registering ? (es ? "Crea tu cuenta." : "Create your account.") : guestActive ? (es ? "Tu acceso a CBM Free." : "Your CBM Free access.") : (es ? "Iniciar sesión." : "Sign in.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o crea una cuenta para asociar tu compra." : "Sign in or create an account to link your purchase.") : registering ? (es ? "Una cuenta te permite sincronizar proyectos y administrar tus compras." : "An account lets you sync projects and manage purchases.") : guestActive ? (es ? "Tus proyectos de invitado están guardados en este navegador." : "Your guest projects are saved in this browser.") : (es ? "Accede a tus proyectos sincronizados y compras. También puedes continuar como invitado." : "Access your synced projects and purchases. You can also continue as a guest.")}</p>
+        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Tu selección" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "equipo · pago único" : "equipos · pago único") : (units === 1 ? "computer · one time" : "computers · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : guestActive ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-sm font-semibold text-slate-950">{es ? "Estás usando CBM gratis en este navegador." : "You are using CBM Free in this browser."}</p><button type="button" disabled={busy} onClick={() => void leaveGuestSession()} className="mt-3 text-sm font-semibold text-slate-600 underline underline-offset-4">{es ? "Salir del modo invitado" : "Exit guest mode"}</button></div> : null}
       </div>
       <div className="border border-slate-200 bg-white p-5 shadow-[0_18px_50px_-36px_rgba(15,23,42,.45)] sm:p-8">
         {user ? <>
@@ -236,6 +265,11 @@ export function AccountClient() {
           <div className="mt-5 flex flex-wrap gap-3"><button type="button" disabled={busy} onClick={() => void refreshAccess().catch(() => setNotice(es ? "No se pudo actualizar el estado de compra." : "Could not refresh purchase status."))} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Validar compras" : "Refresh purchases"}</button>{access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Administrar suscripción" : "Manage subscription"}</button> : null}<button type="button" disabled={busy} onClick={() => void logout()} className="px-4 py-2 text-sm font-semibold text-slate-600">{es ? "Cerrar sesión" : "Sign out"}</button></div>
           <button type="button" disabled={busy} onClick={() => void deleteAccount()} className="mt-7 border-t border-slate-200 pt-4 text-left text-xs text-red-700 underline underline-offset-2">{es ? "Eliminar mi cuenta y datos sincronizados" : "Delete my account and synced data"}</button>
           <Link href="/dashboard" className="mt-5 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Abrir mis proyectos" : "Open my projects"} →</Link>
+        </> : guestActive ? <>
+          <p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Acceso gratis" : "Free access"}</p>
+          <h2 className="mt-2 text-2xl font-semibold text-slate-950">{es ? "Sesión de invitado activa" : "Guest session active"}</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{es ? "Tus planes se guardan en este navegador. Crea una cuenta si quieres sincronizarlos y administrar compras." : "Your plans are saved in this browser. Create an account to sync them and manage purchases."}</p>
+          <div className="mt-6 flex flex-wrap gap-3"><Link href="/dashboard" className="bg-slate-950 px-5 py-3 text-sm font-semibold text-white">{es ? "Continuar a CBM" : "Continue to CBM"}</Link><button type="button" onClick={() => { setGuestActive(false); setRegistering(true); }} className="border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800">{es ? "Crear cuenta" : "Create account"}</button></div>
         </> : <>
           <div className="mb-6 border-b border-slate-200 pb-4"><h2 className="font-semibold text-slate-950">{purchase ? (registering ? (es ? "Crea una cuenta" : "Create an account") : (es ? "Inicia sesión" : "Sign in")) : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</h2><p className="mt-1 text-xs text-slate-500">{purchase ? (es ? "La compra quedará asociada a tu cuenta." : "Your purchase will be linked to your account.") : (es ? "Tus proyectos sincronizados y compras quedan en tu cuenta." : "Your synced projects and purchases stay with your account.")}</p></div>
           <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void authenticate(verifyingEmail ? "verify" : registering ? "register" : "login"); }}>
@@ -243,6 +277,7 @@ export function AccountClient() {
             {verifyingEmail ? <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Código de verificación" : "Verification code"}<input className="h-12 w-full border border-slate-300 bg-white px-3 font-mono text-lg tracking-[.25em] text-slate-950 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /><span className="text-sm font-normal text-slate-500">{es ? "El código vence en 10 minutos." : "The code expires in 10 minutes."}</span></label> : <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Contraseña" : "Password"}<input className="h-12 w-full min-w-0 border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 12 : undefined} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />{registering ? <span className="text-sm font-normal text-slate-500">{es ? "Mínimo 12 caracteres." : "At least 12 characters."}</span> : null}</label>}
             <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_auto]"><button type="submit" disabled={busy || !email || (verifyingEmail ? verificationCode.length !== 6 : !password)} className="min-h-12 bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : verifyingEmail ? (es ? "Verificar correo" : "Verify email") : purchase ? (registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")) : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</button>{verifyingEmail ? <button type="button" disabled={busy || !password} onClick={() => void authenticate("register")} className="min-h-12 border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-900">{es ? "Enviar otro código" : "Send another code"}</button> : <button type="button" disabled={busy} onClick={() => setRegistering((value) => !value)} className="min-h-12 border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-900">{registering ? (es ? "Ya tengo cuenta" : "I already have an account") : (es ? "Crear cuenta" : "Create account")}</button>}</div>
           </form>
+          {!purchase && !verifyingEmail ? <div className="mt-6 border-t border-slate-200 pt-5"><p className="mb-3 text-sm text-slate-600">{es ? "¿Solo quieres probar CBM?" : "Just want to try CBM?"}</p><button type="button" disabled={busy} onClick={() => void continueAsGuest()} className="min-h-12 w-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-900 transition hover:border-slate-900 disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Continuar como invitado" : "Continue as guest")}</button></div> : null}
         </>}
         {checkoutOrderRef && !user ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{es ? "Inicia sesión con el correo que usaste al comprar. Consultaremos el pago y activaremos el acceso en esta cuenta." : "Sign in with the email you used at checkout. We will check the payment and activate access on this account."}</p> : null}
         {notice ? <div role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700"><p>{notice}</p>{checkoutOrderRef && user && !checkingReturn.current ? <button type="button" onClick={() => void reconcileCheckout(checkoutOrderRef)} className="mt-2 block font-semibold text-emerald-900 underline underline-offset-4">{es ? "Actualizar estado de compra" : "Refresh purchase status"}</button> : null}</div> : null}
@@ -251,4 +286,11 @@ export function AccountClient() {
     {!purchase ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes" : "View plans"}</Link></div> : null}
     </section>
   </main>;
+}
+
+
+function safeNextPath(path: string | null) {
+  if (!path || !path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return null;
+  try { return new URL(path, window.location.origin).origin === window.location.origin ? path : null; }
+  catch { return null; }
 }

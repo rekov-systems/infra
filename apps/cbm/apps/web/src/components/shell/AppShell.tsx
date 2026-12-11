@@ -9,6 +9,9 @@ import { FreeAdPlacements } from "@/components/ads/Adsterra";
 const PRIMARY_LINKS = [
   { href: "/cbm-calculator", key: "nav.calculator" },
   { href: "/planner", key: "nav.planner" },
+  { href: "/transport", key: "nav.quotes" },
+  { href: "/guides", key: "nav.guides" },
+  { href: "/pricing", key: "info.pricing" },
   { href: "/dashboard", key: "nav.dashboard" },
   { href: "/account", key: "account.title" },
 ];
@@ -49,27 +52,31 @@ const MENUS = [
   },
 ];
 
-function Bar({ signedIn }: { signedIn: boolean }) {
+type AccessState = "checking" | "anonymous" | "guest" | "account";
+
+function Bar({ accessState }: { accessState: AccessState }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
-  // Public pages are a storefront; work routes use a separate app navigation.
-  const marketingOnly = !isApplicationRoute(path);
-  const appLinks = signedIn ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/account" ? { ...item, key: "account.login" } : item);
+  const hasWorkspaceSession = accessState === "guest" || accessState === "account";
+  const applicationRoute = isApplicationRoute(path) || (hasWorkspaceSession && (path === "/account" || path === "/pricing"));
+  const marketingOnly = !applicationRoute;
+  const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/account" ? { ...item, key: "account.login" } : item);
+  const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS.filter((group) => group.id === "tools") : MENUS;
 
   return (
     <header className="topbar">
-      <Link href="/" className="brand" aria-label="CBM by Rekov">
+      <Link href={hasWorkspaceSession ? "/dashboard" : "/"} className="brand" aria-label="CBM by Rekov">
         <span className="brand-mark">cbm.</span><span className="brand-by">by Rekov</span>
       </Link>
       <nav className="top-nav" aria-label={t("nav.primary")}>
         {(marketingOnly ? [
           { href: "/pricing", key: "info.pricing" },
-          { href: "/account", key: signedIn ? "account.title" : "account.login" },
+          { href: "/account", key: accessState === "account" ? "account.title" : "account.login" },
         ] : appLinks).map((item) => {
           const active = path === item.href || path.startsWith(`${item.href}/`);
           return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
         })}
-        {!marketingOnly && MENUS.map((group) => {
+        {!marketingOnly && menus.map((group) => {
           const groupActive = group.items.some(({ href }) => path === href || path.startsWith(`${href}/`));
           return <details key={group.id} className="nav-menu">
             <summary className={groupActive ? "nav-menu-trigger is-active" : "nav-menu-trigger"}>{td(group.label)}</summary>
@@ -108,36 +115,37 @@ function Bar({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools", "/desktop"];
+const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools", "/desktop", "/guides"];
 
 function isApplicationRoute(path: string) {
-  if (path.startsWith("/planner/share/")) return false;
+  if (path === "/planner/share" || path.startsWith("/planner/share/")) return false;
   return PRODUCT_ROUTES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [signedIn, setSignedIn] = useState(false);
+  const [accessState, setAccessState] = useState<AccessState>("checking");
 
   useEffect(() => {
     let live = true;
-    const refresh = (event?: Event) => {
-      const nextSession = event instanceof CustomEvent ? event.detail?.signedIn : undefined;
-      if (typeof nextSession === "boolean") setSignedIn(nextSession);
-      void fetch("/api/auth", { cache: "no-store" }).then((response) => response.json()).then((result: { user?: unknown }) => {
-      if (live) setSignedIn(Boolean(result.user));
-      }).catch(() => { if (live) setSignedIn(false); });
+    const refresh = () => {
+      void fetch("/api/auth", { cache: "no-store" }).then((response) => response.json()).then((result: { user?: unknown; guestActive?: boolean }) => {
+      if (!live) return;
+      setAccessState(result.user ? "account" : result.guestActive ? "guest" : "anonymous");
+      }).catch(() => { if (live) setAccessState("anonymous"); });
     };
     refresh();
-    const onAuthChange = (event: Event) => refresh(event);
+    const onAuthChange = () => refresh();
     window.addEventListener("cbm:auth-change", onAuthChange);
-    return () => { live = false; window.removeEventListener("cbm:auth-change", onAuthChange); };
+    window.addEventListener("cbm:guest-session", onAuthChange);
+    window.addEventListener("cbm:billing-change", onAuthChange);
+    return () => { live = false; window.removeEventListener("cbm:auth-change", onAuthChange); window.removeEventListener("cbm:guest-session", onAuthChange); window.removeEventListener("cbm:billing-change", onAuthChange); };
   }, []);
 
-  const applicationRoute = isApplicationRoute(path);
+  const applicationRoute = isApplicationRoute(path) || ((accessState === "account" || accessState === "guest") && (path === "/account" || path === "/pricing"));
 
   return <div className="app-shell">
-    <Bar signedIn={signedIn} />
+    <Bar accessState={accessState} />
     {applicationRoute ? <FreeAdPlacements placement="top" /> : null}
     <div className="app-main">{children}</div>
     {applicationRoute ? <FreeAdPlacements /> : null}
