@@ -98,7 +98,12 @@ printf 'Contabo mail accounts: %s; current OCI accounts: %s.\n' \
   "$(wc -l < "$work/source-accounts" | tr -d ' ')" "$(wc -l < "$work/oci-accounts" | tr -d ' ')"
 
 release='v2.0.2'
-archive_name='vandelay-x86_64-unknown-linux-gnu.tar.gz'
+case "$(uname -m)" in
+  x86_64) vandelay_target='x86_64-unknown-linux-gnu' ;;
+  aarch64|arm64) vandelay_target='aarch64-unknown-linux-gnu' ;;
+  *) echo "Unsupported OCI architecture for Vandelay: $(uname -m)" >&2; exit 5 ;;
+esac
+archive_name="vandelay-$vandelay_target.tar.gz"
 curl --fail --silent --show-error --location \
   "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name" -o "$work/$archive_name"
 curl --fail --silent --show-error --location \
