@@ -107,7 +107,7 @@ export default function PricingClient() {
         <h1 className="mt-5 text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl">{es ? "Planes y precios." : "Plans and pricing."}</h1>
         <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{account ? (es ? "Consulta lo que tienes activo y cambia de plan cuando lo necesites." : "See your current access and change plans whenever you need.") : guestActive ? (es ? "Estás usando Web Free. Elige un plan cuando necesites más capacidad." : "You are using Web Free. Choose a plan when you need more capacity.") : (es ? "Prueba CBM gratis, sin registrarte. Elige un plan cuando quieras más." : "Try CBM free, no account needed. Choose a plan when you need more.")}</p>
       </div>
-      <Link href={account ? "/account" : guestActive ? "/dashboard" : "/account"} className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{account ? (es ? "Mi cuenta" : "My account") : guestActive ? (es ? "Volver a CBM" : "Back to CBM") : (es ? "Iniciar sesión" : "Sign in")}</Link>
+      {account || guestActive ? <Link href={account ? "/account" : "/dashboard"} className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{account ? (es ? "Mi cuenta" : "My account") : (es ? "Volver a CBM" : "Back to CBM")}</Link> : null}
     </header>
 
     <section aria-label={es ? "Planes disponibles" : "Available plans"} className="mt-9 grid gap-px overflow-hidden border border-slate-200 bg-slate-200 md:grid-cols-3">
