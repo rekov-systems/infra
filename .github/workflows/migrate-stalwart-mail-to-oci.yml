@@ -2,6 +2,12 @@ name: Migrate Contabo mailboxes to OCI Stalwart
 
 on:
   workflow_dispatch:
+    inputs:
+      pre_migration_snapshot_run_id:
+        description: Encrypted OCI backup to merge its existing mail into the migrated mailboxes
+        required: true
+        default: '48844202825'
+        type: string
 
 permissions:
   contents: read
@@ -66,15 +72,26 @@ jobs:
           CONTABO_PUBLIC_IP: ${{ env.CONTABO_PUBLIC_IP }}
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          RECOVERY_PASSPHRASE: ${{ env.RECOVERY_PASSPHRASE }}
+          R2_STORAGE_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          R2_STORAGE_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          R2_STORAGE_REGION: ${{ env.R2_STORAGE_REGION }}
+          R2_STORAGE_BUCKET: ${{ env.R2_STORAGE_BUCKET }}
+          R2_STORAGE_ENDPOINT: ${{ env.R2_STORAGE_ENDPOINT }}
+          OCI_SNAPSHOT_RUN_ID: ${{ inputs.pre_migration_snapshot_run_id }}
         run: |
           set -euo pipefail
           : "${STALWART_ADMIN_PASSWORD:?Missing shared Stalwart administrator password}"
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          : "${RECOVERY_PASSPHRASE:?Missing recovery passphrase}"
+          [[ "$OCI_SNAPSHOT_RUN_ID" =~ ^[0-9]+$ ]]
           umask 077
           oci_key="$RUNNER_TEMP/oci_key"
           source_key="$RUNNER_TEMP/contabo_key"
           password_file="$RUNNER_TEMP/mail-admin-password"
           cloudflare_file="$RUNNER_TEMP/cloudflare-token"
+          recovery_file="$RUNNER_TEMP/recovery-passphrase"
+          snapshot_archive="$RUNNER_TEMP/oci-pre-migration-state.tar.gz.enc"
           for file in "$oci_key" "$source_key"; do install -m 0600 /dev/null "$file"; done
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$oci_key"
           printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$source_key"
@@ -82,12 +99,18 @@ jobs:
           ssh-keygen -y -f "$source_key" >/dev/null
           printf '%s' "$STALWART_ADMIN_PASSWORD" > "$password_file"
           printf '%s' "$CLOUDFLARE_API_TOKEN" > "$cloudflare_file"
+          printf '%s' "$RECOVERY_PASSPHRASE" > "$recovery_file"
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
+          aws s3 cp "s3://$R2_STORAGE_BUCKET/recovery/current-oci/$OCI_SNAPSHOT_RUN_ID/oci-state.tar.gz.enc" \
+            "$snapshot_archive" --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
           target="ubuntu@$OCI_POS_IP"
           remote_dir=/tmp/rekov-stalwart-mail-migration
           cleanup() {
             ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-              "$target" "sudo rm -rf '$remote_dir' /tmp/rekov-contabo-migration-key /tmp/rekov-stalwart-admin-password /tmp/rekov-stalwart-cloudflare-token" >/dev/null 2>&1 || true
-            rm -f "$oci_key" "$source_key" "$password_file" "$cloudflare_file"
+              "$target" "sudo rm -rf '$remote_dir' /tmp/rekov-contabo-migration-key /tmp/rekov-stalwart-admin-password /tmp/rekov-stalwart-cloudflare-token /tmp/rekov-stalwart-recovery-passphrase /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc" >/dev/null 2>&1 || true
+            rm -f "$oci_key" "$source_key" "$password_file" "$cloudflare_file" "$recovery_file" "$snapshot_archive"
           }
           trap cleanup EXIT
           ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
@@ -95,14 +118,18 @@ jobs:
           scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             scripts/migrate-stalwart-mail-vps.sh "$target:$remote_dir/migrate.sh"
           scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-            "$source_key" "$password_file" "$cloudflare_file" "$target:$remote_dir/"
+            "$source_key" "$password_file" "$cloudflare_file" "$recovery_file" "$snapshot_archive" "$target:$remote_dir/"
           ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
             "$target" "sudo install -o root -g root -m 0600 '$remote_dir/contabo_key' /tmp/rekov-contabo-migration-key && \
               sudo install -o root -g root -m 0600 '$remote_dir/mail-admin-password' /tmp/rekov-stalwart-admin-password && \
               sudo install -o root -g root -m 0600 '$remote_dir/cloudflare-token' /tmp/rekov-stalwart-cloudflare-token && \
+              sudo install -o root -g root -m 0600 '$remote_dir/recovery-passphrase' /tmp/rekov-stalwart-recovery-passphrase && \
+              sudo install -o root -g root -m 0600 '$remote_dir/oci-pre-migration-state.tar.gz.enc' /tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc && \
               sudo install -o root -g root -m 0700 '$remote_dir/migrate.sh' /usr/local/sbin/rekov-migrate-stalwart-mail && \
               sudo rm -rf '$remote_dir' && \
               sudo CONTABO_MIGRATION_KEY_FILE=/tmp/rekov-contabo-migration-key \
                 STALWART_ADMIN_PASSWORD_FILE=/tmp/rekov-stalwart-admin-password \
                 CLOUDFLARE_TOKEN_FILE=/tmp/rekov-stalwart-cloudflare-token \
+                OCI_SNAPSHOT_ARCHIVE_FILE=/tmp/rekov-stalwart-oci-pre-migration.tar.gz.enc \
+                RECOVERY_PASSPHRASE_FILE=/tmp/rekov-stalwart-recovery-passphrase \
                 /usr/local/sbin/rekov-migrate-stalwart-mail '$CONTABO_PUBLIC_IP' '${CONTABO_SSH_USER:-root}'" | tee -a "$GITHUB_STEP_SUMMARY"

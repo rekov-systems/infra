@@ -8,7 +8,9 @@ source_user="${2:-root}"
 source_key="${CONTABO_MIGRATION_KEY_FILE:?Contabo SSH key required}"
 password_file="${STALWART_ADMIN_PASSWORD_FILE:?Stalwart admin password file required}"
 cloudflare_token_file="${CLOUDFLARE_TOKEN_FILE:?Cloudflare token file required}"
-[[ -s "$source_key" && -s "$password_file" && -s "$cloudflare_token_file" ]]
+snapshot_file="${OCI_SNAPSHOT_ARCHIVE_FILE:?Encrypted pre-migration OCI snapshot required}"
+recovery_passphrase_file="${RECOVERY_PASSPHRASE_FILE:?Recovery passphrase file required}"
+[[ -s "$source_key" && -s "$password_file" && -s "$cloudflare_token_file" && -s "$snapshot_file" && -s "$recovery_passphrase_file" ]]
 [[ "$source_ip" =~ ^[0-9.]+$ && "$source_user" =~ ^[a-zA-Z0-9._-]+$ ]]
 [[ "$(hostname)" == "rekov-control" ]] || { echo 'Not the OCI mail host; stopping.' >&2; exit 70; }
 command -v docker >/dev/null
@@ -30,8 +32,16 @@ export STALWART_ADMIN_PASSWORD="$admin_password"
 export CLOUDFLARE_API_TOKEN="$(cat "$cloudflare_token_file")"
 source_stopped=0
 target_stopped=0
+recovery_running=0
 
 cleanup() {
+  docker rm -f rekov-stalwart-recovery >/dev/null 2>&1 || true
+  docker volume rm rekov-mail-recovery-data rekov-mail-recovery-etc >/dev/null 2>&1 || true
+  docker network rm rekov-mail-recovery-net >/dev/null 2>&1 || true
+  if [[ -f /opt/rekov/stalwart-oci/migration.override.yml ]]; then
+    rm -f /opt/rekov/stalwart-oci/migration.override.yml
+    docker compose --project-name rekov-stalwart-oci -f /opt/rekov/stalwart-oci/docker-compose.yml up -d >/dev/null 2>&1 || true
+  fi
   if (( source_stopped )); then ssh "${ssh_options[@]}" "$source_target" 'sudo docker start rekov-stalwart >/dev/null' >/dev/null 2>&1 || true; fi
   if (( target_stopped )); then
     if [[ -s "$work/oci-before-data.tar.gz" && -s "$work/oci-before-etc.tar.gz" ]]; then
@@ -45,7 +55,7 @@ cleanup() {
     docker start rekov-stalwart-oci >/dev/null 2>&1 || true
   fi
   cp -p "$work/hosts.original" /etc/hosts 2>/dev/null || true
-  rm -f "$source_key" "$password_file" "$cloudflare_token_file"
+  rm -f "$source_key" "$password_file" "$cloudflare_token_file" "$snapshot_file" "$recovery_passphrase_file"
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -96,6 +106,12 @@ curl --fail --silent --show-error --max-time 10 --resolve "mail.rekov.co:443:$so
 account_inventory > "$work/source-accounts"
 printf 'Contabo mail accounts: %s; current OCI accounts: %s.\n' \
   "$(wc -l < "$work/source-accounts" | tr -d ' ')" "$(wc -l < "$work/oci-accounts" | tr -d ' ')"
+if diff -u "$work/source-accounts" "$work/oci-accounts" >/dev/null; then
+  already_copied=1
+  echo 'All Contabo accounts are already present on OCI; skipping the volume replacement.'
+else
+  already_copied=0
+fi
 
 release='v2.0.2'
 case "$(uname -m)" in
@@ -126,39 +142,38 @@ fi
 
 # Stop source briefly for a consistent filesystem snapshot. Restart immediately
 # after archives arrive; any late SMTP deliveries are caught up below via JMAP.
-ssh "${ssh_options[@]}" "$source_target" 'sudo docker stop --time 60 rekov-stalwart >/dev/null'
-source_stopped=1
-for spec in 'data:/var/lib/stalwart' 'etc:/etc/stalwart'; do
-  name="${spec%%:*}"; path="${spec#*:}"
-  echo "Copying Contabo Stalwart $name store directly to OCI."
-  ssh "${ssh_options[@]}" "$source_target" \
-    "sudo docker run --rm --volumes-from rekov-stalwart:ro alpine:3.20 tar -C '$path' -czpf - ." \
-    > "$work/source-$name.tar.gz"
-  [[ -s "$work/source-$name.tar.gz" ]]
-  gzip -t "$work/source-$name.tar.gz"
-done
-ssh "${ssh_options[@]}" "$source_target" 'sudo docker start rekov-stalwart >/dev/null'
-source_stopped=0
+if (( ! already_copied )); then
+  ssh "${ssh_options[@]}" "$source_target" 'sudo docker stop --time 60 rekov-stalwart >/dev/null'
+  source_stopped=1
+  for spec in 'data:/var/lib/stalwart' 'etc:/etc/stalwart'; do
+    name="${spec%%:*}"; path="${spec#*:}"
+    echo "Copying Contabo Stalwart $name store directly to OCI."
+    ssh "${ssh_options[@]}" "$source_target" \
+      "sudo docker run --rm --volumes-from rekov-stalwart:ro alpine:3.20 tar -C '$path' -czpf - ." \
+      > "$work/source-$name.tar.gz"
+    [[ -s "$work/source-$name.tar.gz" ]]
+    gzip -t "$work/source-$name.tar.gz"
+  done
+  ssh "${ssh_options[@]}" "$source_target" 'sudo docker start rekov-stalwart >/dev/null'
+  source_stopped=0
 
-# Keep a local OCI rollback snapshot as an extra safeguard (the full encrypted
-# R2 snapshot is also already available). No other OCI container is stopped.
-for spec in "data:$target_data" "etc:$target_etc"; do
-  name="${spec%%:*}"; volume="${spec#*:}"
-  docker run --rm -v "$volume:/src:ro" alpine:3.20 tar -C /src -czpf - . > "$work/oci-before-$name.tar.gz"
-  [[ -s "$work/oci-before-$name.tar.gz" ]] && gzip -t "$work/oci-before-$name.tar.gz"
-done
-docker stop --time 60 rekov-stalwart-oci >/dev/null
-target_stopped=1
-
-restore_volume() {
-  local volume="$1" archive="$2"
-  docker run --rm -i -v "$volume:/dst" alpine:3.20 sh -ec \
-    'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzpf - -C /dst' < "$archive"
-}
-restore_volume "$target_data" "$work/source-data.tar.gz"
-restore_volume "$target_etc" "$work/source-etc.tar.gz"
-docker start rekov-stalwart-oci >/dev/null
-target_stopped=0
+  # Keep a local OCI rollback snapshot as an extra safeguard (the encrypted
+  # R2 snapshot is also available). No other OCI container is stopped.
+  for spec in "data:$target_data" "etc:$target_etc"; do
+    name="${spec%%:*}"; volume="${spec#*:}"
+    docker run --rm -v "$volume:/src:ro" alpine:3.20 tar -C /src -czpf - . > "$work/oci-before-$name.tar.gz"
+    [[ -s "$work/oci-before-$name.tar.gz" ]] && gzip -t "$work/oci-before-$name.tar.gz"
+  done
+  docker stop --time 60 rekov-stalwart-oci >/dev/null
+  target_stopped=1
+  for spec in "data:$target_data:$work/source-data.tar.gz" "etc:$target_etc:$work/source-etc.tar.gz"; do
+    IFS=: read -r name volume archive <<<"$spec"
+    docker run --rm -i -v "$volume:/dst" alpine:3.20 sh -ec \
+      'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzpf - -C /dst' < "$archive"
+  done
+  docker start rekov-stalwart-oci >/dev/null
+  target_stopped=0
+fi
 
 for attempt in $(seq 1 60); do
   if curl --fail --silent --show-error --max-time 3 https://mail.rekov.co/healthz/live >/dev/null 2>&1; then break; fi
@@ -172,7 +187,23 @@ STALWART_LOCAL_URL=https://127.0.0.1:8443 \
 STALWART_BOOTSTRAP_URL=http://127.0.0.1:8181 \
 STALWART_CHALLENGE_TYPE=Dns01 \
 STALWART_DNS_ZONE_FILE=/opt/rekov/stalwart-oci/dns-zone-file.txt \
+python3 - "$admin_password" /opt/rekov/stalwart-oci/migration.override.yml <<'PY'
+import json,sys
+value=('recoveryadmin:'+sys.argv[1]).replace('$','$$')
+with open(sys.argv[2],'w',encoding='utf-8') as f:
+    f.write('services:\n  stalwart:\n    environment:\n      STALWART_RECOVERY_ADMIN: '+json.dumps(value)+'\n')
+PY
+chmod 0600 /opt/rekov/stalwart-oci/migration.override.yml
+docker compose --project-name rekov-stalwart-oci \
+  -f /opt/rekov/stalwart-oci/docker-compose.yml \
+  -f /opt/rekov/stalwart-oci/migration.override.yml up -d
+STALWART_LOCAL_URL=https://127.0.0.1:8443 \
+STALWART_BOOTSTRAP_URL=http://127.0.0.1:8181 \
+STALWART_CHALLENGE_TYPE=Dns01 \
+STALWART_DNS_ZONE_FILE=/opt/rekov/stalwart-oci/dns-zone-file.txt \
 python3 /opt/rekov/stalwart-oci/configure-stalwart.py provision
+rm -f /opt/rekov/stalwart-oci/migration.override.yml
+docker compose --project-name rekov-stalwart-oci -f /opt/rekov/stalwart-oci/docker-compose.yml up -d
 set_mail_route 127.0.0.1
 account_inventory > "$work/restored-accounts"
 diff -u "$work/source-accounts" "$work/restored-accounts" >/dev/null || {
@@ -185,6 +216,49 @@ if [[ -s "$work/oci-ops.sqlite" ]]; then
   "$vandelay" export --url https://mail.rekov.co --auth-basic ops@rekov.co \
     --account-name ops@rekov.co --threads 1 "$work/oci-ops.sqlite"
 fi
+
+# Recover and merge the pre-migration OCI mailbox from its encrypted R2 snapshot.
+# The old Stalwart runs on an isolated Docker network and cannot modify DNS.
+recovery_root="$work/recovered-oci"
+install -d -m 0700 "$recovery_root"
+openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$recovery_passphrase_file" \
+  -in "$snapshot_file" | tar -xzf - -C "$recovery_root" \
+  var/lib/docker/volumes/rekov-stalwart-oci_stalwart-data/_data \
+  var/lib/docker/volumes/rekov-stalwart-oci_stalwart-etc/_data
+docker volume rm rekov-mail-recovery-data rekov-mail-recovery-etc >/dev/null 2>&1 || true
+docker volume create rekov-mail-recovery-data >/dev/null
+docker volume create rekov-mail-recovery-etc >/dev/null
+docker run --rm -v rekov-mail-recovery-data:/dst \
+  -v "$recovery_root/var/lib/docker/volumes/rekov-stalwart-oci_stalwart-data/_data:/src:ro" \
+  alpine:3.20 sh -ec 'cp -a /src/. /dst/'
+docker run --rm -v rekov-mail-recovery-etc:/dst \
+  -v "$recovery_root/var/lib/docker/volumes/rekov-stalwart-oci_stalwart-etc/_data:/src:ro" \
+  alpine:3.20 sh -ec 'cp -a /src/. /dst/'
+docker network create --internal rekov-mail-recovery-net >/dev/null 2>&1 || true
+docker run -d --name rekov-stalwart-recovery \
+  --network rekov-mail-recovery-net \
+  -p 127.0.0.1:18443:443 \
+  -v rekov-mail-recovery-etc:/etc/stalwart \
+  -v rekov-mail-recovery-data:/var/lib/stalwart \
+  stalwartlabs/stalwart:v1.2.4 >/dev/null
+recovery_running=1
+for attempt in $(seq 1 60); do
+  if curl --insecure --fail --silent --max-time 3 -H 'Host: mail.rekov.co' \
+      https://127.0.0.1:18443/healthz/live >/dev/null 2>&1; then break; fi
+  [[ "$attempt" != 60 ]] || { echo 'Could not start isolated Stalwart from the encrypted OCI snapshot.' >&2; exit 12; }
+  sleep 3
+done
+set_mail_route 127.0.0.1
+"$vandelay" import jmap --url https://mail.rekov.co:18443 --auth-basic ops@rekov.co \
+  --account-name ops@rekov.co \
+  --objects mailbox,email,identity,sievescript,addressbook,contactcard,calendar,calendarevent,participantidentity \
+  --threads 1 "$work/oci-ops-before-migration.sqlite"
+docker rm -f rekov-stalwart-recovery >/dev/null
+recovery_running=0
+docker volume rm rekov-mail-recovery-data rekov-mail-recovery-etc >/dev/null
+docker network rm rekov-mail-recovery-net >/dev/null 2>&1 || true
+"$vandelay" export --url https://mail.rekov.co --auth-basic ops@rekov.co \
+  --account-name ops@rekov.co --threads 1 "$work/oci-ops-before-migration.sqlite"
 
 # Catch up all source changes since the stopped snapshot. Vandelay imports are
 # additive/idempotent; the source remains online and unchanged.
