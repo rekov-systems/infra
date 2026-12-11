@@ -1,0 +1,73 @@
+name: Inspect encrypted platform recovery snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshot_run_id:
+        description: Successful 'Encrypted backup before platform replacement' run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load recovery credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: List service and volume names in the encrypted snapshot
+        env:
+          SNAPSHOT_RUN_ID: ${{ inputs.snapshot_run_id }}
+          RECOVERY_PASSPHRASE: ${{ env.RECOVERY_PASSPHRASE }}
+          R2_STORAGE_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          R2_STORAGE_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          R2_STORAGE_REGION: ${{ env.R2_STORAGE_REGION }}
+          R2_STORAGE_BUCKET: ${{ env.R2_STORAGE_BUCKET }}
+          R2_STORAGE_ENDPOINT: ${{ env.R2_STORAGE_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          [[ "$SNAPSHOT_RUN_ID" =~ ^[0-9]+$ ]]
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
+          dir="$RUNNER_TEMP/snapshot-inspection"
+          install -d -m 0700 "$dir"
+          key="$dir/passphrase"
+          printf '%s' "$RECOVERY_PASSPHRASE" > "$key"
+          chmod 0600 "$key"
+          prefix="s3://$R2_STORAGE_BUCKET/recovery/platform-transition/$SNAPSHOT_RUN_ID"
+          for host in oci contabo; do
+            echo "Snapshot objects for $host:"
+            aws s3 ls "$prefix/" --endpoint-url "$R2_STORAGE_ENDPOINT" \
+              | awk -v host="$host" '$4 ~ ("^" host "-") {print $4, $3}'
+            inventory="$dir/$host-inventory.txt"
+            if aws s3 cp "$prefix/$host-inventory.txt" "$inventory" \
+                --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors; then
+              echo "Service names reported by $host inventory:"
+              rg -i 'chattermate|itflow|stalwart|supabase|mailcow|postfix|dovecot|freeitsm' "$inventory" \
+                | sed -E 's/[[:space:]]+/ /g' | head -n 40 || true
+            fi
+            archive="$dir/$host-state.tar.gz.enc"
+            if aws s3 cp "$prefix/$host-state.tar.gz.enc" "$archive" \
+                --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors; then
+              echo "Application directory and Docker volume names in $host archive:"
+              openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$archive" \
+                | tar -tzf - \
+                | awk -F/ '($1 == "opt" && $2 == "rekov" && $3 != "") {print "app/" $3} ($1 == "var" && $2 == "lib" && $3 == "docker" && $4 == "volumes" && $5 != "") {print "volume/" $5}' \
+                | sort -u | head -n 100
+            fi
+          done
+          rm -rf "$dir"
