@@ -16,8 +16,11 @@ services:
       DATABASE_URL: ${CBM_DATABASE_URL:-}
       CBM_CLOUD_API_URL: ${CBM_CLOUD_API_URL:?Set CBM_CLOUD_API_URL}
       CBM_CLOUD_API_TOKEN: ${CBM_INTERNAL_API_TOKEN:?Set CBM_INTERNAL_API_TOKEN}
-      CBM_EMAIL_RELAY_URL: ${CBM_EMAIL_RELAY_URL:-http://backend:8000/api/v1/internal/email-verification/send}
+      CBM_EMAIL_RELAY_URL: ${CBM_EMAIL_RELAY_URL:-http://rekov-cbm-mail-relay-production:8010/api/v1/internal/email-verification/send}
       CBM_EMAIL_RELAY_TOKEN: ${CBM_EMAIL_RELAY_TOKEN:?Set ChatterMate email relay token}
+    depends_on:
+      cbm-mail-relay:
+        condition: service_healthy
     expose:
       - "3000"
     networks:
@@ -38,6 +41,46 @@ services:
       options:
         max-size: 10m
         max-file: "3"
+
+  cbm-mail-relay:
+    image: ${CHATTERMATE_BACKEND_IMAGE:?Set the running ChatterMate backend image}
+    pull_policy: never
+    container_name: rekov-cbm-mail-relay-production
+    restart: unless-stopped
+    init: true
+    working_dir: /opt/cbm-mail-relay
+    command: ["python", "-m", "uvicorn", "cbm_mail_relay:app", "--host", "0.0.0.0", "--port", "8010"]
+    env_file:
+      - /opt/rekov/chattermate/backend/.env
+    environment:
+      PYTHONPATH: /app:/opt/cbm-mail-relay
+      EMAIL_VERIFICATION_FROM_EMAIL: ${CBM_EMAIL_VERIFICATION_FROM_EMAIL:-contact@rekov.co}
+    volumes:
+      - ./cloud-mail-relay/cbm_mail_relay.py:/opt/cbm-mail-relay/cbm_mail_relay.py:ro
+    expose:
+      - "8010"
+    networks:
+      - chattermate_chattermate-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
 
 networks:
   cbm-private:

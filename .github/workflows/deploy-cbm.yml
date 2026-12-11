@@ -8,6 +8,12 @@ on:
         required: true
         type: boolean
         default: false
+  push:
+    branches: [main]
+    paths:
+      - apps/cbm/**
+      - scripts/deploy-cbm-oci.sh
+      - .github/workflows/deploy-cbm.yml
 
 permissions:
   contents: read

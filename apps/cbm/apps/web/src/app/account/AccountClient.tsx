@@ -156,7 +156,7 @@ export function AccountClient() {
           INVALID_CREDENTIALS_FORMAT: es ? "Usa un correo válido y una contraseña de al menos 12 caracteres." : "Enter a valid email and a password with at least 12 characters.",
           INVALID_ORIGIN: es ? "El navegador llegó desde un origen no reconocido. Recarga la página e inténtalo de nuevo." : "The browser came from an unrecognized origin. Reload and try again.",
           ACCOUNT_STORAGE_UNAVAILABLE: es ? "El servicio de cuentas no está disponible ahora. Inténtalo más tarde." : "Account services are temporarily unavailable. Try again shortly.",
-          EMAIL_DELIVERY_UNAVAILABLE: es ? "No pudimos enviar el código. Revisa el correo e inténtalo de nuevo." : "We could not send the code. Check the email address and try again.",
+          EMAIL_DELIVERY_UNAVAILABLE: es ? "Tu registro quedó pendiente, pero no pudimos enviar el código. Vuelve a intentarlo para solicitar otro." : "Your registration is saved, but we could not send the code. Try again to request a new one.",
           INVALID_VERIFICATION_CODE: es ? "El código no es válido o venció. Solicita uno nuevo." : "That code is invalid or expired. Request a new one.",
         };
         throw new Error(errors[result.error ?? ""] ?? (es ? "No se pudo validar la cuenta." : "Account could not be verified."));

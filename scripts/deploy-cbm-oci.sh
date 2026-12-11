@@ -58,6 +58,16 @@ trap rollback EXIT
 
 docker network inspect chattermate_chattermate-network >/dev/null
 [[ -f "$caddyfile" ]]
+[[ -s /opt/rekov/chattermate/backend/.env ]] || {
+  echo "ChatterMate backend environment is unavailable; refusing to start the CBM mail relay." >&2
+  exit 1
+}
+CHATTERMATE_BACKEND_IMAGE="$(docker inspect --format '{{.Config.Image}}' chattermate-backend-1)"
+[[ "$CHATTERMATE_BACKEND_IMAGE" == *chattermate*backend* ]] || {
+  echo "The active ChatterMate backend image could not be verified; refusing to start the CBM mail relay." >&2
+  exit 1
+}
+export CHATTERMATE_BACKEND_IMAGE
 if docker inspect "$container" >/dev/null 2>&1; then
   old_image="$(docker inspect --format '{{.Image}}' "$container")"
   docker image tag "$old_image" "rekov/cbm:rollback-$target"
@@ -76,6 +86,8 @@ done
 
 docker exec "$container" node -e "fetch('http://127.0.0.1:3000/api/config').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 docker exec "$container" node -e "fetch(process.env.CBM_CLOUD_API_URL + '/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+relay_container=rekov-cbm-mail-relay-$target
+docker exec "$container" node -e "fetch('http://$relay_container:8010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 cp -p "$caddyfile" "$caddy_backup"
 python3 - "$caddyfile" "$host" "$proxy_target" <<'PY'
