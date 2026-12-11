@@ -57,11 +57,15 @@ done
 
 memory_available="$(awk '/MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
 disk_available="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
+printf 'ChatterMate build preflight: RAM available %.1f GiB; /opt free %.1f GiB.\n' \
+  "$(awk -v bytes="$memory_available" 'BEGIN {print bytes / 1073741824}')" \
+  "$(awk -v bytes="$disk_available" 'BEGIN {print bytes / 1073741824}')"
 if (( memory_available < 6 * 1024 * 1024 * 1024 )); then
   echo "Refusing build: less than 6 GiB RAM is available; current containers are untouched." >&2
   exit 73
 fi
 if (( disk_available < 12 * 1024 * 1024 * 1024 )); then
+  docker system df || true
   echo "Refusing build: less than 12 GiB disk space is available; current containers are untouched." >&2
   exit 74
 fi
