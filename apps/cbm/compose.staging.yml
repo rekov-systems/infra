@@ -44,7 +44,7 @@ services:
     container_name: rekov-cbm-mail-relay-staging
     restart: unless-stopped
     init: true
-    working_dir: /opt/cbm-mail-relay
+    working_dir: /app
     command: ["python", "-m", "uvicorn", "cbm_mail_relay:app", "--host", "0.0.0.0", "--port", "8010"]
     env_file:
       - /opt/rekov/chattermate/backend/.env
@@ -66,7 +66,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=32m,noexec,nosuid
-      - /opt/cbm-mail-relay/logs:size=16m,noexec,nosuid
+      - /app/logs:size=16m,noexec,nosuid
+      - /app/uploads:size=16m,noexec,nosuid
     security_opt:
       - no-new-privileges:true
     cap_drop:
