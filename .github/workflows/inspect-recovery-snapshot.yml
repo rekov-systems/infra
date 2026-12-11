@@ -79,6 +79,11 @@ jobs:
                 | tar -tzf - \
                 | awk -F/ '{gsub(/^\.\//, ""); if ($1 == "opt" && $2 != "") print "opt/" $2; if ($1 == "home" && $2 != "") print "home/" $2; if ($1 == "var" && $2 == "lib" && $3 == "docker" && $4 == "volumes" && $5 != "" && $6 == "_data") print "docker-volume/" $5}' \
                 | sort -u | awk 'NR <= 100'
+              echo "Paths under /opt/rms on $host (filenames only):"
+              openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$archive" \
+                | tar -tzf - \
+                | awk -F/ '{gsub(/^\.\//, ""); if ($1 == "opt" && $2 == "rms" && $3 != "") print $0}' \
+                | sort -u | awk 'NR <= 120'
             fi
           done
           rm -rf "$dir"
