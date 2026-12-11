@@ -110,4 +110,14 @@ jobs:
             sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
                    -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
                    -e 's/[0-9]{6}/[code]/g' || true
+          printf '\nCBM verification relay container (if present):\n'
+          if sudo docker inspect rekov-cbm-mail-relay-staging >/dev/null 2>&1; then
+            sudo docker inspect --format 'state={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} exit={{.State.ExitCode}}' rekov-cbm-mail-relay-staging
+            sudo docker logs --tail 80 rekov-cbm-mail-relay-staging 2>&1 | \
+              sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
+                     -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' \
+                     -e 's/[0-9]{6}/[code]/g' || true
+          else
+            echo 'relay container absent'
+          fi
           REMOTE

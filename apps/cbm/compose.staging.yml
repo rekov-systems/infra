@@ -18,9 +18,6 @@ services:
       CBM_CLOUD_API_TOKEN: ${CBM_INTERNAL_API_TOKEN:?Set staging CBM API token}
       CBM_EMAIL_RELAY_URL: ${CBM_EMAIL_RELAY_URL:-http://rekov-cbm-mail-relay-staging:8010/api/v1/internal/email-verification/send}
       CBM_EMAIL_RELAY_TOKEN: ${CBM_EMAIL_RELAY_TOKEN:?Set ChatterMate email relay token}
-    depends_on:
-      cbm-mail-relay:
-        condition: service_healthy
     expose:
       - "3000"
     networks:
