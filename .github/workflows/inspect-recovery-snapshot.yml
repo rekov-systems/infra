@@ -7,6 +7,13 @@ on:
         description: Successful 'Encrypted backup before platform replacement' run ID
         required: true
         type: string
+      snapshot_type:
+        description: R2 prefix containing the snapshot
+        required: true
+        type: choice
+        options:
+          - platform-transition
+          - current-oci
 
 permissions:
   contents: read
@@ -31,6 +38,7 @@ jobs:
       - name: List service and volume names in the encrypted snapshot
         env:
           SNAPSHOT_RUN_ID: ${{ inputs.snapshot_run_id }}
+          SNAPSHOT_TYPE: ${{ inputs.snapshot_type }}
           RECOVERY_PASSPHRASE: ${{ env.RECOVERY_PASSPHRASE }}
           R2_STORAGE_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
           R2_STORAGE_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
@@ -40,6 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SNAPSHOT_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$SNAPSHOT_TYPE" == platform-transition || "$SNAPSHOT_TYPE" == current-oci ]]
           export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
           export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
@@ -48,8 +57,10 @@ jobs:
           key="$dir/passphrase"
           printf '%s' "$RECOVERY_PASSPHRASE" > "$key"
           chmod 0600 "$key"
-          prefix="s3://$R2_STORAGE_BUCKET/recovery/platform-transition/$SNAPSHOT_RUN_ID"
-          for host in oci contabo; do
+          prefix="s3://$R2_STORAGE_BUCKET/recovery/$SNAPSHOT_TYPE/$SNAPSHOT_RUN_ID"
+          hosts=(oci contabo)
+          [[ "$SNAPSHOT_TYPE" == current-oci ]] && hosts=(oci)
+          for host in "${hosts[@]}"; do
             echo "Snapshot objects for $host:"
             aws s3 ls "$prefix/" --endpoint-url "$R2_STORAGE_ENDPOINT" \
               | awk -v host="$host" '$4 ~ ("^" host "-") {print $4, $3}'
