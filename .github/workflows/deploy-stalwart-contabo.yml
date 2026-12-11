@@ -99,6 +99,16 @@ jobs:
           CONTABO_INSTANCE_ID: ${{ env.CONTABO_INSTANCE_ID }}
         run: scripts/configure-contabo-mail-network.sh
 
+      - name: Wait for the mail host and recover SSH once if needed
+        env:
+          CONTABO_API_USER: ${{ env.CONTABO_API_USER }}
+          CONTABO_API_PASSWORD: ${{ env.CONTABO_API_PASSWORD }}
+          CONTABO_CLIENT_ID: ${{ env.CONTABO_CLIENT_ID }}
+          CONTABO_CLIENT_SECRET: ${{ env.CONTABO_CLIENT_SECRET }}
+          CONTABO_PUBLIC_IP: ${{ env.CONTABO_PUBLIC_IP }}
+          CONTABO_INSTANCE_ID: ${{ env.CONTABO_INSTANCE_ID }}
+        run: scripts/wait-contabo-mail-ssh.sh
+
       - name: Prepare SSH key
         env:
           CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
