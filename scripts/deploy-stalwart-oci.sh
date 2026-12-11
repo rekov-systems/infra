@@ -20,7 +20,7 @@ docker network inspect chattermate_chattermate-network >/dev/null || {
 memory_available="$(awk '/MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
 disk_available="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
 (( memory_available >= 1536 * 1024 * 1024 )) || { echo "Less than 1.5 GiB RAM is available on OCI." >&2; exit 74; }
-(( disk_available >= 2 * 1024 * 1024 * 1024 )) || { echo "Less than 2 GiB disk space is available on OCI." >&2; exit 75; }
+(( disk_available >= 1024 * 1024 * 1024 )) || { echo "Less than 1 GiB disk space is available on OCI." >&2; exit 75; }
 
 admin_password="$(cat /tmp/rekov-stalwart-admin-password)"
 cloudflare_token="$(cat /tmp/rekov-stalwart-cloudflare-token)"

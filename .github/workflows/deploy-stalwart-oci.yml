@@ -63,7 +63,7 @@ jobs:
       - name: Check OCI capacity and shared services before changes
         run: |
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'set -e; test "$(hostname)" = rekov-control; free -h; df -h /opt; sudo docker ps --format "{{.Names}} | {{.Status}}"; sudo docker network inspect chattermate_chattermate-network >/dev/null; if sudo docker inspect rekov-stalwart-oci >/dev/null 2>&1; then test "$(sudo docker inspect --format "{{index .Config.Labels \"com.docker.compose.project\"}}" rekov-stalwart-oci)" = rekov-stalwart-oci; fi'
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'set -e; test "$(hostname)" = rekov-control; free -h; df -h /opt; sudo docker system df; sudo docker ps --format "{{.Names}} | {{.Status}}"; sudo docker network inspect chattermate_chattermate-network >/dev/null; if sudo docker inspect rekov-stalwart-oci >/dev/null 2>&1; then test "$(sudo docker inspect --format "{{index .Config.Labels \"com.docker.compose.project\"}}" rekov-stalwart-oci)" = rekov-stalwart-oci; fi'
 
       - name: Open mail protocol ports in the existing OCI security list
         env:
