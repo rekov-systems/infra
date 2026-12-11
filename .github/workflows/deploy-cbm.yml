@@ -210,7 +210,7 @@ jobs:
           curl --fail --silent --show-error -H 'content-type: application/json' -X POST https://staging.cbm.rekov.co/api/billing/usage \
             --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           jar="$RUNNER_TEMP/cbm-staging-cookies"
-          email="cbm-staging-${GITHUB_RUN_ID}@rekov.co"
+          email="contact+cbm-staging-${GITHUB_RUN_ID}@rekov.co"
           password="$(openssl rand -hex 20)"
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/auth \
             -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -c "$jar" \
