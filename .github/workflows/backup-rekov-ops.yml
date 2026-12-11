@@ -60,8 +60,8 @@ jobs:
               ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
                 -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo rm -f '$archive' /tmp/backup-rekov-ops.sh" || true
             fi
-            rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/rekov-ops.tar.gz" \
-              "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" "$RUNNER_TEMP/backup-passphrase"
+            rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/rekov-ops.tar.gz.gpg" \
+              "$RUNNER_TEMP/backup-passphrase"
           }
           trap cleanup_backup EXIT
           : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
