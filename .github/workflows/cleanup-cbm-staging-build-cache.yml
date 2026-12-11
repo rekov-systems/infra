@@ -60,11 +60,12 @@ jobs:
           sudo docker context show
           sudo docker buildx ls
           cache_report="$(sudo docker builder du --verbose)"
+          printf '%s\n' "$cache_report" | grep -F -B3 -A3 'pnpm --filter @cbm/web build' || true
           printf '%s\n' "$cache_report" | awk '
-            /^Description:.*pnpm --filter @cbm\/web build/ { target=1; next }
-            target && /^ID:/ { id=$2 }
-            target && /^Reclaimable:/ { reclaimable=$2 }
-            target && /^Type:/ {
+            /Description:.*pnpm --filter @cbm\/web build/ { target=1; next }
+            target && /ID:/ { id=$2 }
+            target && /Reclaimable:/ { reclaimable=$2 }
+            target && /Type:/ {
               if (reclaimable == "true" && $2 == "regular") print id
               target=0; id=""; reclaimable=""
             }
