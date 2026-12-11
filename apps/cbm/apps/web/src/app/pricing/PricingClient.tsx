@@ -6,15 +6,12 @@ import { useLocale } from "@/components/shell/locale";
 
 type Product = { id: string; name: string; description: string; price: number; currency: string; billingType: string; billingPeriod: string | null };
 type Account = { id: string; email: string };
-type Access = { plan: string; webProActive: boolean; cloudProjectLimit: number; desktopInstallations: number; adsEnabled: boolean };
 
 export default function PricingClient() {
   const { locale } = useLocale();
   const es = locale.startsWith("es");
   const [products, setProducts] = useState<Product[]>([]);
   const [account, setAccount] = useState<Account | null>(null);
-  const [access, setAccess] = useState<Access | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
   const [units, setUnits] = useState(1);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -22,7 +19,7 @@ export default function PricingClient() {
   useEffect(() => {
     const returnedFromCheckout = new URLSearchParams(window.location.search).get("checkout") === "returned";
     const returnedOrderRef = new URLSearchParams(window.location.search).get("order") ?? "";
-    if (returnedFromCheckout) setNotice(es ? "Estamos validando el pago con Creem…" : "Checking the payment with Creem…");
+    if (returnedFromCheckout) setNotice(es ? "Estamos confirmando tu pago…" : "Confirming your payment…");
     fetch("/api/billing/products", { cache: "no-store" }).then(async (response) => {
       if (!response.ok) return;
       const data = await response.json();
@@ -32,13 +29,6 @@ export default function PricingClient() {
       const data = await response.json() as { configured?: boolean; user?: Account | null };
       setAccount(data.user ?? null);
       if (data.user) {
-        const checkAccess = async () => {
-          const accessResponse = await fetch("/api/billing/access", { cache: "no-store" });
-          if (!accessResponse.ok) return null;
-          return await accessResponse.json() as Access;
-        };
-        const initialAccess = await checkAccess();
-        if (initialAccess) setAccess(initialAccess);
         if (returnedFromCheckout) {
           const checkOrder = async () => {
             if (!returnedOrderRef) return null;
@@ -46,14 +36,12 @@ export default function PricingClient() {
             if (!response.ok) return null;
             return await response.json() as { status?: string };
           };
-          // Creem confirms asynchronously through its signed webhook. Check this
-          // account-owned order reference, then refresh the entitlement.
+          // Payment confirmation arrives asynchronously. Check the account-owned
+          // order reference before telling the customer that access is active.
           for (let attempt = 0; attempt < 8; attempt += 1) {
             const order = await checkOrder();
             if (order?.status === "paid") {
-              const current = await checkAccess();
-              if (current) setAccess(current);
-              setNotice(es ? "Compra confirmada. El acceso ya está vinculado a tu cuenta." : "Purchase confirmed. Access is now linked to your account.");
+              setNotice(es ? "Compra confirmada. Tu plan ya está activo." : "Purchase confirmed. Your plan is active.");
               return;
             }
             if (order?.status === "refunded" || order?.status === "disputed") {
@@ -62,12 +50,12 @@ export default function PricingClient() {
             }
             if (attempt < 7) await new Promise((resolve) => window.setTimeout(resolve, 2500));
           }
-          setNotice(es ? "Creem aún no ha confirmado el evento. Tu cuenta se actualizará cuando llegue la confirmación; puedes volver a validar desde Cuenta." : "Creem has not confirmed the event yet. Your account will update when confirmation arrives; you can refresh it from Account.");
+          setNotice(es ? "El pago aún se está confirmando. Tu plan se activará automáticamente." : "Your payment is still being confirmed. Your plan will activate automatically.");
         }
       } else if (returnedFromCheckout) {
-        setNotice(es ? "Inicia sesión con la cuenta usada en la compra para validar el acceso." : "Sign in with the account used for checkout to validate access.");
+        setNotice(es ? "Inicia sesión con la cuenta usada en la compra para ver tu plan." : "Sign in with the account used for your purchase to see your plan.");
       }
-    }).catch(() => setAccount(null)).finally(() => setAuthChecked(true));
+    }).catch(() => setAccount(null));
   }, [es]);
 
   const webProduct = useMemo(() => products.find((item) => item.billingType === "recurring"), [products]);
@@ -77,7 +65,7 @@ export default function PricingClient() {
 
   async function checkout(product: Product, count = 1) {
     if (!account) {
-      setNotice(es ? "Crea una cuenta o inicia sesión antes de comprar. El acceso se vincula a esta cuenta." : "Create an account or sign in before checkout. Access is linked to this account.");
+      setNotice(es ? "Inicia sesión para continuar." : "Sign in to continue.");
       return;
     }
     const purchaseEmail = account.email;
@@ -97,10 +85,10 @@ export default function PricingClient() {
     <header className="grid gap-8 border-b border-slate-200 pb-10 md:grid-cols-[1fr_auto] md:items-end">
       <div className="max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">CBM by Rekov <span className="mx-2 text-slate-300">/</span> {es ? "Planes" : "Plans"}</p>
-        <h1 className="mt-5 text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl">{es ? "Planifica a tu manera." : "Plan your cargo your way."}</h1>
-        <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{es ? "Crea una cuenta para entrar con Free, inicia sesión para continuar o elige una opción de compra." : "Create an account to enter with Free, sign in to continue, or choose a purchase option."}</p>
+        <h1 className="mt-5 text-4xl font-semibold leading-[1.08] tracking-tight text-slate-950 sm:text-6xl">{es ? "Planes y precios." : "Plans and pricing."}</h1>
+        <p className="mt-5 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{es ? "Prueba CBM gratis, sin registrarte. Elige un plan cuando quieras más." : "Try CBM free, no account needed. Choose a plan when you need more."}</p>
       </div>
-      <Link href="/account?register=1" className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{es ? "Entrar con Free" : "Enter with Free"}<span aria-hidden="true" className="ml-2">↗</span></Link>
+      <Link href="/account" className="inline-flex w-fit items-center border-b border-slate-400 pb-1 text-sm font-medium text-slate-800 hover:border-emerald-600 hover:text-emerald-800">{es ? "Iniciar sesión" : "Sign in"}<span aria-hidden="true" className="ml-2">↗</span></Link>
     </header>
 
     <section aria-label={es ? "Planes disponibles" : "Available plans"} className="mt-9 grid gap-px overflow-hidden border border-slate-200 bg-slate-200 md:grid-cols-3">
@@ -110,26 +98,26 @@ export default function PricingClient() {
         <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Herramientas web; cálculo básico ilimitado y límites diarios para planificación." : "Web tools; unlimited basic calculations and daily planning limits."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">$0 <span className="text-sm font-normal text-slate-500">/{es ? "siempre" : "forever"}</span></p>
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
-          <li>{es ? "Calculadoras sin límite" : "Unlimited calculators"}</li><li>{es ? "Planificación: hasta 20 al día" : "Planning: up to 20 per day"}</li><li>{es ? "Optimización avanzada: hasta 5 al día" : "Advanced optimization: up to 5 per day"}</li><li>{es ? "Hasta 10 proyectos sincronizados" : "Up to 10 synced projects"}</li><li>{es ? "Publicidad incluida" : "Advertising included"}</li>
+          <li>{es ? "Calculadoras sin límite" : "Unlimited calculators"}</li><li>{es ? "Planificación: hasta 5 al día" : "Planning: up to 5 per day"}</li><li>{es ? "Optimización avanzada: 1 al día" : "Advanced optimization: 1 per day"}</li><li>{es ? "Planes guardados en este navegador" : "Plans saved in this browser"}</li><li>{es ? "Anuncios incluidos" : "Ads included"}</li>
         </ul>
-        <Link href="/account?register=1" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Crear cuenta Free" : "Create Free account"}<span aria-hidden="true" className="ml-2">→</span></Link>
+        <Link href="/planner" className="mt-auto inline-flex w-fit border-b border-slate-400 pb-1 pt-8 text-sm font-semibold text-slate-900 hover:border-emerald-700">{es ? "Usar gratis" : "Start free"}<span aria-hidden="true" className="ml-2">→</span></Link>
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-[#f7f9f6] p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">02 <span className="ml-2">{es ? "Web · renovación mensual" : "Web · monthly renewal"}</span></p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight text-slate-950">Web Pro</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Una suscripción individual para trabajar sin anuncios y sincronizar proyectos." : "One individual subscription for ad-free work and project sync."}</p>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Acceso completo a CBM en la web, con sincronización de proyectos." : "Full access to CBM on the web, with project sync."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">{displayPrice(webProduct, 1499)} <span className="text-sm font-normal text-slate-500">/{es ? "mes" : "month"}</span></p>
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
-          <li>{es ? "Sin publicidad" : "No advertising"}</li><li>{es ? "Hasta 200 proyectos sincronizados" : "Up to 200 synced projects"}</li><li>{es ? "Planificación y optimización sin límite diario comercial" : "No commercial daily cap on planning and optimization"}</li><li>{es ? "Suscripción mensual administrada con Creem" : "Monthly subscription managed through Creem"}</li>
+          <li>{es ? "Sin anuncios" : "No ads"}</li><li>{es ? "Hasta 200 proyectos sincronizados" : "Up to 200 synced projects"}</li><li>{es ? "Planificación y optimización sin límite diario" : "No daily planning or optimization limit"}</li>
         </ul>
-        {webProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Conectando…" : "Connecting…") : (es ? "Continuar a Creem" : "Continue to Creem")}</button> : <Link href={authChecked ? "/account?buy=web_pro" : "/account?buy=web_pro"} className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{authChecked ? (es ? "Iniciar sesión y comprar" : "Sign in and buy") : (es ? "Continuar" : "Continue")}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-700">{es ? "La compra no está habilitada en este entorno." : "Checkout is not enabled in this environment."}</p>}
+        {webProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Elegir Web Pro" : "Choose Web Pro")}</button> : <Link href="/account?buy=web_pro" className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Elegir Web Pro" : "Choose Web Pro"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-700">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-lime-300">03 <span className="ml-2">{es ? "Escritorio · pago único" : "Desktop · one-time"}</span></p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight">CBM Desktop</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Una licencia perpetua por instalación. Compra una unidad por cada equipo que quieras activar." : "A perpetual license per installation. Buy one unit for each computer you want to activate."}</p>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Una licencia de por vida por equipo. Elige cuántos equipos quieres activar." : "A lifetime license for each computer. Choose how many computers to activate."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por instalación" : "per installation"}</span></p>
         <label htmlFor="desktop-units" className="mt-6 text-sm text-slate-300">{es ? "Número de instalaciones" : "Number of installations"}</label>
         <div className="mt-2 flex items-center gap-3">
@@ -138,16 +126,11 @@ export default function PricingClient() {
           <button type="button" aria-label={es ? "Agregar una instalación" : "Add one installation"} disabled={units >= 100} onClick={() => setUnits((value) => Math.min(100, value + 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">+</button>
           <span className="ml-auto text-sm font-semibold text-lime-300">{displayPrice(desktopProduct, 49900, units)}</span>
         </div>
-        <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Cada unidad queda asociada a tu cuenta. En staging, el pago de prueba permite validar el vínculo y las unidades; los binarios se publicarán al terminar las compilaciones de escritorio." : "Each unit is linked to your account. Staging test checkout validates the purchase and units; desktop binaries will be published after the desktop builds are ready."}</p>
-        {desktopProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(desktopProduct, units)} className="mt-auto w-full bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Conectando…" : "Connecting…") : (es ? `Continuar a Creem · ${units} ${units === 1 ? "equipo" : "equipos"}` : `Continue to Creem · ${units} ${units === 1 ? "device" : "devices"}`)}</button> : <Link href={`/account?buy=desktop&units=${units}`} className="mt-auto block w-full bg-slate-800 px-5 py-3 text-center text-sm font-semibold text-white">{es ? "Iniciar sesión y comprar" : "Sign in and buy"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-200">{es ? "La compra no está habilitada en este entorno." : "Checkout is not enabled in this environment."}</p>}
+        <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Cada licencia queda vinculada a tu cuenta y activa un equipo." : "Each license is linked to your account and activates one computer."}</p>
+        {desktopProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(desktopProduct, units)} className="mt-auto w-full bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Comprar CBM Desktop" : "Buy CBM Desktop")}</button> : <Link href={`/account?buy=desktop&units=${units}`} className="mt-auto block w-full bg-slate-800 px-5 py-3 text-center text-sm font-semibold text-white">{es ? "Comprar CBM Desktop" : "Buy CBM Desktop"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-200">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
     </section>
 
-    <section className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-7 text-sm">
-      <div><h2 className="font-semibold text-slate-950">{es ? "Tu cuenta" : "Your account"}</h2><p className="mt-1 text-slate-600">{account ? account.email : es ? "Necesitas cuenta para vincular una compra." : "Purchases are linked to your account."}</p><p className="mt-1 text-xs leading-5 text-slate-500">{es ? "Checkout de staging en Creem Test: no se realizan cobros reales." : "Staging uses Creem Test; no real payment is taken."}</p></div>
-      <Link href="/account" className="border border-slate-300 px-4 py-2 font-medium text-slate-900 hover:border-slate-900">{account ? (es ? "Ver mi cuenta" : "View my account") : (es ? "Iniciar sesión / Crear cuenta" : "Sign in / Create account")} →</Link>
-    </section>
-    {account && access ? <section aria-live="polite" className="mt-6 border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase tracking-[.16em] text-emerald-800">{es ? "Acceso de esta cuenta" : "This account’s access"}</p><div className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm"><span>{es ? "Web" : "Web"}: <strong>{access.webProActive ? "Pro" : "Free"}</strong></span><span>{es ? "Proyectos en nube" : "Cloud projects"}: <strong>{access.cloudProjectLimit}</strong></span><span>{es ? "Instalaciones Desktop" : "Desktop installations"}: <strong>{access.desktopInstallations}</strong></span></div><Link href="/account" className="mt-3 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Administrar cuenta y compras" : "Manage account and purchases"} →</Link></section> : null}
     {notice && <p role="status" className="mt-5 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{notice}</p>}
   </main>;
 }

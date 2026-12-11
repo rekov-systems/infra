@@ -47,7 +47,7 @@ export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" |
     return () => { live = false; };
   }, [pathname]);
   if (!enabled) return null;
-  const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/dashboard", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (placement === "top") {
     if (!toolPage) return null;
     return <aside aria-label="Publicidad" className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-3 py-1 sm:min-h-[98px]"><ResponsiveAd formats={HOME_FORMATS} /></aside>;

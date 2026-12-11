@@ -31,7 +31,7 @@ export default function HomePage() {
           <h1 className="mt-6 max-w-2xl text-4xl font-semibold leading-[1.04] tracking-[-.04em] sm:text-6xl">{es ? <>Cada carga tiene un plan. <span className="text-lime-300">Haz que cuente.</span></> : <>Every load has a plan. <span className="text-lime-300">Make it count.</span></>}</h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">{es ? "Calcula volúmenes, distribuye mercancía y prepara planes de carga visuales para contenedores y transporte." : "Calculate volumes, arrange cargo and prepare visual load plans for containers and transport."}</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/account?register=1" className="inline-flex items-center gap-3 bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200">{es ? "Crear cuenta gratis" : "Create a free account"}<span aria-hidden="true">↗</span></Link>
+            <Link href="/planner" className="inline-flex items-center gap-3 bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200">{es ? "Usar gratis" : "Start free"}<span aria-hidden="true">↗</span></Link>
             <Link href="/pricing" className="inline-flex items-center gap-3 border border-white/20 px-5 py-3 text-sm font-semibold text-white transition hover:border-white/50">{es ? "Ver planes" : "View plans"}<span aria-hidden="true">→</span></Link>
           </div>
           <p className="mt-5 text-sm text-slate-400">{es ? "¿Ya tienes cuenta?" : "Already have an account?"} <Link href="/account" className="text-white underline decoration-slate-500 underline-offset-4 hover:decoration-white">{es ? "Inicia sesión" : "Sign in"}</Link></p>

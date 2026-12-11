@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LOCALES, LocaleProvider, useLocale } from "./locale";
 import { FreeAdPlacements } from "@/components/ads/Adsterra";
@@ -58,9 +58,10 @@ const MENUS = [
 function Bar({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
-  // The root URL is always a public storefront. The workspace navigation only
-  // appears after entering the authenticated app (dashboard or a tool route).
-  const marketingOnly = !signedIn || path === "/";
+  // The root is the storefront. Public app routes show their tools navigation
+  // even for visitors using Free without an account.
+  const marketingOnly = path === "/" || (!signedIn && !isApplicationRoute(path));
+  const appLinks = signedIn ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/account" ? { ...item, key: "account.login" } : item);
 
   return (
     <header className="topbar">
@@ -70,8 +71,8 @@ function Bar({ signedIn }: { signedIn: boolean }) {
       <nav className="top-nav" aria-label={t("nav.primary")}>
         {(marketingOnly ? [
           { href: "/pricing", key: "info.pricing" },
-          { href: "/account", key: "account.login" },
-        ] : PRIMARY_LINKS).map((item) => {
+          { href: "/account", key: signedIn ? "account.title" : "account.login" },
+        ] : appLinks).map((item) => {
           const active = path === item.href || path.startsWith(`${item.href}/`);
           return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
         })}
@@ -98,7 +99,6 @@ function Bar({ signedIn }: { signedIn: boolean }) {
           </details>;
         })}
       </nav>
-      {!signedIn && path !== "/" ? <Link href="/account?register=1" className="rounded-sm bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">{locale.startsWith("es") ? "Entrar gratis" : "Start free"}</Link> : null}
       <select
         className="lang"
         aria-label={t("nav.language")}
@@ -117,25 +117,23 @@ function Bar({ signedIn }: { signedIn: boolean }) {
 
 const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools"];
 
-function requiresAccount(path: string) {
+function isApplicationRoute(path: string) {
   if (path.startsWith("/planner/share/")) return false;
   return PRODUCT_ROUTES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const router = useRouter();
   const [signedIn, setSignedIn] = useState(false);
-  const [sessionChecked, setSessionChecked] = useState(false);
 
   useEffect(() => {
     let live = true;
     const refresh = (event?: Event) => {
       const nextSession = event instanceof CustomEvent ? event.detail?.signedIn : undefined;
-      if (typeof nextSession === "boolean") { setSignedIn(nextSession); setSessionChecked(true); }
+      if (typeof nextSession === "boolean") setSignedIn(nextSession);
       void fetch("/api/auth", { cache: "no-store" }).then((response) => response.json()).then((result: { user?: unknown }) => {
-      if (live) { setSignedIn(Boolean(result.user)); setSessionChecked(true); }
-      }).catch(() => { if (live) { setSignedIn(false); setSessionChecked(true); } });
+      if (live) setSignedIn(Boolean(result.user));
+      }).catch(() => { if (live) setSignedIn(false); });
     };
     refresh();
     const onAuthChange = (event: Event) => refresh(event);
@@ -143,16 +141,13 @@ function ShellContent({ children }: { children: React.ReactNode }) {
     return () => { live = false; window.removeEventListener("cbm:auth-change", onAuthChange); };
   }, []);
 
-  const protectedRoute = requiresAccount(path);
-  useEffect(() => {
-    if (sessionChecked && protectedRoute && !signedIn) router.replace(`/account?next=${encodeURIComponent(path)}`);
-  }, [path, protectedRoute, router, sessionChecked, signedIn]);
+  const applicationRoute = isApplicationRoute(path);
 
   return <div className="app-shell">
     <Bar signedIn={signedIn} />
-    {signedIn ? <FreeAdPlacements placement="top" /> : null}
-    <div className="app-main">{protectedRoute && (!sessionChecked || !signedIn) ? null : children}</div>
-    {signedIn ? <FreeAdPlacements /> : null}
+    {applicationRoute ? <FreeAdPlacements placement="top" /> : null}
+    <div className="app-main">{children}</div>
+    {applicationRoute ? <FreeAdPlacements /> : null}
   </div>;
 }
 
