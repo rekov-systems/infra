@@ -15,7 +15,9 @@ import urllib.request
 HOSTNAME = "mail.rekov.co"
 DOMAIN = "rekov.co"
 RECOVERY_USER = "recoveryadmin"
-BASE = "https://127.0.0.1"
+BASE = os.environ.get("STALWART_LOCAL_URL", "https://127.0.0.1")
+BOOTSTRAP_BASE = os.environ.get("STALWART_BOOTSTRAP_URL", "http://127.0.0.1:8080")
+CHALLENGE_TYPE = os.environ.get("STALWART_CHALLENGE_TYPE", "TlsAlpn01")
 CONTEXT = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
 CERTIFICATE_HOSTS = {
     "mail.rekov.co",
@@ -62,12 +64,14 @@ def wait_for(url, seconds=20):
 
 
 def wait_for_certificate(seconds=180):
+    parsed_base = urllib.parse.urlsplit(BASE)
+    certificate_port = parsed_base.port or (443 if parsed_base.scheme == "https" else 80)
     end = time.time() + seconds
     last_error = "no response"
     while time.time() < end:
         try:
             context = ssl.create_default_context()
-            with socket.create_connection(("127.0.0.1", 443), timeout=5) as sock:
+            with socket.create_connection(("127.0.0.1", certificate_port), timeout=5) as sock:
                 with context.wrap_socket(sock, server_hostname=HOSTNAME) as tls:
                     names = {value for kind, value in tls.getpeercert().get("subjectAltName", []) if kind == "DNS"}
                     if CERTIFICATE_HOSTS.issubset(names):
@@ -118,7 +122,7 @@ def wait_for_dns_txt(name, expected, seconds=360):
 
 
 def bootstrap(password):
-    wait_for("http://127.0.0.1:8080/healthz/live")
+    wait_for(f"{BOOTSTRAP_BASE}/healthz/live")
     payload = {
         "defaultHostname": HOSTNAME,
         "defaultDomain": DOMAIN,
@@ -126,7 +130,7 @@ def bootstrap(password):
         "generateDkimKeys": True,
         "dnsServer": {"@type": "Manual"},
     }
-    request([["x:Bootstrap/set", {"update": {"singleton": payload}}, "bootstrap"]], RECOVERY_USER, password, "http://127.0.0.1:8080")
+    request([["x:Bootstrap/set", {"update": {"singleton": payload}}, "bootstrap"]], RECOVERY_USER, password, BOOTSTRAP_BASE)
 
 
 def provision(password):
@@ -156,7 +160,7 @@ def provision(password):
         responses = request([["x:AcmeProvider/set", {"create": {"rekovLetsEncrypt": {
             "description": "Rekov Let's Encrypt",
             "contact": {"ops@rekov.co": True},
-            "challengeType": "TlsAlpn01",
+            "challengeType": CHALLENGE_TYPE,
         }}}, "create-acme-provider"]], RECOVERY_USER, password)
         for name, args, _tag in responses:
             if name == "x:AcmeProvider/set":
@@ -166,7 +170,7 @@ def provision(password):
         if provider is None:
             raise RuntimeError("Stalwart did not return the Let's Encrypt provider id")
     request([["x:AcmeProvider/set", {"update": {provider["id"]: {
-        "challengeType": "TlsAlpn01",
+        "challengeType": CHALLENGE_TYPE,
     }}}, "set-acme-challenge"]], RECOVERY_USER, password)
     # Keep the account's everyday URL useful: bare mail.rekov.co opens Bulwark.
     request([["x:Http/set", {"update": {"singleton": {

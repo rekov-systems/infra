@@ -1,0 +1,34 @@
+services:
+  stalwart:
+    image: stalwartlabs/stalwart:v1.2.2
+    container_name: rekov-stalwart-oci
+    init: true
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    ports:
+      - "25:25"
+      - "465:465"
+      - "993:993"
+      - "995:995"
+      - "4190:4190"
+      # Host-only endpoints for first-run provisioning and local TLS checks.
+      - "127.0.0.1:8181:8080"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+      - ./apps:/apps:ro
+    networks:
+      chattermate:
+        aliases:
+          - rekov-stalwart-oci
+
+networks:
+  chattermate:
+    external: true
+    name: chattermate_chattermate-network
+
+volumes:
+  stalwart-etc:
+  stalwart-data:

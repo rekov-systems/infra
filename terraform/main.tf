@@ -66,7 +66,9 @@ resource "oci_core_security_list" "this" {
     protocol    = "all"
   }
   dynamic "ingress_security_rules" {
-    for_each = ["22", "80", "443"]
+    # Mail protocols are exposed on the OCI security list while the webmail
+    # UI itself remains behind the shared Caddy proxy on 443.
+    for_each = ["22", "25", "80", "443", "465", "993", "995", "4190"]
     content {
       protocol = "6"
       source   = "0.0.0.0/0"

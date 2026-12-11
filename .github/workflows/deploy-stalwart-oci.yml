@@ -1,0 +1,165 @@
+name: Move Rekov mail to OCI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-stalwart-oci
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI and Cloudflare credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve existing OCI host from Terraform state
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          set -euo pipefail
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Prepare SSH access to existing OCI host
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Check OCI capacity and shared services before changes
+        run: |
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'set -e; test "$(hostname)" = rekov-control; free -h; df -h /opt; docker ps --format "{{.Names}} | {{.Status}}"; docker network inspect chattermate_chattermate-network >/dev/null; for p in 25 465 993 995 4190 8181 8443; do if ss -lntH | awk "\$4 ~ /:$p$/ {found=1} END {exit !found}"; then echo "Port $p is already occupied" >&2; exit 1; fi; done'
+
+      - name: Open mail protocol ports in the existing OCI security list
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          set -euo pipefail
+          terraform -chdir=terraform plan -input=false -target=oci_core_security_list.this -out="$RUNNER_TEMP/mail-ports.tfplan"
+          terraform -chdir=terraform show -json "$RUNNER_TEMP/mail-ports.tfplan" > "$RUNNER_TEMP/mail-ports.json"
+          jq -e '[.resource_changes[] | select(.change.actions != ["no-op"]) | .address] | unique == ["oci_core_security_list.this"]' "$RUNNER_TEMP/mail-ports.json" >/dev/null || {
+            echo 'Terraform planned changes outside the existing OCI security list; stopping before apply.' >&2
+            exit 1
+          }
+          terraform -chdir=terraform apply -input=false -auto-approve "$RUNNER_TEMP/mail-ports.tfplan"
+
+      - name: Stage the isolated Stalwart deployment
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?Missing STALWART_ADMIN_PASSWORD in Infisical}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare Zone DNS token in Infisical}"
+          umask 077
+          printf '%s' "$STALWART_ADMIN_PASSWORD" > "$RUNNER_TEMP/stalwart-admin-password"
+          printf '%s' "$CLOUDFLARE_API_TOKEN" > "$RUNNER_TEMP/stalwart-cloudflare-token"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-stalwart-oci'
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes oci/stalwart/docker-compose.yml scripts/deploy-stalwart-oci.sh \
+            scripts/configure-stalwart.py "ubuntu@$OCI_POS_IP:/tmp/rekov-stalwart-oci/"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$RUNNER_TEMP/stalwart-admin-password" "$RUNNER_TEMP/stalwart-cloudflare-token" \
+            "ubuntu@$OCI_POS_IP:/tmp/"
+          rm -f "$RUNNER_TEMP/stalwart-admin-password" "$RUNNER_TEMP/stalwart-cloudflare-token"
+
+      - name: Deploy Stalwart without restarting existing applications
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
+            'sudo install -d -o root -g root -m 0750 /opt/rekov/stalwart-oci /opt/rekov/stalwart-oci/apps && \
+             sudo install -o root -g root -m 0755 /tmp/rekov-stalwart-oci/deploy-stalwart-oci.sh /usr/local/sbin/deploy-stalwart-oci && \
+             sudo mv /tmp/rekov-stalwart-oci/docker-compose.yml /tmp/rekov-stalwart-oci-compose.yml && \
+             sudo mv /tmp/rekov-stalwart-oci/configure-stalwart.py /tmp/rekov-configure-stalwart.py && \
+             sudo install -o root -g root -m 0600 /tmp/stalwart-admin-password /tmp/rekov-stalwart-admin-password && \
+             sudo install -o root -g root -m 0600 /tmp/stalwart-cloudflare-token /tmp/rekov-stalwart-cloudflare-token && \
+             sudo rm -f /tmp/stalwart-admin-password /tmp/stalwart-cloudflare-token && \
+             sudo /usr/local/sbin/deploy-stalwart-oci' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Point mail.rekov.co to OCI and preserve existing mail records
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          response="$(curl -fsS --get --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=mail.rekov.co' --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records")"
+          [[ "$(jq -r '.success' <<<"$response")" == true ]]
+          [[ "$(jq '[.result[] | select(.type == "CNAME")] | length' <<<"$response")" == 0 ]]
+          [[ "$(jq '[.result[] | select(.type == "A")] | length' <<<"$response")" == 1 ]]
+          record_id="$(jq -r '.result[] | select(.type == "A") | .id' <<<"$response")"
+          result="$(jq -n --arg ip "$OCI_POS_IP" '{content:$ip,ttl:1,proxied:false}')"
+          response="$(curl -fsS --request PATCH --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header 'Content-Type: application/json' --data "$result" \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id")"
+          [[ "$(jq -r '.success' <<<"$response")" == true && \
+             "$(jq -r '.result.content' <<<"$response")" == "$OCI_POS_IP" && \
+             "$(jq -r '.result.proxied' <<<"$response")" == false ]]
+          echo "mail.rekov.co A record now points to OCI ($OCI_POS_IP); MX and TXT records were left intact."
+
+      - name: Verify webmail, MX, mail TLS, and outbound SMTP availability
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 24 --retry-delay 5 --retry-all-errors \
+            --output /dev/null https://mail.rekov.co/webmail/
+          for attempt in $(seq 1 24); do
+            mx="$(curl -fsS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=rekov.co&type=MX')"
+            if jq -e '.Answer[]? | select(.type == 15 and (.data | test("mail\\.rekov\\.co\\.?$"; "i")))' <<<"$mx" >/dev/null; then break; fi
+            [[ "$attempt" != 24 ]] || { echo 'Mail MX record was not found.' >&2; exit 1; }
+            sleep 5
+          done
+          if timeout 12 openssl s_client -connect mail.rekov.co:465 -servername mail.rekov.co \
+               -verify_hostname mail.rekov.co -verify_return_error </dev/null >/dev/null 2>&1; then
+            echo 'Inbound TLS submission is reachable with a trusted mail certificate.'
+          else
+            echo 'Inbound TLS submission did not pass public verification; see service logs and OCI network rules.' >&2
+            exit 1
+          fi
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
+            'if timeout 8 bash -c "</dev/tcp/gmail-smtp-in.l.google.com/25" 2>/dev/null; then echo "OCI outbound TCP/25 is open."; else echo "OCI outbound TCP/25 is blocked; inbound mail and webmail are available, but direct outbound delivery needs OCI port-25 exemption or a relay."; fi' \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up deployment SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/mail-ports.tfplan" "$RUNNER_TEMP/mail-ports.json"
