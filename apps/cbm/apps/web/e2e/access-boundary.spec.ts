@@ -1,5 +1,17 @@
 import { expect, test } from "@playwright/test";
 
+test("marketing home stays separate from the workspace and presents the plans", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Cada carga tiene un plan|Every load has a plan/i })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Iniciar sesión|Sign in/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Planificador|Planner|Calculadora|Calculator/i })).toHaveCount(0);
+  await expect(page.getByText("Web · Free", { exact: true })).toBeVisible();
+  await expect(page.getByText("Web · Pro", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Desktop · (Pago único|One-time payment)/i)).toBeVisible();
+});
+
 test("free access passes through the access screen and persists a guest session", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Empezar gratis|Start free/i }).first().click();
@@ -49,4 +61,17 @@ test("a desktop purchase requires an account and never offers guest access", asy
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
+});
+
+test("a guest can switch to sign in or account creation from the account area", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: /Sesión de invitado activa|Guest session active/i })).toBeVisible();
+  await page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).click();
+  await expect(page.getByRole("heading", { name: /^Iniciar sesión\.|^Sign in\.$/i })).toBeVisible();
+  await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
+  await page.getByRole("button", { name: /Volver al acceso de invitado|Back to guest access/i }).click();
+  await page.getByRole("button", { name: /^Crear cuenta$|^Create account$/i }).click();
+  await expect(page.getByRole("heading", { name: /Crea tu cuenta\.|Create your account\./i })).toBeVisible();
+  await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
 });

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useLocale } from "@/components/shell/locale";
+import { PlanPreview } from "@/components/marketing/PlanPreview";
 
 function LoadPlanArt({ es }: { es: boolean }) {
   return <div aria-label={es ? "Vista previa de un plan de carga" : "Cargo plan preview"} role="img" className="relative mx-auto aspect-[1.16/1] w-full max-w-[560px] overflow-hidden rounded-lg border border-white/10 bg-[#101a27] p-5 shadow-2xl shadow-slate-950/20 sm:p-7">
@@ -47,5 +48,6 @@ export default function HomePage() {
       ].map(([title, copy]) => <article key={title} className="border-t-2 border-slate-900 pt-4"><h2 className="text-xl font-semibold text-slate-950">{title}</h2><p className="mt-2 max-w-sm text-base leading-7 text-slate-600">{copy}</p></article>)}
       <div className="md:col-span-3"><Link href="/pricing" className="text-sm font-semibold text-slate-900 underline underline-offset-4">{es ? "Ver precios y lo que incluye cada opción" : "See pricing and what each option includes"}</Link></div>
     </section>
+    <PlanPreview />
   </main>;
 }

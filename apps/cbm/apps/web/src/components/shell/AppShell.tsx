@@ -57,6 +57,7 @@ function Bar({ accessState }: { accessState: AccessState }) {
   const hasWorkspaceSession = accessState === "guest" || accessState === "account";
   const applicationRoute = isApplicationRoute(path) || (hasWorkspaceSession && (path === "/account" || path === "/pricing"));
   const marketingOnly = !applicationRoute;
+  const navigationReady = accessState !== "checking";
   const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/dashboard" ? { ...item, key: "account.login" } : item);
   const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS : MENUS.filter((group) => group.id === "resources");
 
@@ -65,15 +66,15 @@ function Bar({ accessState }: { accessState: AccessState }) {
       <Link href={hasWorkspaceSession ? "/dashboard" : "/"} className="brand" aria-label="CBM by Rekov">
         <span className="brand-mark">cbm.</span><span className="brand-by">by Rekov</span>
       </Link>
-      <nav className="top-nav" aria-label={t("nav.primary")}>
-        {(marketingOnly ? [
+      <nav className="top-nav" aria-label={t("nav.primary")} aria-busy={!navigationReady}>
+        {navigationReady && (marketingOnly ? [
           { href: "/pricing", key: "info.pricing" },
           { href: "/account", key: accessState === "account" ? "account.title" : "account.login" },
         ] : appLinks).map((item) => {
           const active = path === item.href || path.startsWith(`${item.href}/`);
           return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
         })}
-        {!marketingOnly && menus.map((group) => {
+        {navigationReady && !marketingOnly && menus.map((group) => {
           const groupActive = group.items.some(({ href }) => path === href || path.startsWith(`${href}/`));
           return <details key={group.id} className="nav-menu">
             <summary className={groupActive ? "nav-menu-trigger is-active" : "nav-menu-trigger"}>{td(group.label)}</summary>
@@ -95,7 +96,7 @@ function Bar({ accessState }: { accessState: AccessState }) {
             </div>
           </details>;
         })}
-        {!marketingOnly && accessState !== "checking" ? <Link href="/account" className={path === "/account" ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={path === "/account" ? "page" : undefined}>{td(hasWorkspaceSession ? "account.title" : "account.login")}</Link> : null}
+        {navigationReady && !marketingOnly ? <Link href="/account" className={path === "/account" ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={path === "/account" ? "page" : undefined}>{td(hasWorkspaceSession ? "account.title" : "account.login")}</Link> : null}
       </nav>
       <select
         className="lang"

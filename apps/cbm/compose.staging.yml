@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       network: host
-    image: rekov/cbm:staging
+    image: rekov/cbm:${CBM_IMAGE_TAG:-staging}
     container_name: rekov-cbm-web-staging
     restart: unless-stopped
     init: true

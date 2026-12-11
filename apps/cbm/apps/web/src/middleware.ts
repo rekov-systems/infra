@@ -43,7 +43,8 @@ export async function middleware(request: NextRequest) {
   const guestSession = isGuestSessionId(request.cookies.get(GUEST_SESSION_COOKIE)?.value);
   const accountToken = request.cookies.get(SESSION_COOKIE)?.value;
   const accountCookiePresent = Boolean(accountToken && /^[A-Za-z0-9_-]{40,50}$/.test(accountToken));
-  const accountSession = !guestSession && await hasValidAccountSession(request);
+  // A stale guest cookie must never downgrade a valid account session.
+  const accountSession = await hasValidAccountSession(request);
   const hasWorkspaceSession = guestSession || accountSession;
   const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix))
     && !isWithin(pathname, "/planner/share");
