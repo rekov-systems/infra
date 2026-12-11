@@ -120,6 +120,7 @@ export function AppShell({ children, initialLocale }: { children: React.ReactNod
     <LocaleProvider initialLocale={initialLocale}>
       <div className="app-shell">
         <Bar />
+        <FreeAdPlacements placement="top" />
         <div className="app-main">{children}</div>
         <FreeAdPlacements />
       </div>

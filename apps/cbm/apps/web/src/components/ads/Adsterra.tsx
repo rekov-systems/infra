@@ -29,7 +29,7 @@ function SocialBar() {
   return <iframe title="Publicidad" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} className="fixed inset-x-0 bottom-0 z-40 h-20 w-full border-0" />;
 }
 
-export function FreeAdPlacements() {
+export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {
   const pathname = usePathname();
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -38,12 +38,16 @@ export function FreeAdPlacements() {
     return () => { live = false; };
   }, [pathname]);
   if (!enabled) return null;
+  const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  if (placement === "top") {
+    if (!toolPage) return null;
+    return <aside aria-label="Publicidad" className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-3 py-1 sm:min-h-[98px]"><div className="hidden sm:block"><AdFrame format="leaderboard" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>;
+  }
   if (pathname === "/") return <>
     <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[90px] max-w-[728px] items-center justify-center overflow-hidden"><div className="hidden sm:block"><AdFrame format="leaderboard" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>
     <SocialBar />
   </>;
   if (pathname === "/articles" || pathname === "/guides") return <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[300px] max-w-6xl items-center justify-center overflow-hidden border-y border-slate-100 py-4"><div className="hidden xl:block"><AdFrame format="shortRail" /></div><div className="hidden md:block xl:hidden"><AdFrame format="native" /></div><div className="hidden sm:block md:hidden"><AdFrame format="wide" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>;
-  const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  if (toolPage) return <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[250px] max-w-6xl items-center justify-center overflow-hidden border-t border-slate-100 pt-6"><div className="hidden xl:block"><AdFrame format="rail" /></div><div className="hidden sm:block xl:hidden"><AdFrame format="rectangle" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>;
+  if (toolPage) return null;
   return null;
 }
