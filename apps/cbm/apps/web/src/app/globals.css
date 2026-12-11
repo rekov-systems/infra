@@ -622,8 +622,8 @@ table.data input[type="text"] {
   .top-nav { flex-wrap:nowrap; }
 }
 @media (max-width:600px) {
-  .planner-heading-actions { width:100%; }
-  .planner-heading-actions .btn { flex:1; justify-content:center; }
+  .planner-heading-actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .planner-heading-actions .btn { min-width:0; justify-content:center; white-space:normal; }
   .custom-space-fields { grid-template-columns:1fr 1fr; }
   .cargo-summary > div { padding:.3rem .4rem; }
   .cargo-summary strong { font-size:1.05rem; }

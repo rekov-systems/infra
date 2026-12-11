@@ -36,6 +36,10 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(nav.getByRole("link", { name: /Cotizaciones|Quotes/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const actions = page.locator(".planner-heading-actions");
+  await expect(actions).toHaveCSS("display", "grid");
+  expect(await actions.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await actions.evaluate((element) => element.clientWidth));
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
