@@ -59,12 +59,31 @@ jobs:
           sudo docker buildx version
           sudo docker context show
           sudo docker buildx ls
-          sudo docker builder du --verbose | awk '
-            /Description:.*pnpm --filter @cbm\/web build/ { show=1 }
-            show { print }
-            show && /Type:/ { show=0 }
-          '
-          sudo docker buildx du --verbose
+          cache_report="$(sudo docker builder du --verbose)"
+          printf '%s\n' "$cache_report" | awk '
+            /^ID:/ { id=$2 }
+            /^Description:/ { description=substr($0, index($0, ":") + 1); sub(/^[ \t]+/, "", description) }
+            /^Reclaimable:/ { reclaimable=$2 }
+            /^Type:/ {
+              if (description == "mount / from exec /bin/sh -c pnpm --filter @cbm/web build" && reclaimable == "true" && $2 == "regular") {
+                print id
+              }
+              id=""; description=""; reclaimable=""
+            }
+          ' > "$RUNNER_TEMP/cbm-cache-ids"
+          if [[ ! -s "$RUNNER_TEMP/cbm-cache-ids" ]]; then
+            echo "No reclaimable CBM web build cache records were found." >&2
+            exit 1
+          fi
+          while IFS= read -r cache_id; do
+            [[ "$cache_id" =~ ^[a-z0-9]{20,64}$ ]] || { echo "Unexpected cache ID format." >&2; exit 1; }
+            echo "Removing reclaimable CBM web build cache $cache_id (unused for at least 10 minutes)."
+            sudo docker buildx prune --force \
+              --filter "id=$cache_id" \
+              --filter 'private=true' \
+              --filter 'type=regular' \
+              --filter 'until=10m'
+          done < "$RUNNER_TEMP/cbm-cache-ids"
           sudo df -h /
           sudo docker buildx prune --force \
             --filter 'description~=pnpm.*@cbm/web.build' \
