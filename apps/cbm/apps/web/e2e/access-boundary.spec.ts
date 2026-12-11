@@ -46,7 +46,7 @@ test("guest session opens a focused app navigation and keeps marketing out of th
 
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
-  await expect(page.getByText(/3 equipos · pago único|3 computers · one time/i)).toBeVisible();
+  await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
 });
