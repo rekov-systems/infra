@@ -67,7 +67,7 @@ jobs:
               openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$archive" \
                 | tar -tzf - \
                 | awk -F/ '($1 == "opt" && $2 == "rekov" && $3 != "") {print "app/" $3} ($1 == "var" && $2 == "lib" && $3 == "docker" && $4 == "volumes" && $5 != "") {print "volume/" $5}' \
-                | sort -u | head -n 100
+                | sort -u | awk 'NR <= 100'
             fi
           done
           rm -rf "$dir"
