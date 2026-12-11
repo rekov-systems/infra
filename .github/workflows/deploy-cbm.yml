@@ -227,8 +227,8 @@ jobs:
             -H 'Origin: https://staging.cbm.rekov.co' \
             --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           download_status="$(curl --silent --show-error -b "$jar" -o "$RUNNER_TEMP/cbm-download-denial.json" -w '%{http_code}' 'https://staging.cbm.rekov.co/api/billing/desktop-download?platform=windows-x64')"
-          [[ "$download_status" == 403 ]]
-          jq -e '.error == "DESKTOP_LICENSE_REQUIRED"' "$RUNNER_TEMP/cbm-download-denial.json" >/dev/null
+          [[ "$download_status" == 401 ]]
+          jq -e '.error == "AUTH_REQUIRED"' "$RUNNER_TEMP/cbm-download-denial.json" >/dev/null
           checkout_status="$(curl --silent --show-error -o "$RUNNER_TEMP/cbm-guest-checkout.json" -w '%{http_code}' -X POST https://staging.cbm.rekov.co/api/billing/checkout \
             -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" \
             --data '{"productId":"prod_staging_unverified","email":"guest@example.test"}')"
