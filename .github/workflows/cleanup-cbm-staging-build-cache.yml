@@ -61,6 +61,8 @@ jobs:
           sudo docker buildx ls
           cache_report="$(sudo docker builder du --verbose)"
           printf '%s\n' "$cache_report" | grep -F -B3 -A3 'pnpm --filter @cbm/web build' || true
+          cache_ids_file="$(mktemp)"
+          trap 'rm -f "$cache_ids_file"' EXIT
           printf '%s\n' "$cache_report" | awk '
             /Description:.*pnpm --filter @cbm\/web build/ { target=1; next }
             target && /ID:/ { id=$2 }
@@ -69,8 +71,8 @@ jobs:
               if (reclaimable == "true" && $2 == "regular") print id
               target=0; id=""; reclaimable=""
             }
-          ' > "$RUNNER_TEMP/cbm-cache-ids"
-          if [[ ! -s "$RUNNER_TEMP/cbm-cache-ids" ]]; then
+          ' > "$cache_ids_file"
+          if [[ ! -s "$cache_ids_file" ]]; then
             echo "No reclaimable CBM web build cache records were found." >&2
             exit 1
           fi
@@ -82,7 +84,7 @@ jobs:
               --filter 'private=true' \
               --filter 'type=regular' \
               --filter 'until=10m'
-          done < "$RUNNER_TEMP/cbm-cache-ids"
+          done < "$cache_ids_file"
           sudo df -h /
           sudo docker buildx prune --force \
             --filter 'description~=pnpm.*@cbm/web.build' \
