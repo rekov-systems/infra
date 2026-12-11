@@ -55,5 +55,5 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" \
-            'sudo df -h / /var/lib/docker; sudo df -i / /var/lib/docker; sudo docker system df; sudo docker image ls --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}} {{.CreatedSince}}" | sort; sudo docker ps --format "{{.Names}} {{.Image}} {{.Status}}" | sort'
+            'sudo df -h / /var/lib/docker; sudo df -i / /var/lib/docker; sudo docker system df; sudo docker builder du --verbose; sudo docker image ls --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}} {{.CreatedSince}}" | sort; sudo docker ps --format "{{.Names}} {{.Image}} {{.Status}}" | sort'
           rm -f "$RUNNER_TEMP/oci_key"
