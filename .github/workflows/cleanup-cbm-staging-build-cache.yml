@@ -64,9 +64,9 @@ jobs:
           cache_ids_file="$(mktemp)"
           trap 'rm -f "$cache_ids_file"' EXIT
           printf '%s\n' "$cache_report" | awk '
-            /Description:.*pnpm --filter @cbm\/web build/ { target=1; next }
-            target && /ID:/ { id=$2 }
-            target && /Reclaimable:/ { reclaimable=$2 }
+            /ID:/ { id=$2; target=0; reclaimable="" }
+            /Reclaimable:/ { reclaimable=$2 }
+            /Description:.*pnpm --filter @cbm\/web build/ { target=1 }
             target && /Type:/ {
               if (reclaimable == "true" && $2 == "regular") print id
               target=0; id=""; reclaimable=""
