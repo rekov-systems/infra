@@ -84,10 +84,33 @@ for attempt in $(seq 1 60); do
   sleep 5
 done
 
-docker exec "$container" node -e "fetch('http://127.0.0.1:3000/api/config').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-docker exec "$container" node -e "fetch(process.env.CBM_CLOUD_API_URL + '/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 relay_container=rekov-cbm-mail-relay-$target
-docker exec "$container" node -e "fetch('http://$relay_container:8010/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+for attempt in $(seq 1 60); do
+  relay_health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$relay_container" 2>/dev/null || true)"
+  [[ "$relay_health" == healthy ]] && break
+  if [[ "$attempt" == 60 ]]; then
+    echo "CBM $target mail relay did not become healthy." >&2
+    docker logs --tail 100 "$relay_container" >&2 || true
+    exit 1
+  fi
+  sleep 5
+done
+for endpoint in \
+  "http://127.0.0.1:3000/api/config" \
+  "${CBM_CLOUD_API_URL:-$(sed -n 's/^CBM_CLOUD_API_URL=//p' "$env_file" | head -n1)}/health" \
+  "http://$relay_container:8010/health"; do
+  for attempt in $(seq 1 15); do
+    if docker exec "$container" node -e 'fetch(process.argv[1]).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' "$endpoint"; then
+      break
+    fi
+    if [[ "$attempt" == 15 ]]; then
+      echo "CBM $target service check failed: $endpoint" >&2
+      docker logs --tail 80 "$container" >&2 || true
+      exit 1
+    fi
+    sleep 2
+  done
+done
 
 cp -p "$caddyfile" "$caddy_backup"
 python3 - "$caddyfile" "$host" "$proxy_target" <<'PY'
