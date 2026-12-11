@@ -6,7 +6,7 @@ import { useLocale } from "@/components/shell/locale";
 
 type User = { id: string; email: string };
 type Access = { plan: string; webProActive: boolean; currentPeriodEnd: string | null; cloudProjects: number; cloudProjectLimit: number; desktopInstallations: number; adsEnabled: boolean };
-type Product = { id: string; billingType: string };
+type Product = { id: string; billingType: string; price?: number; currency?: string };
 type Purchase = "web_pro" | "desktop" | null;
 
 export function AccountClient() {
@@ -21,6 +21,7 @@ export function AccountClient() {
   const [notice, setNotice] = useState("");
   const [purchase, setPurchase] = useState<Purchase>(null);
   const [units, setUnits] = useState(1);
+  const [products, setProducts] = useState<Product[]>([]);
   const started = useRef(false);
 
   async function startCheckout(account: User, intendedPurchase: Purchase = purchase, installCount = units) {
@@ -63,6 +64,9 @@ export function AccountClient() {
     const intendedPurchase: Purchase = params.get("buy") === "web_pro" ? "web_pro" : params.get("buy") === "desktop" ? "desktop" : null;
     const installCount = Math.max(1, Math.min(100, Number(params.get("units") ?? "1") || 1));
     setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1");
+    void fetch("/api/billing/products", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((catalog) => {
+      if (Array.isArray(catalog?.products)) setProducts(catalog.products as Product[]);
+    }).catch(() => undefined);
     void fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
       const data = await response.json() as { user?: User | null };
       if (!active || !data.user) return;
@@ -141,12 +145,14 @@ export function AccountClient() {
   }
 
   const purchaseLabel = purchase === "desktop" ? (es ? "CBM Desktop · pago único" : "CBM Desktop · one-time purchase") : purchase === "web_pro" ? (es ? "Web Pro · suscripción mensual" : "Web Pro · monthly subscription") : "";
+  const selectedProduct = purchase ? products.find((product) => product.billingType === (purchase === "web_pro" ? "recurring" : "onetime")) : undefined;
+  const selectedPrice = selectedProduct?.price !== undefined ? new Intl.NumberFormat(es ? "es-CO" : "en-US", { style: "currency", currency: selectedProduct.currency ?? "USD", maximumFractionDigits: 2 }).format(selectedProduct.price * (purchase === "desktop" ? units : 1) / 100) : null;
   return <main className="min-h-[75vh] bg-[#f4f6f3] px-4 py-8 sm:px-8 sm:py-14">
     <section className="mx-auto max-w-6xl">
     <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{es ? "Tu cuenta" : "Your account"}</p>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
       <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu espacio de trabajo." : "Your workspace.") : purchase ? (es ? "Crea tu cuenta. Continúa a la compra." : "Create an account. Continue to checkout.") : (es ? "Empieza gratis. Tu cuenta sigue siendo tuya." : "Start free. Your account stays yours.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o regístrate para vincular esta compra a tu cuenta. Después te llevaremos al checkout seguro de Creem." : "Sign in or register to link this purchase to your account. Then we’ll take you to Creem’s secure checkout.") : (es ? "Usa las herramientas gratis con anuncios sin registrarte. Crea una cuenta para guardar proyectos y administrar compras; elige Free, Web Pro o Desktop de por vida." : "Use free tools with ads without registering. Create an account to save projects and manage purchases; choose Free, Web Pro or lifetime Desktop.")}</p>
-        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Vas a comprar" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "instalación · una sola vez" : "instalaciones · una sola vez") : (units === 1 ? "installation · one time" : "installations · one time")}</p> : null}</div> : <div className="mt-7 grid gap-3 sm:grid-cols-2"><Link href="/planner" className="bg-slate-950 px-5 py-4 text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Usar gratis ahora" : "Use free now"}<span className="ml-2">↗</span><span className="mt-1 block text-xs font-normal text-slate-300">{es ? "Sin cuenta · con anuncios y límites" : "No account · ads and usage limits"}</span></Link><Link href="/pricing" className="border border-slate-300 bg-white px-5 py-4 text-sm font-semibold text-slate-900 transition hover:border-emerald-700">{es ? "Elegir un plan" : "Choose a plan"}<span className="ml-2">→</span><span className="mt-1 block text-xs font-normal text-slate-500">{es ? "Web Pro o Desktop de por vida" : "Web Pro or lifetime Desktop"}</span></Link></div>}
+        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Vas a comprar" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "instalación · una sola vez" : "instalaciones · una sola vez") : (units === 1 ? "installation · one time" : "installations · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : <div className="mt-7 grid gap-3 sm:grid-cols-2"><Link href="/planner" className="bg-slate-950 px-5 py-4 text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Usar gratis ahora" : "Use free now"}<span className="ml-2">↗</span><span className="mt-1 block text-xs font-normal text-slate-300">{es ? "Sin cuenta · con anuncios y límites" : "No account · ads and usage limits"}</span></Link><Link href="/pricing" className="border border-slate-300 bg-white px-5 py-4 text-sm font-semibold text-slate-900 transition hover:border-emerald-700">{es ? "Elegir un plan" : "Choose a plan"}<span className="ml-2">→</span><span className="mt-1 block text-xs font-normal text-slate-500">{es ? "Web Pro o Desktop de por vida" : "Web Pro or lifetime Desktop"}</span></Link></div>}
       </div>
       <div className="border border-slate-200 bg-white p-5 shadow-[0_18px_50px_-36px_rgba(15,23,42,.45)] sm:p-8">
         {user ? <>
