@@ -56,6 +56,21 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
+test("guest dashboard gives a clear first action and fits mobile width", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Empezar gratis|Start free/i }).first().click();
+  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await expect(page).toHaveURL(/\/planner$/);
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: /Tus planes de carga|Your cargo plans/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Nuevo plan|New plan/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Crear mi primer plan|Create my first plan/i })).toBeVisible();
+  await page.screenshot({ path: "/tmp/cbm-guest-dashboard.png", fullPage: true });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.getByRole("heading", { name: /Tus planes de carga|Your cargo plans/i })).toBeVisible();
+  expect(await page.locator("body").evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
