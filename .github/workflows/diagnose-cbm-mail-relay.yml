@@ -62,7 +62,11 @@ jobs:
           set -euo pipefail
           backend=chattermate-backend-1
           sudo docker inspect "$backend" >/dev/null
-          sudo docker exec "$backend" python - <<'PY'
+          printf 'Host resources\n'
+          free -h
+          df -h /opt
+          sudo docker system df
+          sudo docker exec -i "$backend" python - <<'PY'
           import json
           from app.core.config import settings
           from app.database import SessionLocal
