@@ -1,0 +1,12 @@
+[package]
+name = "cbm-desktop"
+version = "0.1.0"
+description = "CBM by Rekov"
+authors = ["Rekov Systems"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

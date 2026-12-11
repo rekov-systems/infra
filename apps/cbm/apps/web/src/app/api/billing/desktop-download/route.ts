@@ -4,7 +4,7 @@ import { cloudApi } from "@/lib/cloud-api";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-const PLATFORMS = new Set(["windows-x64", "linux-x64-appimage", "linux-x64-deb"]);
+const PLATFORMS = new Set(["windows-x64", "windows-x64-msi", "linux-x64-appimage", "linux-x64-deb"]);
 
 export async function GET(request: Request) {
   if (!accountStorageReady()) return NextResponse.json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, { status: 503 });

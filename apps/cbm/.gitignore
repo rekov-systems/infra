@@ -13,3 +13,7 @@ dist
 cloudflare/.wrangler
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Rust/Tauri build output
+**/src-tauri/target/
+*.tsbuildinfo

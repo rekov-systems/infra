@@ -1,0 +1,5 @@
+{
+  "build": {
+    "frontendDist": "https://staging.cbm.rekov.co/desktop"
+  }
+}

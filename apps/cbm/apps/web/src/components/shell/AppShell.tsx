@@ -115,7 +115,7 @@ function Bar({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools"];
+const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools", "/desktop"];
 
 function isApplicationRoute(path: string) {
   if (path.startsWith("/planner/share/")) return false;

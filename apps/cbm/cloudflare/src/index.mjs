@@ -327,8 +327,9 @@ async function accountAccess(request, env) {
   const desktop = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(user.id, desktopProductId).first() : null;
   const cloudProjects = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_cloud_projects WHERE user_id = ?`).bind(user.id).first();
   const desktopInstallations = Number(desktop?.units ?? 0);
+  const desktopDevices = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_desktop_devices WHERE user_id = ?`).bind(user.id).first();
   const cloudProjectLimit = subscription ? 200 : 10;
-  return json({ plan: subscription ? "web_pro" : desktopInstallations > 0 ? "desktop" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription && desktopInstallations === 0 }, 200, { "cache-control": "no-store" });
+  return json({ plan: subscription ? "web_pro" : desktopInstallations > 0 ? "desktop" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, desktopDevicesUsed: Number(desktopDevices?.count ?? 0), cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription && desktopInstallations === 0 }, 200, { "cache-control": "no-store" });
 }
 async function accountOrderStatus(request, env) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
@@ -456,12 +457,56 @@ async function desktopDownload(request, env, platform) {
   if (!account) return json({ error: "AUTH_REQUIRED" }, 401);
   const entitlement = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(ownerId, desktopProductId).first() : null;
   if (Number(entitlement?.units ?? 0) < 1) return json({ error: "DESKTOP_LICENSE_REQUIRED" }, 403);
-  const keys = { "windows-x64": "releases/desktop/windows-x64/latest.exe", "linux-x64-appimage": "releases/desktop/linux-x64/latest.AppImage", "linux-x64-deb": "releases/desktop/linux-x64/latest.deb" };
+  const keys = { "windows-x64": "releases/desktop/windows-x64/latest.exe", "windows-x64-msi": "releases/desktop/windows-x64/latest.msi", "linux-x64-appimage": "releases/desktop/linux-x64/latest.AppImage", "linux-x64-deb": "releases/desktop/linux-x64/latest.deb" };
   const key = keys[platform];
   if (!key) return json({ error: "UNSUPPORTED_PLATFORM" }, 400);
   const object = await env.OBJECTS.get(key);
   if (!object) return json({ error: "INSTALLER_NOT_PUBLISHED" }, 404);
   return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType ?? "application/octet-stream", "content-disposition": `attachment; filename=\"${key.split("/").at(-1)}\"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+}
+
+async function desktopDevices(request, env, method) {
+  if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
+  const userId = request.headers.get("x-cbm-owner-id") ?? "";
+  if (!userId) return json({ error: "OWNER_REQUIRED" }, 400);
+  const desktopProductId = productIds(env)[1];
+  const account = await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(userId).first();
+  if (!account) return json({ error: "AUTH_REQUIRED" }, 401);
+  const paid = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(userId, desktopProductId).first() : null;
+  const licensed = Number(paid?.units ?? 0);
+  if (licensed < 1) return json({ error: "DESKTOP_LICENSE_REQUIRED" }, 403);
+
+  if (method === "GET") {
+    const rows = await env.DB.prepare(`SELECT device_id AS id, device_name AS name, created_at AS createdAt, last_seen_at AS lastSeenAt FROM cbm_desktop_devices WHERE user_id = ? ORDER BY last_seen_at DESC`).bind(userId).all();
+    return json({ licensed, used: rows.results.length, devices: rows.results }, 200, { "cache-control": "no-store" });
+  }
+
+  const body = await request.json().catch(() => null);
+  const deviceId = typeof body?.deviceId === "string" ? body.deviceId : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId)) return json({ error: "INVALID_DEVICE_ID" }, 400);
+
+  if (method === "DELETE") {
+    await env.DB.prepare(`DELETE FROM cbm_desktop_devices WHERE user_id = ? AND device_id = ?`).bind(userId, deviceId).run();
+    return json({ ok: true });
+  }
+  if (method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
+
+  const deviceName = typeof body?.deviceName === "string" ? body.deviceName.trim().slice(0, 100) : "CBM Desktop";
+  const now = Date.now();
+  const inserted = await env.DB.prepare(`
+    INSERT INTO cbm_desktop_devices (user_id, device_id, device_name, created_at, last_seen_at)
+    SELECT ?, ?, ?, ?, ?
+    WHERE EXISTS (SELECT 1 FROM cbm_desktop_devices WHERE user_id = ? AND device_id = ?)
+       OR (SELECT COUNT(*) FROM cbm_desktop_devices WHERE user_id = ?) < ?
+    ON CONFLICT(user_id, device_id) DO UPDATE SET device_name = excluded.device_name, last_seen_at = excluded.last_seen_at
+    RETURNING device_id
+  `).bind(userId, deviceId, deviceName || "CBM Desktop", now, now, userId, deviceId, userId, licensed).first();
+  if (!inserted) {
+    const current = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_desktop_devices WHERE user_id = ?`).bind(userId).first();
+    return json({ error: "DESKTOP_DEVICE_LIMIT_REACHED", licensed, used: Number(current?.count ?? 0) }, 403);
+  }
+  const current = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_desktop_devices WHERE user_id = ?`).bind(userId).first();
+  return json({ ok: true, licensed, used: Number(current?.count ?? 0), deviceId }, 200, { "cache-control": "no-store" });
 }
 
 export default {
@@ -483,6 +528,7 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/usage/consume") return consumeUsage(request, env);
     const desktopDownloadMatch = url.pathname.match(/^\/v1\/desktop\/download\/([a-z0-9-]+)$/);
     if (request.method === "GET" && desktopDownloadMatch) return desktopDownload(request, env, desktopDownloadMatch[1]);
+    if (url.pathname === "/v1/desktop/devices" && ["GET", "POST", "DELETE"].includes(request.method)) return desktopDevices(request, env, request.method);
     const accountDataMatch = url.pathname.match(/^\/v1\/accounts\/(projects|scenarios|quotes)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
     if (accountDataMatch) return accountData(request, env, accountDataMatch[1], accountDataMatch[2] ?? "");
     if (request.method === "POST" && url.pathname === "/v1/checkout") return createCheckout(request, env);
