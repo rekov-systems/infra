@@ -70,6 +70,9 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+          TF_VAR_cloudflare_root_domain: ${{ env.CLOUDFLARE_ROOT_DOMAIN }}
+          TF_VAR_contabo_public_ip: ${{ env.CONTABO_PUBLIC_IP || '185.207.251.102' }}
+          TF_VAR_ssh_public_key: ${{ env.OCI_NEXT_SSH_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           terraform -chdir=terraform plan -input=false -target=oci_core_security_list.this -out="$RUNNER_TEMP/mail-ports.tfplan"
