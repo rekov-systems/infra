@@ -57,7 +57,7 @@ jobs:
             if aws s3 cp "$prefix/$host-inventory.txt" "$inventory" \
                 --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors; then
               echo "Service names reported by $host inventory:"
-              rg -i 'chattermate|itflow|stalwart|supabase|mailcow|postfix|dovecot|freeitsm' "$inventory" \
+              grep -Ei 'chattermate|itflow|stalwart|supabase|mailcow|postfix|dovecot|freeitsm' "$inventory" \
                 | sed -E 's/[[:space:]]+/ /g' | head -n 40 || true
             fi
             archive="$dir/$host-state.tar.gz.enc"
@@ -66,7 +66,7 @@ jobs:
               echo "Application directory and Docker volume names in $host archive:"
               openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$archive" \
                 | tar -tzf - \
-                | awk -F/ '($1 == "opt" && $2 == "rekov" && $3 != "") {print "app/" $3} ($1 == "var" && $2 == "lib" && $3 == "docker" && $4 == "volumes" && $5 != "") {print "volume/" $5}' \
+                | awk -F/ '{gsub(/^\.\//, ""); if ($1 == "opt" && $2 != "") print "opt/" $2; if ($1 == "home" && $2 != "") print "home/" $2; if ($1 == "var" && $2 == "lib" && $3 == "docker" && $4 == "volumes" && $5 != "" && $6 == "_data") print "docker-volume/" $5}' \
                 | sort -u | awk 'NR <= 100'
             fi
           done
