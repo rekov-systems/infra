@@ -117,16 +117,16 @@ export default function PricingClient() {
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-lime-300">03 <span className="ml-2">{es ? "Escritorio · pago único" : "Desktop · one-time"}</span></p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight">CBM Desktop</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Una licencia de por vida por equipo. Elige cuántos equipos quieres activar." : "A lifetime license for each computer. Choose how many computers to activate."}</p>
-        <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por instalación" : "per installation"}</span></p>
-        <label htmlFor="desktop-units" className="mt-6 text-sm text-slate-300">{es ? "Número de instalaciones" : "Number of installations"}</label>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Licencia de por vida para un equipo. Compra una por cada equipo que la use." : "A lifetime license for one computer. Buy one for each computer you use."}</p>
+        <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por equipo" : "per computer"}</span></p>
+        <label htmlFor="desktop-units" className="mt-6 text-sm text-slate-300">{es ? "Cantidad de equipos" : "Number of computers"}</label>
         <div className="mt-2 flex items-center gap-3">
           <button type="button" aria-label={es ? "Quitar una instalación" : "Remove one installation"} disabled={units <= 1} onClick={() => setUnits((value) => Math.max(1, value - 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">−</button>
           <input id="desktop-units" type="number" min={1} max={100} step={1} value={units} onChange={(event) => setUnits(Math.min(100, Math.max(1, Number(event.target.value) || 1)))} className="h-10 w-20 border border-slate-700 bg-slate-900 px-3 text-center text-white" />
           <button type="button" aria-label={es ? "Agregar una instalación" : "Add one installation"} disabled={units >= 100} onClick={() => setUnits((value) => Math.min(100, value + 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">+</button>
           <span className="ml-auto text-sm font-semibold text-lime-300">{displayPrice(desktopProduct, 49900, units)}</span>
         </div>
-        <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Cada licencia queda vinculada a tu cuenta y activa un equipo." : "Each license is linked to your account and activates one computer."}</p>
+        <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Pago único. Sin renovación mensual." : "One-time payment. No monthly renewal."}</p>
         {desktopProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(desktopProduct, units)} className="mt-auto w-full bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Comprar CBM Desktop" : "Buy CBM Desktop")}</button> : <Link href={`/account?buy=desktop&units=${units}`} className="mt-auto block w-full bg-slate-800 px-5 py-3 text-center text-sm font-semibold text-white">{es ? "Comprar CBM Desktop" : "Buy CBM Desktop"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-200">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
     </section>
