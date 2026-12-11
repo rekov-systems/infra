@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
 type Format = "leaderboard" | "rectangle" | "mobile" | "wide" | "rail" | "shortRail" | "native";
@@ -15,6 +15,7 @@ const ADS: Record<Format, { width: number; height: number; key?: string; src?: s
 };
 type AdBreakpoint = { minWidth: number; format: Format };
 const HOME_FORMATS: AdBreakpoint[] = [{ minWidth: 640, format: "leaderboard" }, { minWidth: 0, format: "mobile" }];
+const TOOL_FOOTER_FORMATS: AdBreakpoint[] = [{ minWidth: 768, format: "rectangle" }, { minWidth: 0, format: "mobile" }];
 const GUIDE_FORMATS: AdBreakpoint[] = [{ minWidth: 1280, format: "shortRail" }, { minWidth: 768, format: "native" }, { minWidth: 640, format: "wide" }, { minWidth: 0, format: "mobile" }];
 
 function ResponsiveAd({ formats }: { formats: AdBreakpoint[] }) {
@@ -30,12 +31,24 @@ function ResponsiveAd({ formats }: { formats: AdBreakpoint[] }) {
 
 function AdFrame({ format }: { format: Format }) {
   const ad = ADS[format];
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [ready, setReady] = useState(false);
   const markup = useMemo(() => format === "native"
-    ? `<!doctype html><html><body style="margin:0"><div id="container-2938d81e9c859ac0e72d4216ca18db9e"></div><script async fetchpriority="high" data-cfasync="false" src="${ad.src}"><\/script></body></html>`
-    : `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><script>var atOptions={key:'${ad.key}',format:'iframe',height:${ad.height},width:${ad.width},params:{}};<\/script><script data-cfasync="false" src="${ad.src}"><\/script></body></html>`, [format, ad]);
+    ? `<!doctype html><html><body style="margin:0"><div id="container-2938d81e9c859ac0e72d4216ca18db9e"></div><script async fetchpriority="high" data-cfasync="false" src="${ad.src}"><\/script><script>setTimeout(function(){var c=document.getElementById('container-2938d81e9c859ac0e72d4216ca18db9e');parent.postMessage({type:'cbm-ad-state',filled:!!(c&&c.children.length)},'*')},5000)<\/script></body></html>`
+    : `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><script>var atOptions={key:'${ad.key}',format:'iframe',height:${ad.height},width:${ad.width},params:{}};<\/script><script data-cfasync="false" src="${ad.src}"><\/script><script>setTimeout(function(){parent.postMessage({type:'cbm-ad-state',filled:!!document.querySelector('iframe, img, ins')},'*')},5000)<\/script></body></html>`, [format, ad]);
+  useEffect(() => {
+    const frame = frameRef.current;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame?.contentWindow || event.data?.type !== "cbm-ad-state") return;
+      setReady(event.data.filled === true);
+    };
+    const timeout = window.setTimeout(() => setReady(false), 8000);
+    window.addEventListener("message", onMessage);
+    return () => { window.clearTimeout(timeout); window.removeEventListener("message", onMessage); };
+  }, [format]);
   // Adsterra checks the publisher referrer. Suppressing it makes valid tags
   // look like empty inventory even though the slot is mounted.
-  return <iframe title="Publicidad" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} width={ad.width} height={ad.height} className="block max-w-full border-0" />;
+  return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
 }
 
 export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {
@@ -50,10 +63,10 @@ export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" |
   const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/dashboard", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (placement === "top") {
     if (!toolPage) return null;
-    return <aside aria-label="Publicidad" className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-3 py-1 sm:min-h-[98px]"><ResponsiveAd formats={HOME_FORMATS} /></aside>;
+    return <aside aria-label="Publicidad" className="mx-auto flex max-w-6xl items-center justify-center overflow-hidden bg-white px-3"><ResponsiveAd formats={HOME_FORMATS} /></aside>;
   }
+  if (toolPage) return <aside aria-label="Publicidad" className="mx-auto my-7 flex max-w-6xl items-center justify-center overflow-hidden px-3"><ResponsiveAd formats={TOOL_FOOTER_FORMATS} /></aside>;
   if (pathname === "/") return null;
-  if (pathname === "/articles" || pathname === "/guides") return <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[300px] max-w-6xl items-center justify-center overflow-hidden border-y border-slate-100 py-4"><ResponsiveAd formats={GUIDE_FORMATS} /></aside>;
-  if (toolPage) return null;
+  if (pathname === "/articles" || pathname === "/guides") return <aside aria-label="Publicidad" className="mx-auto my-8 flex max-w-6xl items-center justify-center overflow-hidden py-2"><ResponsiveAd formats={GUIDE_FORMATS} /></aside>;
   return null;
 }
