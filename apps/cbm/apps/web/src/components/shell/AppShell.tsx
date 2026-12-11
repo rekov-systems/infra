@@ -58,7 +58,9 @@ const MENUS = [
 function Bar({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
-  const marketingOnly = !signedIn;
+  // The root URL is always a public storefront. The workspace navigation only
+  // appears after entering the authenticated app (dashboard or a tool route).
+  const marketingOnly = !signedIn || path === "/";
 
   return (
     <header className="topbar">
@@ -68,7 +70,7 @@ function Bar({ signedIn }: { signedIn: boolean }) {
       <nav className="top-nav" aria-label={t("nav.primary")}>
         {(marketingOnly ? [
           { href: "/pricing", key: "info.pricing" },
-          { href: "/account", key: "account.title" },
+          { href: "/account", key: "account.login" },
         ] : PRIMARY_LINKS).map((item) => {
           const active = path === item.href || path.startsWith(`${item.href}/`);
           return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
@@ -96,7 +98,7 @@ function Bar({ signedIn }: { signedIn: boolean }) {
           </details>;
         })}
       </nav>
-      {marketingOnly ? <Link href="/account?register=1" className="rounded-sm bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">{locale.startsWith("es") ? "Entrar gratis" : "Start free"}</Link> : null}
+      {!signedIn && path !== "/" ? <Link href="/account?register=1" className="rounded-sm bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">{locale.startsWith("es") ? "Entrar gratis" : "Start free"}</Link> : null}
       <select
         className="lang"
         aria-label={t("nav.language")}
