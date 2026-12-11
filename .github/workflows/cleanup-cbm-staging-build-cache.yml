@@ -59,6 +59,10 @@ jobs:
           sudo docker buildx version
           sudo docker context show
           sudo docker buildx ls
+          sudo df -h /
+          sudo du -h -d 1 /opt/rekov/cbm/staging/releases 2>/dev/null | sort -h | tail -n 30
+          sudo docker system df -v | head -n 100
+          sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
           sudo docker image ls rekov/cbm --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
           sudo docker ps -a --filter 'ancestor=rekov/cbm' --format '{{.Names}} {{.Image}} {{.Status}}'
           cache_report="$(sudo docker builder du --verbose)"
