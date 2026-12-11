@@ -75,6 +75,7 @@ if ! STALWART_ADMIN_PASSWORD="$admin_password" \
   STALWART_LOCAL_URL="https://127.0.0.1:8443" \
   STALWART_BOOTSTRAP_URL="http://127.0.0.1:8181" \
   STALWART_CHALLENGE_TYPE="Dns01" \
+  STALWART_DNS_ZONE_FILE="$root/dns-zone-file.txt" \
   CLOUDFLARE_API_TOKEN="$cloudflare_token" \
   BULWARK_LITE_VERSION="$lite_version" \
     python3 "$root/configure-stalwart.py" provision; then
