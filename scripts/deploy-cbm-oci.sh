@@ -67,6 +67,14 @@ CHATTERMATE_BACKEND_IMAGE="$(docker inspect --format '{{.Config.Image}}' chatter
   echo "The active ChatterMate backend image could not be verified; refusing to start the CBM mail relay." >&2
   exit 1
 }
+# Derive the private relay credential from the live sender process so both
+# containers use the same signing key even if Infisical has a stale copy.
+CBM_EMAIL_RELAY_TOKEN="$(docker exec chattermate-backend-1 python -c 'import hashlib,hmac,os,sys; key=os.environ.get("CONVERSATION_SECRET_KEY", "").encode(); sys.exit("ChatterMate conversation signing key is unavailable") if len(key)<32 else print(hmac.new(key,b"rekov-itflow-mcp-identity-v1",hashlib.sha256).hexdigest())')"
+[[ ${#CBM_EMAIL_RELAY_TOKEN} -eq 64 ]] || {
+  echo "The private CBM email relay credential could not be derived from the active ChatterMate backend." >&2
+  exit 1
+}
+export CBM_EMAIL_RELAY_TOKEN
 export CHATTERMATE_BACKEND_IMAGE
 if docker inspect "$container" >/dev/null 2>&1; then
   old_image="$(docker inspect --format '{{.Image}}' "$container")"
