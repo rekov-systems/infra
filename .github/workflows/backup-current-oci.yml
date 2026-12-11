@@ -1,0 +1,84 @@
+name: Back up current OCI VPS to encrypted R2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: current-oci-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load host and backup credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve the existing OCI host
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          set -euo pipefail
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Create and validate encrypted OCI snapshot
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+          RECOVERY_PASSPHRASE: ${{ env.RECOVERY_PASSPHRASE }}
+          R2_STORAGE_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          R2_STORAGE_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          R2_STORAGE_REGION: ${{ env.R2_STORAGE_REGION }}
+          R2_STORAGE_BUCKET: ${{ env.R2_STORAGE_BUCKET }}
+          R2_STORAGE_ENDPOINT: ${{ env.R2_STORAGE_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          : "${RECOVERY_PASSPHRASE:?Missing recovery passphrase}"
+          umask 077
+          key="$RUNNER_TEMP/oci_key"
+          install -m 0600 /dev/null "$key"
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$key"
+          ssh-keygen -y -f "$key" >/dev/null
+          export BACKUP_HOST="$OCI_POS_IP" BACKUP_USER=ubuntu BACKUP_LABEL=oci
+          export BACKUP_SSH_KEY="$OCI_NEXT_SSH_PRIVATE_KEY"
+          export RECOVERY_DIR="$RUNNER_TEMP/oci-snapshot"
+          export RECOVERY_PASSPHRASE
+          bash scripts/backup-vps.sh
+          export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
+          aws s3 sync "$RECOVERY_DIR" \
+            "s3://$R2_STORAGE_BUCKET/recovery/current-oci/$GITHUB_RUN_ID/" \
+            --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors
+          aws s3 ls "s3://$R2_STORAGE_BUCKET/recovery/current-oci/$GITHUB_RUN_ID/" \
+            --endpoint-url "$R2_STORAGE_ENDPOINT" --recursive
+          rm -rf "$RECOVERY_DIR" "$key"
