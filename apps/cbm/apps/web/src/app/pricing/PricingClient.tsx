@@ -121,9 +121,9 @@ export default function PricingClient() {
         <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por equipo" : "per computer"}</span></p>
         <label htmlFor="desktop-units" className="mt-6 text-sm text-slate-300">{es ? "Cantidad de equipos" : "Number of computers"}</label>
         <div className="mt-2 flex items-center gap-3">
-          <button type="button" aria-label={es ? "Quitar una instalación" : "Remove one installation"} disabled={units <= 1} onClick={() => setUnits((value) => Math.max(1, value - 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">−</button>
+          <button type="button" aria-label={es ? "Quitar un equipo" : "Remove one computer"} disabled={units <= 1} onClick={() => setUnits((value) => Math.max(1, value - 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">−</button>
           <input id="desktop-units" type="number" min={1} max={100} step={1} value={units} onChange={(event) => setUnits(Math.min(100, Math.max(1, Number(event.target.value) || 1)))} className="h-10 w-20 border border-slate-700 bg-slate-900 px-3 text-center text-white" />
-          <button type="button" aria-label={es ? "Agregar una instalación" : "Add one installation"} disabled={units >= 100} onClick={() => setUnits((value) => Math.min(100, value + 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">+</button>
+          <button type="button" aria-label={es ? "Agregar un equipo" : "Add one computer"} disabled={units >= 100} onClick={() => setUnits((value) => Math.min(100, value + 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">+</button>
           <span className="ml-auto text-sm font-semibold text-lime-300">{displayPrice(desktopProduct, 49900, units)}</span>
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Pago único. Sin renovación mensual." : "One-time payment. No monthly renewal."}</p>

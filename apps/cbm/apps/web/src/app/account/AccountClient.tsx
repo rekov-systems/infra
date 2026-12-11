@@ -136,8 +136,8 @@ export function AccountClient() {
 
   async function deleteAccount() {
     const confirmed = window.confirm(es
-      ? "¿Eliminar la cuenta? Se borrarán los proyectos y datos sincronizados. Las instalaciones Desktop vinculadas dejarán de validar. Esta acción no se puede deshacer."
-      : "Delete your account? Synced projects and account data will be erased. Desktop installations linked to it will stop validating. This cannot be undone.");
+      ? "¿Eliminar la cuenta? Se borrarán tus proyectos y datos sincronizados, y perderás el acceso a tus compras desde esta cuenta. Esta acción no se puede deshacer."
+      : "Delete your account? Your synced projects and account data will be erased, and you will lose access to purchases from this account. This cannot be undone.");
     if (!confirmed) return;
     setBusy(true); setNotice("");
     try {
