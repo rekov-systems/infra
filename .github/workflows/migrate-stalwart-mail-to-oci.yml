@@ -58,35 +58,51 @@ jobs:
           echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
           scripts/discover-contabo-instance.sh
 
-      - name: Run verified mailbox migration directly from Contabo to OCI
+      - name: Stage direct VPS-to-VPS migration on OCI
         env:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
           CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
           CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
           CONTABO_PUBLIC_IP: ${{ env.CONTABO_PUBLIC_IP }}
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
         run: |
           set -euo pipefail
           : "${STALWART_ADMIN_PASSWORD:?Missing shared Stalwart administrator password}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
           umask 077
-          key="$RUNNER_TEMP/contabo_key"
+          oci_key="$RUNNER_TEMP/oci_key"
+          source_key="$RUNNER_TEMP/contabo_key"
           password_file="$RUNNER_TEMP/mail-admin-password"
-          install -m 0600 /dev/null "$key"
-          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$key"
-          ssh-keygen -y -f "$key" >/dev/null
+          cloudflare_file="$RUNNER_TEMP/cloudflare-token"
+          for file in "$oci_key" "$source_key"; do install -m 0600 /dev/null "$file"; done
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$oci_key"
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$source_key"
+          ssh-keygen -y -f "$oci_key" >/dev/null
+          ssh-keygen -y -f "$source_key" >/dev/null
           printf '%s' "$STALWART_ADMIN_PASSWORD" > "$password_file"
-          target="${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
-          remote_script=/tmp/rekov-migrate-stalwart-mail.sh
-          remote_password=/tmp/rekov-stalwart-admin-password
+          printf '%s' "$CLOUDFLARE_API_TOKEN" > "$cloudflare_file"
+          target="ubuntu@$OCI_POS_IP"
+          remote_dir=/tmp/rekov-stalwart-mail-migration
           cleanup() {
-            ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-              "$target" "sudo rm -f '$remote_script' '$remote_password'" >/dev/null 2>&1 || true
-            rm -f "$key" "$password_file"
+            ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+              "$target" "sudo rm -rf '$remote_dir' /tmp/rekov-contabo-migration-key /tmp/rekov-stalwart-admin-password /tmp/rekov-stalwart-cloudflare-token" >/dev/null 2>&1 || true
+            rm -f "$oci_key" "$source_key" "$password_file" "$cloudflare_file"
           }
           trap cleanup EXIT
-          scp -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-            scripts/migrate-stalwart-mail-vps.sh "$target:$remote_script"
-          scp -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-            "$password_file" "$target:$remote_password"
-          ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
-            "$target" "sudo chmod 0600 '$remote_password' && sudo STALWART_ADMIN_PASSWORD_FILE='$remote_password' bash '$remote_script' '$CONTABO_PUBLIC_IP' '$OCI_POS_IP'"
+          ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "$target" "sudo install -d -o ubuntu -g ubuntu -m 0700 '$remote_dir'"
+          scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            scripts/migrate-stalwart-mail-vps.sh "$target:$remote_dir/migrate.sh"
+          scp -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "$source_key" "$password_file" "$cloudflare_file" "$target:$remote_dir/"
+          ssh -i "$oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+            "$target" "sudo install -o root -g root -m 0600 '$remote_dir/contabo_key' /tmp/rekov-contabo-migration-key && \
+              sudo install -o root -g root -m 0600 '$remote_dir/mail-admin-password' /tmp/rekov-stalwart-admin-password && \
+              sudo install -o root -g root -m 0600 '$remote_dir/cloudflare-token' /tmp/rekov-stalwart-cloudflare-token && \
+              sudo install -o root -g root -m 0700 '$remote_dir/migrate.sh' /usr/local/sbin/rekov-migrate-stalwart-mail && \
+              sudo rm -rf '$remote_dir' && \
+              sudo CONTABO_MIGRATION_KEY_FILE=/tmp/rekov-contabo-migration-key \
+                STALWART_ADMIN_PASSWORD_FILE=/tmp/rekov-stalwart-admin-password \
+                CLOUDFLARE_TOKEN_FILE=/tmp/rekov-stalwart-cloudflare-token \
+                /usr/local/sbin/rekov-migrate-stalwart-mail '$CONTABO_PUBLIC_IP' '${CONTABO_SSH_USER:-root}'" | tee -a "$GITHUB_STEP_SUMMARY"

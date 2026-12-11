@@ -1,143 +1,206 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Run on OCI as root. The mailbox stores are fetched directly from Contabo over
+# SSH; mail contents never pass through a GitHub Actions runner.
 source_ip="${1:?Contabo source IP required}"
-target_ip="${2:?OCI destination IP required}"
-password_file="${STALWART_ADMIN_PASSWORD_FILE:?Admin password file required}"
-[[ -s "$password_file" ]] || { echo 'Mail admin password file is empty.' >&2; exit 2; }
-[[ "$source_ip" =~ ^[0-9.]+$ && "$target_ip" =~ ^[0-9.]+$ ]] || {
-  echo 'Expected IPv4 addresses from the VPS inventory.' >&2
-  exit 2
-}
+source_user="${2:-root}"
+source_key="${CONTABO_MIGRATION_KEY_FILE:?Contabo SSH key required}"
+password_file="${STALWART_ADMIN_PASSWORD_FILE:?Stalwart admin password file required}"
+cloudflare_token_file="${CLOUDFLARE_TOKEN_FILE:?Cloudflare token file required}"
+[[ -s "$source_key" && -s "$password_file" && -s "$cloudflare_token_file" ]]
+[[ "$source_ip" =~ ^[0-9.]+$ && "$source_user" =~ ^[a-zA-Z0-9._-]+$ ]]
+[[ "$(hostname)" == "rekov-control" ]] || { echo 'Not the OCI mail host; stopping.' >&2; exit 70; }
 command -v docker >/dev/null
+command -v ssh >/dev/null
 command -v curl >/dev/null
 command -v jq >/dev/null
 command -v python3 >/dev/null
 
-work_dir="$(mktemp -d /var/tmp/rekov-mail-migration.XXXXXX)"
-chmod 0700 "$work_dir"
-cp -p /etc/hosts "$work_dir/hosts.original"
+work="$(mktemp -d /var/tmp/rekov-mail-migration.XXXXXX)"
+chmod 0700 "$work"
+cp -p /etc/hosts "$work/hosts.original"
+source_target="$source_user@$source_ip"
+ssh_options=(-i "$source_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o ConnectTimeout=12)
+target_data='rekov-stalwart-oci_stalwart-data'
+target_etc='rekov-stalwart-oci_stalwart-etc'
+admin_password="$(cat "$password_file")"
+export VANDELAY_PASSWORD="$admin_password"
+export STALWART_ADMIN_PASSWORD="$admin_password"
+export CLOUDFLARE_API_TOKEN="$(cat "$cloudflare_token_file")"
+source_stopped=0
+target_stopped=0
+
 cleanup() {
-  cp -p "$work_dir/hosts.original" /etc/hosts 2>/dev/null || true
-  rm -f "$password_file"
-  rm -rf "$work_dir"
+  if (( source_stopped )); then ssh "${ssh_options[@]}" "$source_target" 'sudo docker start rekov-stalwart >/dev/null' >/dev/null 2>&1 || true; fi
+  if (( target_stopped )); then
+    if [[ -s "$work/oci-before-data.tar.gz" && -s "$work/oci-before-etc.tar.gz" ]]; then
+      for spec in "data:$target_data" "etc:$target_etc"; do
+        name="${spec%%:*}"; volume="${spec#*:}"
+        docker run --rm -i -v "$volume:/dst" alpine:3.20 sh -ec \
+          'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzpf - -C /dst' \
+          < "$work/oci-before-$name.tar.gz" >/dev/null 2>&1 || true
+      done
+    fi
+    docker start rekov-stalwart-oci >/dev/null 2>&1 || true
+  fi
+  cp -p "$work/hosts.original" /etc/hosts 2>/dev/null || true
+  rm -f "$source_key" "$password_file" "$cloudflare_token_file"
+  rm -rf "$work"
 }
 trap cleanup EXIT
-
-password="$(cat "$password_file")"
-export VANDELAY_PASSWORD="$password"
-admin_user='ops@rekov.co'
-
-# Verify source and destination mail endpoints before copying any mailbox data.
-for endpoint in "$source_ip" "$target_ip"; do
-  curl --fail --silent --show-error --resolve "mail.rekov.co:443:$endpoint" \
-    https://mail.rekov.co/healthz/live >/dev/null
-done
-
-# JMAP's administrator API verifies the account inventory at both ends. Refuse
-# to migrate partially if a mailbox is missing from the destination.
-python3 - "$password" > "$work_dir/curl.conf" <<'PY'
-import json, sys
-password = sys.argv[1]
-value = json.dumps(f"ops@rekov.co:{password}", ensure_ascii=True)
-print(f"user = {value}")
-PY
-chmod 0600 "$work_dir/curl.conf"
-
-jmap_call() {
-  local ip="$1" payload="$2"
-  curl --fail --silent --show-error --resolve "mail.rekov.co:443:$ip" \
-    --config "$work_dir/curl.conf" -H 'Content-Type: application/json' \
-    --data "$payload" https://mail.rekov.co/jmap/
-}
-
-account_inventory() {
-  local ip="$1" domains domain_id query ids get accounts
-  domains="$(jmap_call "$ip" '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Domain/query",{"filter":{"name":"rekov.co"}},"d"]]}')"
-  domain_id="$(jq -er '.methodResponses[] | select(.[0] == "x:Domain/query") | .[1].ids[0]' <<<"$domains")"
-  query="$(jq -cn --arg id "$domain_id" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:Account/query",{filter:{domainId:$id}},"a"]]}')"
-  ids="$(jmap_call "$ip" "$query" | jq -ce '[.methodResponses[] | select(.[0] == "x:Account/query") | .[1].ids[]]')"
-  [[ "$(jq 'length' <<<"$ids")" -gt 0 ]] || { echo 'No mail accounts found for rekov.co.' >&2; return 1; }
-  get="$(jq -cn --argjson ids "$ids" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:Account/get",{ids:$ids},"g"]]}')"
-  accounts="$(jmap_call "$ip" "$get" | jq -er '.methodResponses[] | select(.[0] == "x:Account/get") | .[1].list[] | .name' | sort -u)"
-  [[ -n "$accounts" ]] || { echo 'The mail account list was empty.' >&2; return 1; }
-  printf '%s\n' "$accounts"
-}
-
-account_inventory "$source_ip" > "$work_dir/source-accounts"
-account_inventory "$target_ip" > "$work_dir/target-accounts"
-if ! diff -u "$work_dir/source-accounts" "$work_dir/target-accounts" >/dev/null; then
-  echo 'Source and OCI mail account lists differ; stopping before any mailbox is changed.' >&2
-  echo "Contabo account count: $(wc -l < "$work_dir/source-accounts")" >&2
-  echo "OCI account count: $(wc -l < "$work_dir/target-accounts")" >&2
-  exit 3
-fi
-printf 'Matched mail accounts: %s\n' "$(wc -l < "$work_dir/source-accounts" | tr -d ' ')"
-
-store_kb="$(docker exec rekov-stalwart du -sk /var/lib/stalwart | awk '{print $1}')"
-free_kb="$(df -Pk "$work_dir" | awk 'NR == 2 {print $4}')"
-required_kb=$((store_kb + 524288))
-if (( free_kb < required_kb )); then
-  echo 'Not enough free space on Contabo for a temporary mailbox archive; no mail was copied.' >&2
-  exit 4
-fi
-
-release='v2.0.2'
-archive_name='vandelay-x86_64-unknown-linux-gnu.tar.gz'
-curl --fail --silent --show-error --location \
-  "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name" \
-  --output "$work_dir/$archive_name"
-curl --fail --silent --show-error --location \
-  "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name.sha256" \
-  --output "$work_dir/$archive_name.sha256"
-(cd "$work_dir" && sha256sum -c "$archive_name.sha256")
-tar -xzf "$work_dir/$archive_name" -C "$work_dir"
-vandelay="$work_dir/vandelay-x86_64-unknown-linux-gnu/vandelay"
-"$vandelay" --version | grep -Fx "vandelay 2.0.2" >/dev/null
 
 set_mail_route() {
   local ip="$1"
   python3 - "$ip" <<'PY'
 from pathlib import Path
 import sys
-path = Path('/etc/hosts')
-host = 'mail.rekov.co'
-ip = sys.argv[1]
-lines = [line for line in path.read_text().splitlines() if host not in line.split('#', 1)[0].split()]
-lines.append(f'{ip} {host} # temporary Rekov mail migration route')
-path.write_text('\n'.join(lines) + '\n')
+p=Path('/etc/hosts')
+lines=[line for line in p.read_text().splitlines() if 'mail.rekov.co' not in line.split('#',1)[0].split()]
+lines.append(f'{sys.argv[1]} mail.rekov.co # temporary Rekov mail migration route')
+p.write_text('\n'.join(lines)+'\n')
 PY
 }
 
-for name in $(cat "$work_dir/source-accounts"); do
-  if [[ "$name" == *@* ]]; then account="$name"; else account="$name@rekov.co"; fi
-  archive="$work_dir/${account//@/_}.sqlite"
-  echo "Copying mailbox data for one account from Contabo to OCI."
+jmap_call() {
+  local payload="$1"
+  curl --fail --silent --show-error --config "$work/curl.conf" \
+    -H 'Content-Type: application/json' --data "$payload" https://mail.rekov.co/jmap/
+}
 
-  # Import from Contabo into a temporary local archive (source remains read-only).
-  set_mail_route "$source_ip"
-  "$vandelay" import jmap --url https://mail.rekov.co --auth-basic "$admin_user" \
-    --account-name "$account" \
+account_inventory() {
+  local domains domain_id query ids get
+  domains="$(jmap_call '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:Domain/query",{"filter":{"name":"rekov.co"}},"d"]]}')"
+  domain_id="$(jq -er '.methodResponses[] | select(.[0] == "x:Domain/query") | .[1].ids[0]' <<<"$domains")"
+  query="$(jq -cn --arg id "$domain_id" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:Account/query",{filter:{domainId:$id}},"a"]]}')"
+  ids="$(jmap_call "$query" | jq -ce '[.methodResponses[] | select(.[0] == "x:Account/query") | .[1].ids[]]')"
+  (( $(jq 'length' <<<"$ids") > 0 )) || { echo 'No mail accounts found for rekov.co.' >&2; return 1; }
+  get="$(jq -cn --argjson ids "$ids" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:Account/get",{ids:$ids},"g"]]}')"
+  jmap_call "$get" | jq -er '.methodResponses[] | select(.[0] == "x:Account/get") | .[1].list[] | .name' | sort -u
+}
+
+python3 - "$admin_password" > "$work/curl.conf" <<'PY'
+import json,sys
+print('user = '+json.dumps('ops@rekov.co:'+sys.argv[1]))
+PY
+chmod 0600 "$work/curl.conf"
+
+# Verify both stores, then preserve the OCI ops mailbox before replacing the
+# destination's Stalwart volumes with Contabo's complete account store.
+set_mail_route 127.0.0.1
+curl --fail --silent --show-error --max-time 10 https://mail.rekov.co/healthz/live >/dev/null
+account_inventory > "$work/oci-accounts"
+set_mail_route "$source_ip"
+ssh "${ssh_options[@]}" "$source_target" 'sudo docker inspect rekov-stalwart >/dev/null && sudo docker image inspect alpine:3.20 >/dev/null 2>&1 || sudo docker pull alpine:3.20 >/dev/null'
+curl --fail --silent --show-error --max-time 10 --resolve "mail.rekov.co:443:$source_ip" https://mail.rekov.co/healthz/live >/dev/null
+account_inventory > "$work/source-accounts"
+printf 'Contabo mail accounts: %s; current OCI accounts: %s.\n' \
+  "$(wc -l < "$work/source-accounts" | tr -d ' ')" "$(wc -l < "$work/oci-accounts" | tr -d ' ')"
+
+release='v2.0.2'
+archive_name='vandelay-x86_64-unknown-linux-gnu.tar.gz'
+curl --fail --silent --show-error --location \
+  "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name" -o "$work/$archive_name"
+curl --fail --silent --show-error --location \
+  "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name.sha256" -o "$work/$archive_name.sha256"
+(cd "$work" && sha256sum -c "$archive_name.sha256")
+tar -xzf "$work/$archive_name" -C "$work"
+vandelay="$work/vandelay-x86_64-unknown-linux-gnu/vandelay"
+"$vandelay" --version | grep -Fx 'vandelay 2.0.2' >/dev/null
+
+set_mail_route 127.0.0.1
+if grep -Fxq 'ops' "$work/oci-accounts" || grep -Fxq 'ops@rekov.co' "$work/oci-accounts"; then
+  echo 'Archiving the existing OCI ops mailbox for additive restoration.'
+  "$vandelay" import jmap --url https://mail.rekov.co --auth-basic ops@rekov.co \
+    --account-name ops@rekov.co \
     --objects mailbox,email,identity,sievescript,addressbook,contactcard,calendar,calendarevent,participantidentity \
-    --threads 1 "$archive"
-  "$vandelay" inspect "$archive"
+    --threads 1 "$work/oci-ops.sqlite"
+else
+  echo 'OCI does not contain an ops mailbox; source copy will supply it.'
+fi
 
-  # Export is additive and repeatable; it does not prune destination data.
-  set_mail_route "$target_ip"
-  "$vandelay" export --url https://mail.rekov.co --auth-basic "$admin_user" \
-    --account-name "$account" --threads 1 "$archive"
-
-  # Catch mail or mailbox changes made while the initial copy was running.
-  set_mail_route "$source_ip"
-  "$vandelay" import jmap --url https://mail.rekov.co --auth-basic "$admin_user" \
-    --account-name "$account" \
-    --objects mailbox,email,identity,sievescript,addressbook,contactcard,calendar,calendarevent,participantidentity \
-    --threads 1 "$archive"
-  set_mail_route "$target_ip"
-  "$vandelay" export --url https://mail.rekov.co --auth-basic "$admin_user" \
-    --account-name "$account" --update-keywords --threads 1 "$archive"
-  "$vandelay" export --url https://mail.rekov.co --auth-basic "$admin_user" \
-    --account-name "$account" --dry-run --threads 1 "$archive" \
-    > "$work_dir/final-verification.log"
-  echo 'Mailbox copy completed; final archive recheck ran against OCI.'
+# Stop source briefly for a consistent filesystem snapshot. Restart immediately
+# after archives arrive; any late SMTP deliveries are caught up below via JMAP.
+ssh "${ssh_options[@]}" "$source_target" 'sudo docker stop --time 60 rekov-stalwart >/dev/null'
+source_stopped=1
+for spec in 'data:/var/lib/stalwart' 'etc:/etc/stalwart'; do
+  name="${spec%%:*}"; path="${spec#*:}"
+  echo "Copying Contabo Stalwart $name store directly to OCI."
+  ssh "${ssh_options[@]}" "$source_target" \
+    "sudo docker run --rm --volumes-from rekov-stalwart:ro alpine:3.20 tar -C '$path' -czpf - ." \
+    > "$work/source-$name.tar.gz"
+  [[ -s "$work/source-$name.tar.gz" ]]
+  gzip -t "$work/source-$name.tar.gz"
 done
+ssh "${ssh_options[@]}" "$source_target" 'sudo docker start rekov-stalwart >/dev/null'
+source_stopped=0
+
+# Keep a local OCI rollback snapshot as an extra safeguard (the full encrypted
+# R2 snapshot is also already available). No other OCI container is stopped.
+for spec in "data:$target_data" "etc:$target_etc"; do
+  name="${spec%%:*}"; volume="${spec#*:}"
+  docker run --rm -v "$volume:/src:ro" alpine:3.20 tar -C /src -czpf - . > "$work/oci-before-$name.tar.gz"
+  [[ -s "$work/oci-before-$name.tar.gz" ]] && gzip -t "$work/oci-before-$name.tar.gz"
+done
+docker stop --time 60 rekov-stalwart-oci >/dev/null
+target_stopped=1
+
+restore_volume() {
+  local volume="$1" archive="$2"
+  docker run --rm -i -v "$volume:/dst" alpine:3.20 sh -ec \
+    'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -xzpf - -C /dst' < "$archive"
+}
+restore_volume "$target_data" "$work/source-data.tar.gz"
+restore_volume "$target_etc" "$work/source-etc.tar.gz"
+docker start rekov-stalwart-oci >/dev/null
+target_stopped=0
+
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error --max-time 3 https://mail.rekov.co/healthz/live >/dev/null 2>&1; then break; fi
+  [[ "$attempt" != 60 ]] || { echo 'OCI Stalwart did not recover from the volume restore.' >&2; exit 10; }
+  sleep 3
+done
+
+# Restore destination-specific Cloudflare DNS/TLS settings after importing the
+# source config, and verify account inventories now match before mailbox sync.
+STALWART_LOCAL_URL=https://127.0.0.1:8443 \
+STALWART_BOOTSTRAP_URL=http://127.0.0.1:8181 \
+STALWART_CHALLENGE_TYPE=Dns01 \
+STALWART_DNS_ZONE_FILE=/opt/rekov/stalwart-oci/dns-zone-file.txt \
+python3 /opt/rekov/stalwart-oci/configure-stalwart.py provision
+set_mail_route 127.0.0.1
+account_inventory > "$work/restored-accounts"
+diff -u "$work/source-accounts" "$work/restored-accounts" >/dev/null || {
+  echo 'Restored OCI accounts do not match Contabo; keeping the Contabo source intact.' >&2
+  exit 11
+}
+
+# Merge the mail that already existed on OCI into the restored ops mailbox.
+if [[ -s "$work/oci-ops.sqlite" ]]; then
+  "$vandelay" export --url https://mail.rekov.co --auth-basic ops@rekov.co \
+    --account-name ops@rekov.co --threads 1 "$work/oci-ops.sqlite"
+fi
+
+# Catch up all source changes since the stopped snapshot. Vandelay imports are
+# additive/idempotent; the source remains online and unchanged.
+set_mail_route "$source_ip"
+for account in $(cat "$work/source-accounts"); do
+  [[ "$account" == *@* ]] || account="$account@rekov.co"
+  archive="$work/${account//@/_}.sqlite"
+  "$vandelay" import jmap --url https://mail.rekov.co --auth-basic ops@rekov.co \
+    --account-name "$account" \
+    --objects mailbox,email,identity,sievescript,addressbook,contactcard,calendar,calendarevent,participantidentity \
+    --threads 1 "$archive"
+  set_mail_route 127.0.0.1
+  "$vandelay" export --url https://mail.rekov.co --auth-basic ops@rekov.co \
+    --account-name "$account" --update-keywords --threads 1 "$archive"
+  set_mail_route "$source_ip"
+  echo 'Contabo mailbox catch-up completed for one account.'
+done
+
+set_mail_route 127.0.0.1
+final_accounts="$(account_inventory | wc -l | tr -d ' ')"
+expected_accounts="$(wc -l < "$work/source-accounts" | tr -d ' ')"
+[[ "$final_accounts" == "$expected_accounts" ]]
+curl --fail --silent --show-error --max-time 10 https://mail.rekov.co/healthz/live >/dev/null
+echo "Mail migration completed: $final_accounts accounts are present on OCI; Contabo remains online as rollback source."
