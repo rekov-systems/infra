@@ -68,6 +68,7 @@ jobs:
           sudo docker system df
           sudo docker exec -i "$backend" python - <<'PY'
           import json
+          from urllib.request import urlopen
           from app.core.config import settings
           from app.database import SessionLocal
           from app.channels.email import smtp_config
@@ -77,7 +78,9 @@ jobs:
               local, sep, domain = address.partition('@')
               return (local[:1] + '***@' + domain) if sep else '[unset]'
 
-          expected = settings.EMAIL_VERIFICATION_FROM_EMAIL.strip().casefold()
+          spec = json.load(urlopen('http://127.0.0.1:8000/openapi.json', timeout=10))
+          route_installed = '/api/v1/internal/email-verification/send' in spec.get('paths', {})
+          expected = getattr(settings, 'EMAIL_VERIFICATION_FROM_EMAIL', 'contact@rekov.co').strip().casefold()
           with SessionLocal() as db:
               accounts = db.query(ChannelAccount).filter(
                   ChannelAccount.channel_type == 'email',
@@ -95,9 +98,10 @@ jobs:
                   })
           print(json.dumps({
               'verification_sender': mask(expected),
+              'relay_route_installed': route_installed,
               'active_email_account_count': len(rows),
               'accounts': rows,
-              'identity_secret_configured': len(settings.REKOV_MCP_IDENTITY_SIGNING_SECRET.encode()) >= 32,
+              'identity_secret_configured': len(getattr(settings, 'REKOV_MCP_IDENTITY_SIGNING_SECRET', '').encode()) >= 32,
           }))
           PY
           printf '\nRecent relay-related errors (addresses and tokens redacted):\n'
