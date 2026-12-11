@@ -61,11 +61,20 @@ jobs:
           sudo docker buildx ls
           sudo df -h /
           sudo du -h -d 1 /opt/rekov/cbm/staging/releases 2>/dev/null | sort -h | tail -n 30
-          sudo docker system df -v | head -n 100
+          sudo docker system df -v | sed -n '1,160p'
           sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
           sudo docker image ls rekov/cbm --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
           sudo docker ps -a --filter 'ancestor=rekov/cbm' --format '{{.Names}} {{.Image}} {{.Status}}'
           cache_report="$(sudo docker builder du --verbose)"
+          printf '%s\n' "$cache_report" | awk '
+            /ID:/ { id=$2; reclaimable=""; shared=""; size=""; description=""; type=""; last_used="" }
+            /Reclaimable:/ { reclaimable=$2 }
+            /Shared:/ { shared=$2 }
+            /Size:/ { size=$2 }
+            /Description:/ { description=substr($0, index($0, $2)) }
+            /Last used:/ { last_used=substr($0, index($0, $3)) }
+            /Type:/ { type=$2; printf "%s | reclaimable=%s shared=%s type=%s size=%s last_used=%s | %s\n", id, reclaimable, shared, type, size, last_used, description }
+          '
           printf '%s\n' "$cache_report" | grep -F -B3 -A3 'pnpm --filter @cbm/web build' || true
           cache_ids_file="$(mktemp)"
           trap 'rm -f "$cache_ids_file"' EXIT
