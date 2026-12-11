@@ -82,8 +82,8 @@ jobs:
               echo "Paths under /opt/rms on $host (filenames only):"
               openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$archive" \
                 | tar -tzf - \
-                | awk -F/ '{gsub(/^\.\//, ""); if ($1 == "opt" && $2 == "rms" && $3 != "") print $0}' \
-                | sort -u | awk 'NR <= 120'
+                | awk -F/ '{gsub(/^\.\//, ""); if ($1 == "opt" && $2 == "rms" && ($0 ~ /(^|\/)(volumes|storage|postgres|db)(\/|$)/ || $0 ~ /docker-compose|(^|\/)\.env$/)) print $0}' \
+                | sort -u | awk 'NR <= 150'
             fi
           done
           rm -rf "$dir"
