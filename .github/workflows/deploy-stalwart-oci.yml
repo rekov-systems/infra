@@ -143,10 +143,12 @@ jobs:
       - name: Verify webmail, MX, mail TLS, and outbound SMTP availability
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location --retry 24 --retry-delay 5 --retry-all-errors \
+          curl --fail --silent --show-error --location --connect-timeout 8 --max-time 20 \
+            --retry 3 --retry-delay 3 --retry-all-errors \
             --output /dev/null https://mail.rekov.co/webmail/
           for attempt in $(seq 1 24); do
-            mx="$(curl -fsS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=rekov.co&type=MX')"
+            mx="$(curl --fail --silent --show-error --max-time 10 -H 'accept: application/dns-json' \
+              'https://cloudflare-dns.com/dns-query?name=rekov.co&type=MX')"
             if jq -e '.Answer[]? | select(.type == 15 and (.data | test("mail\\.rekov\\.co\\.?$"; "i")))' <<<"$mx" >/dev/null; then break; fi
             [[ "$attempt" != 24 ]] || { echo 'Mail MX record was not found.' >&2; exit 1; }
             sleep 5
