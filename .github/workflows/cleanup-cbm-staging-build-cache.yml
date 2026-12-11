@@ -61,14 +61,12 @@ jobs:
           sudo docker buildx ls
           cache_report="$(sudo docker builder du --verbose)"
           printf '%s\n' "$cache_report" | awk '
-            /^ID:/ { id=$2 }
-            /^Description:/ { description=substr($0, index($0, ":") + 1); sub(/^[ \t]+/, "", description) }
-            /^Reclaimable:/ { reclaimable=$2 }
-            /^Type:/ {
-              if (description == "mount / from exec /bin/sh -c pnpm --filter @cbm/web build" && reclaimable == "true" && $2 == "regular") {
-                print id
-              }
-              id=""; description=""; reclaimable=""
+            /^Description:.*pnpm --filter @cbm\/web build/ { target=1; next }
+            target && /^ID:/ { id=$2 }
+            target && /^Reclaimable:/ { reclaimable=$2 }
+            target && /^Type:/ {
+              if (reclaimable == "true" && $2 == "regular") print id
+              target=0; id=""; reclaimable=""
             }
           ' > "$RUNNER_TEMP/cbm-cache-ids"
           if [[ ! -s "$RUNNER_TEMP/cbm-cache-ids" ]]; then
