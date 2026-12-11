@@ -343,7 +343,7 @@ def provision(password):
         if name == "x:Action/set":
             print("UpdateApps result: " + json.dumps(args, sort_keys=True))
     wait_for(f"{BASE}/webmail/")
-    wait_for_certificate()
+    wait_for_certificate(seconds=360)
     verify_routes()
     wait_for_dns_txt("_dmarc.rekov.co", "rua=mailto:ops@rekov.co")
     print("Verified DMARC reporting is delivered to ops@rekov.co.")
