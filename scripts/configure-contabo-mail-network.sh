@@ -36,6 +36,7 @@ if ! firewalls="$(curl -fsS -G "$api/v1/firewalls" \
   -H "Authorization: Bearer $token" -H "x-request-id: $(cat /proc/sys/kernel/random/uuid)" \
   --data-urlencode "instanceIds=$CONTABO_INSTANCE_ID" --data-urlencode 'page=1' --data-urlencode 'size=100')"; then
   echo 'Contabo network firewall API is unavailable; UFW on the VPS will allow the mail ports.' >> "$GITHUB_STEP_SUMMARY"
+  echo 'Contabo network firewall API unavailable; relying on the VPS firewall rules.'
   exit 0
 fi
 firewall_id="$(jq -r --arg id "$CONTABO_INSTANCE_ID" '.data[]? | select(any(.instances[]?; (.instanceId | tostring) == $id)) | .firewallId' <<<"$firewalls" | head -n1)"
@@ -53,6 +54,8 @@ if [[ -n "$firewall_id" && "$firewall_id" != null ]]; then
     -H "Authorization: Bearer $token" -H "x-request-id: $(cat /proc/sys/kernel/random/uuid)" \
     -H 'Content-Type: application/json' --data "$payload" >/dev/null
   echo 'Added required mail/SSH ports to the attached Contabo network firewall, preserving its current rules.' >> "$GITHUB_STEP_SUMMARY"
+  echo 'Updated the attached Contabo network firewall with SSH and mail ports, preserving existing rules.'
 else
   echo 'No Contabo network firewall is attached; UFW on the VPS will allow the mail ports.' >> "$GITHUB_STEP_SUMMARY"
+  echo 'No Contabo network firewall is attached; inbound access depends on the VPS firewall.'
 fi
