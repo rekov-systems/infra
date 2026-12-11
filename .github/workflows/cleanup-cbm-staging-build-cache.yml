@@ -101,7 +101,7 @@ jobs:
           # commands in this Dockerfile are CBM web install/build layers.
           sudo docker buildx prune --force --verbose \
             --filter 'description~=pnpm' \
-            --filter 'until=10m'
+            --filter 'until=1m'
           sudo df -h /
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
