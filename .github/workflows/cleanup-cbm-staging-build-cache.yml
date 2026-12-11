@@ -64,7 +64,7 @@ jobs:
           '
           sudo df -h /
           sudo docker buildx prune --force \
-            --filter 'description~=pnpm --filter @cbm/web build' \
+            --filter 'description~=pnpm.*@cbm/web.build' \
             --filter 'shared=false'
           sudo df -h /
           REMOTE
