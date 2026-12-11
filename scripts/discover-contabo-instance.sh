@@ -45,12 +45,13 @@ if [[ "$status" == stopped && "${CONTABO_START_IF_STOPPED:-false}" == true ]]; t
       -H "Authorization: Bearer $token" -H "x-request-id: $(request_id)")"
     status="$(jq -r '.data[0].status // "unknown"' <<<"$instance")"
     [[ "$status" == running ]] && break
-    [[ "$status" == stopped || "$status" == suspended ]] && {
+    [[ "$status" == suspended ]] && {
       echo "Contabo did not start the mail VPS (status: $status)." >&2
       exit 1
     }
     sleep 10
   done
+  [[ "$status" == running ]] || { echo "Timed out waiting for Contabo mail VPS to start (status: $status)." >&2; exit 1; }
 fi
 if [[ "$status" != running ]]; then
   echo "Contabo mail VPS is not running (status: $status); refusing to deploy to it." >&2
