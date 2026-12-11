@@ -63,7 +63,7 @@ jobs:
       - name: Check OCI capacity and shared services before changes
         run: |
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'set -e; test "$(hostname)" = rekov-control; free -h; df -h /opt; docker ps --format "{{.Names}} | {{.Status}}"; docker network inspect chattermate_chattermate-network >/dev/null; for p in 25 465 993 995 4190 8181 8443; do if ss -lntH | awk "\$4 ~ /:$p$/ {found=1} END {exit !found}"; then echo "Port $p is already occupied" >&2; exit 1; fi; done'
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'set -e; test "$(hostname)" = rekov-control; free -h; df -h /opt; sudo docker ps --format "{{.Names}} | {{.Status}}"; sudo docker network inspect chattermate_chattermate-network >/dev/null; for p in 25 465 993 995 4190 8181 8443; do if ss -lntH | awk "\$4 ~ /:$p$/ {found=1} END {exit !found}"; then echo "Port $p is already occupied" >&2; exit 1; fi; done'
 
       - name: Open mail protocol ports in the existing OCI security list
         env:
