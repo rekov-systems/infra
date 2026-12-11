@@ -19,12 +19,14 @@ function AdFrame({ format }: { format: Format }) {
   const markup = useMemo(() => format === "native"
     ? `<!doctype html><html><body style="margin:0"><div id="container-2938d81e9c859ac0e72d4216ca18db9e"></div><script async fetchpriority="high" data-cfasync="false" src="${ad.src}"><\/script></body></html>`
     : `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><script>var atOptions={key:'${ad.key}',format:'iframe',height:${ad.height},width:${ad.width},params:{}};<\/script><script data-cfasync="false" src="${ad.src}"><\/script></body></html>`, [format, ad]);
-  return <iframe title="Publicidad" loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} width={ad.width} height={ad.height} className="block max-w-full border-0" />;
+  // Adsterra checks the publisher referrer. Suppressing it makes valid tags
+  // look like empty inventory even though the slot is mounted.
+  return <iframe title="Publicidad" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} width={ad.width} height={ad.height} className="block max-w-full border-0" />;
 }
 
 function SocialBar() {
   const markup = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;min-height:80px;background:transparent}</style></head><body><script async data-cfasync="false" src="https://bauval.org/14/5f4f20abeec9f9209c01e3337a7319f4"><\/script></body></html>`;
-  return <iframe title="Publicidad" loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} className="fixed inset-x-0 bottom-0 z-40 h-20 w-full border-0" />;
+  return <iframe title="Publicidad" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" srcDoc={markup} className="fixed inset-x-0 bottom-0 z-40 h-20 w-full border-0" />;
 }
 
 export function FreeAdPlacements() {
@@ -41,7 +43,7 @@ export function FreeAdPlacements() {
     <SocialBar />
   </>;
   if (pathname === "/articles" || pathname === "/guides") return <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[300px] max-w-6xl items-center justify-center overflow-hidden border-y border-slate-100 py-4"><div className="hidden xl:block"><AdFrame format="shortRail" /></div><div className="hidden md:block xl:hidden"><AdFrame format="native" /></div><div className="hidden sm:block md:hidden"><AdFrame format="wide" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>;
-  const toolPage = ["/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (toolPage) return <aside aria-label="Publicidad" className="mx-auto my-8 flex min-h-[250px] max-w-6xl items-center justify-center overflow-hidden border-t border-slate-100 pt-6"><div className="hidden xl:block"><AdFrame format="rail" /></div><div className="hidden sm:block xl:hidden"><AdFrame format="rectangle" /></div><div className="sm:hidden"><AdFrame format="mobile" /></div></aside>;
   return null;
 }

@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { getShare, revokeOwnedShare } from "@/lib/share-store-fs";
 import { createHash } from "crypto";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
@@ -25,8 +26,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
 }
 
 export async function DELETE(request: Request, ctx: { params: Promise<{ token: string }> }) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   try {
     const user = accountStorageReady() ? await getRequestUser(request).catch(() => null) : null;
     const key = request.headers.get("x-share-owner-key") ?? "";

@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
 import { cloudApi } from "@/lib/cloud-api";
@@ -5,8 +6,7 @@ import { cloudApi } from "@/lib/cloud-api";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   if (!accountStorageReady()) return NextResponse.json({ error: "BILLING_NOT_CONFIGURED" }, { status: 503 });
   try {
     const user = await getRequestUser(request);

@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { deleteTariffScenario } from "@/lib/account-store";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
@@ -5,8 +6,7 @@ import { accountStorageReady, getRequestUser } from "@/lib/account-session";
 export const runtime = "nodejs";
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   if (!accountStorageReady()) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
   try {
     const user = await getRequestUser(request);

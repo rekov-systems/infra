@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { cloudApi } from "@/lib/cloud-api";
 import { getSessionToken, SESSION_COOKIE } from "@/lib/account-session";
@@ -23,8 +24,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   if (!accountStorageReady()) return NextResponse.json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, { status: 503 });
   const body = await request.json().catch(() => null) as { action?: unknown; email?: unknown; password?: unknown } | null;
   if (!body || typeof body.action !== "string") return NextResponse.json({ error: "INVALID_REQUEST" }, { status: 400 });

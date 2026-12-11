@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { deleteFreightQuote, listFreightQuotes, saveFreightQuote } from "@/lib/account-store";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
@@ -21,8 +22,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   try {
     const user = await userFor(request);
     if (!user) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
@@ -40,8 +40,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   try {
     const user = await userFor(request);
     if (!user) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });

@@ -192,23 +192,24 @@ jobs:
           email="cbm-staging-${GITHUB_RUN_ID}@rekov.co"
           password="$(openssl rand -hex 20)"
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/auth \
-            -H 'content-type: application/json' -c "$jar" \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -c "$jar" \
             --data "$(jq -n --arg email "$email" --arg password "$password" '{action:"register",email:$email,password:$password}')" \
             | jq -e --arg email "$email" '.user.email == $email' >/dev/null
           curl --fail --silent --show-error -b "$jar" https://staging.cbm.rekov.co/api/auth \
             | jq -e --arg email "$email" '.configured == true and .user.email == $email' >/dev/null
           curl --fail --silent --show-error -b "$jar" -H 'content-type: application/json' -X POST https://staging.cbm.rekov.co/api/billing/usage \
+            -H 'Origin: https://staging.cbm.rekov.co' \
             --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 20 and .plan == "free_account"' >/dev/null
           download_status="$(curl --silent --show-error -b "$jar" -o "$RUNNER_TEMP/cbm-download-denial.json" -w '%{http_code}' 'https://staging.cbm.rekov.co/api/billing/desktop-download?platform=windows-x64')"
           [[ "$download_status" == 403 ]]
           jq -e '.error == "DESKTOP_LICENSE_REQUIRED"' "$RUNNER_TEMP/cbm-download-denial.json" >/dev/null
           IFS=, read -r web_pro_id desktop_id <<< "$CREEM_TEST_PRODUCT_IDS"
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
-            -H 'content-type: application/json' -b "$jar" \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" \
             --data "$(jq -n --arg productId "$web_pro_id" --arg email "$email" '{productId:$productId,email:$email}')" \
             | jq -e '.checkoutUrl | startswith("https://")' >/dev/null
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/billing/checkout \
-            -H 'content-type: application/json' -b "$jar" \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" \
             --data "$(jq -n --arg productId "$desktop_id" --arg email "$email" '{productId:$productId,email:$email,units:7}')" \
             | jq -e '.checkoutUrl | startswith("https://")' >/dev/null
           rm -f "$jar"

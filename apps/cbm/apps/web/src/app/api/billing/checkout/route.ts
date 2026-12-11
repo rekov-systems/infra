@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { NextResponse } from "next/server";
 import { cloudApi } from "@/lib/cloud-api";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
@@ -5,8 +6,7 @@ import { accountStorageReady, getRequestUser } from "@/lib/account-session";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   const body = await request.json().catch(() => null);
   if (typeof body?.productId !== "string" || typeof body?.email !== "string") return NextResponse.json({ error: "INVALID_CHECKOUT_REQUEST" }, { status: 400 });
   if (!accountStorageReady()) return NextResponse.json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, { status: 503 });

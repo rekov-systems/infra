@@ -41,10 +41,13 @@ export function AccountClient() {
       const checkout = await checkoutResponse.json() as { checkoutUrl?: string; error?: string };
       if (!checkoutResponse.ok || !checkout.checkoutUrl) throw new Error(checkout.error ?? "CHECKOUT_UNAVAILABLE");
       window.location.assign(checkout.checkoutUrl);
-    } catch {
+    } catch (error) {
       started.current = false;
       setBusy(false);
-      setNotice(es ? "No se pudo abrir el pago seguro de Creem. Inténtalo otra vez." : "Could not open Creem’s secure checkout. Please try again.");
+      const code = error instanceof Error ? error.message : "";
+      setNotice(code === "INVALID_ORIGIN"
+        ? (es ? "No se pudo validar el origen de esta página. Recarga e inténtalo de nuevo." : "This page origin could not be verified. Reload and try again.")
+        : es ? "No se pudo abrir el pago seguro de Creem. Inténtalo otra vez." : "Could not open Creem’s secure checkout. Please try again.");
     }
   }
 
@@ -59,7 +62,7 @@ export function AccountClient() {
     const params = new URLSearchParams(window.location.search);
     const intendedPurchase: Purchase = params.get("buy") === "web_pro" ? "web_pro" : params.get("buy") === "desktop" ? "desktop" : null;
     const installCount = Math.max(1, Math.min(100, Number(params.get("units") ?? "1") || 1));
-    setPurchase(intendedPurchase); setUnits(installCount);
+    setPurchase(intendedPurchase); setUnits(installCount); setRegistering(Boolean(intendedPurchase) || params.get("register") === "1");
     void fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
       const data = await response.json() as { user?: User | null };
       if (!active || !data.user) return;
@@ -84,6 +87,8 @@ export function AccountClient() {
           AUTH_INVALID_CREDENTIALS: es ? "Correo o contraseña incorrectos." : "Email or password is incorrect.",
           AUTH_EMAIL_IN_USE: es ? "Ese correo ya tiene cuenta. Inicia sesión." : "That email already has an account. Sign in.",
           INVALID_CREDENTIALS_FORMAT: es ? "Usa un correo válido y una contraseña de al menos 12 caracteres." : "Enter a valid email and a password with at least 12 characters.",
+          INVALID_ORIGIN: es ? "El navegador llegó desde un origen no reconocido. Recarga la página e inténtalo de nuevo." : "The browser came from an unrecognized origin. Reload and try again.",
+          ACCOUNT_STORAGE_UNAVAILABLE: es ? "El servicio de cuentas no está disponible ahora. Inténtalo más tarde." : "Account services are temporarily unavailable. Try again shortly.",
         };
         throw new Error(errors[result.error ?? ""] ?? (es ? "No se pudo validar la cuenta." : "Account could not be verified."));
       }
@@ -135,24 +140,33 @@ export function AccountClient() {
     finally { setBusy(false); }
   }
 
-  return <section className="mx-auto max-w-4xl px-5 py-12 sm:px-8">
-    <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{es ? "Cuenta" : "Account"}</p>
-    <div className="mt-4 grid gap-8 md:grid-cols-[1fr_1fr]">
-      <div><h1 className="text-4xl font-semibold tracking-tight text-slate-950">{user ? (es ? "Tu cuenta" : "Your account") : (es ? "Inicia sesión o crea tu cuenta" : "Sign in or create an account")}</h1><p className="mt-4 text-sm leading-6 text-slate-600">{purchase ? (es ? "La compra se abrirá en Creem y quedará asociada a esta sesión." : "Checkout opens on Creem and is linked to this account session.") : (es ? "Puedes usar las herramientas gratuitas sin cuenta. La cuenta sirve para compras, sincronización y licencias." : "You can use free tools without an account. Accounts are for purchases, sync and licenses.")}</p></div>
-      <div className="border border-slate-200 bg-white p-6">
+  const purchaseLabel = purchase === "desktop" ? (es ? "CBM Desktop · pago único" : "CBM Desktop · one-time purchase") : purchase === "web_pro" ? (es ? "Web Pro · suscripción mensual" : "Web Pro · monthly subscription") : "";
+  return <main className="min-h-[75vh] bg-[#f4f6f3] px-4 py-8 sm:px-8 sm:py-14">
+    <section className="mx-auto max-w-6xl">
+    <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{es ? "Tu cuenta" : "Your account"}</p>
+    <div className="mt-6 grid items-start gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
+      <div className="lg:pt-4"><h1 className="max-w-xl text-4xl font-semibold leading-[1.05] tracking-[-.035em] text-slate-950 sm:text-5xl">{user ? (es ? "Tu espacio de trabajo." : "Your workspace.") : purchase ? (es ? "Crea tu cuenta. Continúa a la compra." : "Create an account. Continue to checkout.") : (es ? "Empieza gratis. Tu cuenta sigue siendo tuya." : "Start free. Your account stays yours.")}</h1><p className="mt-5 max-w-lg text-base leading-7 text-slate-600">{purchase ? (es ? "Inicia sesión o regístrate para vincular esta compra a tu cuenta. Después te llevaremos al checkout seguro de Creem." : "Sign in or register to link this purchase to your account. Then we’ll take you to Creem’s secure checkout.") : (es ? "Usa las herramientas gratis con anuncios sin registrarte. Crea una cuenta para guardar proyectos y administrar compras; elige Free, Web Pro o Desktop de por vida." : "Use free tools with ads without registering. Create an account to save projects and manage purchases; choose Free, Web Pro or lifetime Desktop.")}</p>
+        {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Vas a comprar" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "instalación · una sola vez" : "instalaciones · una sola vez") : (units === 1 ? "installation · one time" : "installations · one time")}</p> : null}</div> : <div className="mt-7 grid gap-3 sm:grid-cols-2"><Link href="/planner" className="bg-slate-950 px-5 py-4 text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Usar gratis ahora" : "Use free now"}<span className="ml-2">↗</span><span className="mt-1 block text-xs font-normal text-slate-300">{es ? "Sin cuenta · con anuncios y límites" : "No account · ads and usage limits"}</span></Link><Link href="/pricing" className="border border-slate-300 bg-white px-5 py-4 text-sm font-semibold text-slate-900 transition hover:border-emerald-700">{es ? "Elegir un plan" : "Choose a plan"}<span className="ml-2">→</span><span className="mt-1 block text-xs font-normal text-slate-500">{es ? "Web Pro o Desktop de por vida" : "Web Pro or lifetime Desktop"}</span></Link></div>}
+      </div>
+      <div className="border border-slate-200 bg-white p-5 shadow-[0_18px_50px_-36px_rgba(15,23,42,.45)] sm:p-8">
         {user ? <>
-          <p className="text-sm text-slate-600">{es ? "Sesión activa" : "Signed in as"}</p><p className="mt-1 font-semibold text-slate-950">{user.email}</p>
+          <p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Sesión activa" : "Signed in"}</p><p className="mt-2 break-all text-lg font-semibold text-slate-950">{user.email}</p>
           {access ? <dl className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-200 py-4 text-sm"><div><dt className="text-slate-500">{es ? "Plan web" : "Web plan"}</dt><dd className="mt-1 font-semibold">{access.webProActive ? "Web Pro" : "Web Free"}</dd></div><div><dt className="text-slate-500">{es ? "Proyectos en nube" : "Cloud projects"}</dt><dd className="mt-1 font-semibold">{access.cloudProjects}/{access.cloudProjectLimit}</dd></div><div><dt className="text-slate-500">{es ? "Instalaciones Desktop" : "Desktop installations"}</dt><dd className="mt-1 font-semibold">{access.desktopInstallations}</dd></div><div><dt className="text-slate-500">{es ? "Anuncios" : "Ads"}</dt><dd className="mt-1 font-semibold">{access.adsEnabled ? (es ? "Activos" : "On") : (es ? "Desactivados" : "Off")}</dd></div></dl> : null}
           <div className="mt-5 flex flex-wrap gap-3"><button type="button" disabled={busy} onClick={() => void refreshAccess().catch(() => setNotice(es ? "No se pudo actualizar el estado de compra." : "Could not refresh purchase status."))} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Validar compras" : "Refresh purchases"}</button>{access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{es ? "Administrar suscripción" : "Manage subscription"}</button> : null}<button type="button" disabled={busy} onClick={() => void logout()} className="px-4 py-2 text-sm font-semibold text-slate-600">{es ? "Cerrar sesión" : "Sign out"}</button></div>
           <button type="button" disabled={busy} onClick={() => void deleteAccount()} className="mt-7 border-t border-slate-200 pt-4 text-left text-xs text-red-700 underline underline-offset-2">{es ? "Eliminar mi cuenta y datos sincronizados" : "Delete my account and synced data"}</button>
           <Link href="/dashboard" className="mt-5 inline-flex text-sm font-semibold text-emerald-800 underline underline-offset-4">{es ? "Abrir mis proyectos" : "Open my projects"} →</Link>
         </> : <>
-          <div className="grid gap-4"><label className="form-field">{es ? "Correo electrónico" : "Email address"}<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label><label className="form-field">{es ? "Contraseña" : "Password"}<input type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={12} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />{registering ? <span className="text-xs text-slate-500">{es ? "Usa al menos 12 caracteres." : "Use at least 12 characters."}</span> : null}</label></div>
-          <div className="mt-5 flex flex-wrap gap-3"><button type="button" disabled={busy || !email || !password} onClick={() => void authenticate(registering ? "register" : "login")} className="bg-slate-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? (es ? "Validando…" : "Checking…") : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</button><button type="button" disabled={busy} onClick={() => setRegistering((value) => !value)} className="border border-slate-300 px-4 py-2 text-sm font-semibold">{registering ? (es ? "Ya tengo una cuenta" : "I have an account") : (es ? "Crear cuenta" : "Create account")}</button></div>
+          <div className="mb-6 flex items-center gap-2 border-b border-slate-200 pb-4"><span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-700 text-xs font-bold text-white">1</span><div><h2 className="font-semibold text-slate-950">{purchase ? (es ? "Vincula la compra a tu cuenta" : "Link the purchase to your account") : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</h2><p className="mt-1 text-xs text-slate-500">{es ? "Tu correo será el identificador de acceso y compras." : "Your email identifies your account and purchases."}</p></div></div>
+          <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void authenticate(registering ? "register" : "login"); }}>
+            <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Correo electrónico" : "Email address"}<input className="h-12 w-full min-w-0 border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" type="email" autoComplete="email" placeholder="tu@empresa.com" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+            <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Contraseña" : "Password"}<input className="h-12 w-full min-w-0 border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 12 : undefined} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} />{registering ? <span className="text-xs font-normal text-slate-500">{es ? "Mínimo 12 caracteres." : "At least 12 characters."}</span> : null}</label>
+            <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_auto]"><button type="submit" disabled={busy || !email || !password} className="min-h-12 bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : registering ? purchase ? (es ? "Crear cuenta y continuar a Creem" : "Create account and continue to Creem") : (es ? "Crear cuenta gratis" : "Create free account") : purchase ? (es ? "Iniciar sesión y comprar" : "Sign in and buy") : (es ? "Iniciar sesión" : "Sign in")}</button><button type="button" disabled={busy} onClick={() => setRegistering((value) => !value)} className="min-h-12 border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-900">{registering ? (es ? "Ya tengo cuenta" : "I have an account") : (es ? "Crear cuenta" : "Create account")}</button></div>
+          </form>
         </>}
         {notice ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{notice}</p> : null}
       </div>
     </div>
-    {!purchase ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes" : "View plans"}</Link><Link href="/planner" className="font-semibold text-slate-700 underline underline-offset-4">{es ? "Seguir sin cuenta" : "Continue without an account"}</Link></div> : null}
-  </section>;
+    {!purchase ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes y comprar" : "View plans and buy"}</Link><Link href="/planner" className="font-semibold text-slate-700 underline underline-offset-4">{es ? "Usar gratis sin cuenta" : "Use free without an account"}</Link></div> : null}
+    </section>
+  </main>;
 }

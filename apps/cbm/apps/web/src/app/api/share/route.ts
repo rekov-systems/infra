@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { createShare, listOwnedShares } from "@/lib/share-store-fs";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
@@ -28,8 +29,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(req)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   const contentLength = Number(req.headers.get("content-length") ?? 0);
   const maxPayloadBytes = Math.min(2 * 1024 * 1024, getServerLimits().maxImportBytes);
   if (contentLength > maxPayloadBytes + 4096) {

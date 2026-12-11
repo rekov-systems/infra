@@ -1,3 +1,4 @@
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
@@ -13,8 +14,7 @@ function guestIdentity(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   if (!accountStorageReady()) return NextResponse.json({ error: "USAGE_STORAGE_UNAVAILABLE" }, { status: 503 });
   const body = await request.json().catch(() => null) as { operation?: unknown; phase?: unknown } | null;
   if (!body || !["planner", "advanced"].includes(String(body.operation)) || !["check", "commit"].includes(String(body.phase))) return NextResponse.json({ error: "INVALID_USAGE_REQUEST" }, { status: 400 });

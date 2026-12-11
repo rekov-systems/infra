@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { accountStorageReady, getRequestUser } from "@/lib/account-session";
 import { cloudApi } from "@/lib/cloud-api";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   if (!accountStorageReady()) return NextResponse.json({ error: "ACCOUNT_STORAGE_UNAVAILABLE" }, { status: 503 });
   const user = await getRequestUser(request).catch(() => null);
   if (!user) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
