@@ -2,6 +2,10 @@ name: Diagnose CBM staging mail relay
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/diagnose-cbm-mail-relay.yml
 
 permissions:
   contents: read
