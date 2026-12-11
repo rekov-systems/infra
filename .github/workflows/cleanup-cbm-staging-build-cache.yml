@@ -100,9 +100,7 @@ jobs:
           # BuildKit's description filter uses a substring match. All pnpm cache
           # commands in this Dockerfile are CBM web install/build layers.
           sudo docker buildx prune --force --verbose \
-            --filter 'description=pnpm' \
-            --filter 'private=true' \
-            --filter 'type=regular' \
+            --filter 'description~=pnpm' \
             --filter 'until=10m'
           sudo df -h /
           REMOTE
