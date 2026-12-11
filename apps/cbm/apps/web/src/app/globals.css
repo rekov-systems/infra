@@ -635,7 +635,7 @@ table.data input[type="text"] {
 .info-field textarea { resize:vertical; }
 
 /* Keep the language control clear of navigation at normal browser zoom. */
-@media (max-width:1650px) {
+@media (max-width:1150px) {
   .topbar { flex-wrap:wrap; gap:.25rem .6rem; padding:.5rem clamp(.75rem,2vw,1.5rem); }
   .top-nav { order:3; width:100%; flex:1 0 100%; flex-wrap:wrap; gap:.2rem; }
 }

@@ -10,7 +10,7 @@ function LoadPlanArt({ es }: { es: boolean }) {
     <div className="absolute inset-x-[17%] top-[31%] grid grid-cols-5 gap-1.5 sm:gap-2" style={{ transform: "skewY(-24deg) rotate(24deg)" }} aria-hidden="true">
       {Array.from({ length: 20 }, (_, index) => <span key={index} className={`aspect-square border border-white/20 shadow-[inset_-5px_-5px_0_rgba(0,0,0,.12)] ${index > 15 ? "bg-cyan-400" : index > 9 ? "bg-emerald-400" : "bg-lime-300"}`} />)}
     </div>
-    <div className="absolute inset-x-5 bottom-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-[10px] text-slate-400 sm:inset-x-7 sm:bottom-6 sm:text-xs">
+    <div className="absolute inset-x-5 bottom-5 z-10 grid grid-cols-3 gap-2 rounded-md border border-white/10 bg-[#101a27]/95 p-3 text-[10px] text-slate-400 sm:inset-x-7 sm:bottom-6 sm:p-4 sm:text-xs">
       <div><span className="block text-slate-500">{es ? "Volumen" : "Volume"}</span><strong className="mt-1 block font-medium text-white">12.4 m³</strong></div>
       <div><span className="block text-slate-500">{es ? "Unidades" : "Units"}</span><strong className="mt-1 block font-medium text-white">24</strong></div>
       <div><span className="block text-slate-500">{es ? "Distribución" : "Layout"}</span><strong className="mt-1 block font-medium text-emerald-300">{es ? "Vista 3D" : "3D view"}</strong></div>
