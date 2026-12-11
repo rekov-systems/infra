@@ -110,7 +110,7 @@ curl --fail --silent --show-error --location \
   "https://github.com/stalwartlabs/vandelay/releases/download/$release/$archive_name.sha256" -o "$work/$archive_name.sha256"
 (cd "$work" && sha256sum -c "$archive_name.sha256")
 tar -xzf "$work/$archive_name" -C "$work"
-vandelay="$work/vandelay-x86_64-unknown-linux-gnu/vandelay"
+vandelay="$work/vandelay-$vandelay_target/vandelay"
 "$vandelay" --version | grep -Fx 'vandelay 2.0.2' >/dev/null
 
 set_mail_route 127.0.0.1
