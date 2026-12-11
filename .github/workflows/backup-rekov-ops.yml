@@ -73,8 +73,12 @@ jobs:
           archive="$(ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo bash /tmp/backup-rekov-ops.sh')"
           [[ "$archive" == /var/tmp/rekov-ops-*.tar.gz ]]
-          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_IP:$archive" "$RUNNER_TEMP/rekov-ops.tar.gz"
+          # The archive is root-only on the host; stream it through sudo instead
+          # of weakening its permissions just to make scp work.
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo cat '$archive'" \
+            > "$RUNNER_TEMP/rekov-ops.tar.gz"
+          test -s "$RUNNER_TEMP/rekov-ops.tar.gz"
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo rm -f '$archive' /tmp/backup-rekov-ops.sh"
 
