@@ -241,7 +241,7 @@ docker run --rm -v rekov-mail-recovery-data:/dst \
 docker run --rm -v rekov-mail-recovery-etc:/dst \
   -v "$recovery_root/var/lib/docker/volumes/rekov-stalwart-oci_stalwart-etc/_data:/src:ro" \
   alpine:3.20 sh -ec 'cp -a /src/. /dst/'
-docker network create --internal rekov-mail-recovery-net >/dev/null 2>&1 || true
+docker network create rekov-mail-recovery-net >/dev/null 2>&1 || true
 docker run -d --name rekov-stalwart-recovery \
   --network rekov-mail-recovery-net \
   -p 127.0.0.1:18443:443 \
