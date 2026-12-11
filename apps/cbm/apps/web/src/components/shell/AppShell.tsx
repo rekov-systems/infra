@@ -7,13 +7,10 @@ import { LOCALES, LocaleProvider, useLocale } from "./locale";
 import { FreeAdPlacements } from "@/components/ads/Adsterra";
 
 const PRIMARY_LINKS = [
-  { href: "/cbm-calculator", key: "nav.calculator" },
   { href: "/planner", key: "nav.planner" },
+  { href: "/cbm-calculator", key: "nav.calculator" },
   { href: "/transport", key: "nav.quotes" },
-  { href: "/guides", key: "nav.guides" },
-  { href: "/pricing", key: "info.pricing" },
   { href: "/dashboard", key: "nav.dashboard" },
-  { href: "/account", key: "account.title" },
 ];
 
 const MENUS = [
@@ -38,7 +35,7 @@ const MENUS = [
     ],
   },
   {
-    id: "company",
+    id: "resources",
     label: "info.product",
     items: [
       { href: "/about-us", key: "info.about" },
@@ -60,8 +57,8 @@ function Bar({ accessState }: { accessState: AccessState }) {
   const hasWorkspaceSession = accessState === "guest" || accessState === "account";
   const applicationRoute = isApplicationRoute(path) || (hasWorkspaceSession && (path === "/account" || path === "/pricing"));
   const marketingOnly = !applicationRoute;
-  const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/account" ? { ...item, key: "account.login" } : item);
-  const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS.filter((group) => group.id === "tools") : MENUS;
+  const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/dashboard" ? { ...item, key: "account.login" } : item);
+  const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS : MENUS.filter((group) => group.id === "resources");
 
   return (
     <header className="topbar">
@@ -98,6 +95,7 @@ function Bar({ accessState }: { accessState: AccessState }) {
             </div>
           </details>;
         })}
+        {!marketingOnly && accessState !== "checking" ? <Link href="/account" className={path === "/account" ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={path === "/account" ? "page" : undefined}>{td(hasWorkspaceSession ? "account.title" : "account.login")}</Link> : null}
       </nav>
       <select
         className="lang"

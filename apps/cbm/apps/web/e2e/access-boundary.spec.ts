@@ -26,6 +26,20 @@ test("private app routes require guest or account access", async ({ page }) => {
   await expect(page).toHaveURL(/\/account\?next=%2Fplanner$/);
 });
 
+test("guest session opens a focused app navigation and keeps marketing out of the workspace", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Empezar gratis|Start free/i }).first().click();
+  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await expect(page).toHaveURL(/\/planner$/);
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Cotizaciones|Quotes/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
   await expect(page.getByText(/3 equipos · pago único|3 computers · one time/i)).toBeVisible();
