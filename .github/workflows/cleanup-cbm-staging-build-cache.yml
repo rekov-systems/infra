@@ -104,6 +104,12 @@ jobs:
             sudo docker buildx prune --all --force --verbose --filter "id=$cache_id"
           done <<< "$matching_caches"
 
+          # Free old, unused OCI build cache if the selective CBM cache-ID
+          # filter is unsupported by the installed Buildx version. This only
+          # removes build cache older than 72 hours; running containers,
+          # images, volumes, and application data are not touched.
+          sudo docker builder prune --force --filter until=72h
+
           # Remove only unreferenced image tags from CBM's own image namespace.
           # Keep every image used by a container and all explicit rollback tags.
           protected_image_ids="$(
