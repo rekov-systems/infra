@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
 type Format = "leaderboard" | "rectangle" | "mobile" | "wide" | "rail" | "shortRail" | "native";
@@ -33,23 +33,19 @@ function AdFrame({ format }: { format: Format }) {
   const ad = ADS[format];
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const markup = useMemo(() => format === "native"
-    ? `<!doctype html><html><body style="margin:0"><div id="container-2938d81e9c859ac0e72d4216ca18db9e"></div><script async fetchpriority="high" data-cfasync="false" src="${ad.src}"><\/script><script>setTimeout(function(){var c=document.getElementById('container-2938d81e9c859ac0e72d4216ca18db9e');parent.postMessage({type:'cbm-ad-state',filled:!!(c&&c.children.length)},'*')},5000)<\/script></body></html>`
-    : `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><script>var atOptions={key:'${ad.key}',format:'iframe',height:${ad.height},width:${ad.width},params:{}};<\/script><script data-cfasync="false" src="${ad.src}"><\/script><script>setTimeout(function(){parent.postMessage({type:'cbm-ad-state',filled:!!document.querySelector('iframe, img, ins')},'*')},5000)<\/script></body></html>`, [format, ad]);
   useEffect(() => {
     const frame = frameRef.current;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame?.contentWindow || event.data?.type !== "cbm-ad-state") return;
       setReady(event.data.filled === true);
     };
-    const timeout = window.setTimeout(() => setReady(false), 8000);
+    const timeout = window.setTimeout(() => setReady(false), 12_000);
     window.addEventListener("message", onMessage);
     return () => { window.clearTimeout(timeout); window.removeEventListener("message", onMessage); };
   }, [format]);
-  // Adsterra checks the publisher referrer. Suppressing it makes valid tags
-  // look like empty inventory even though the slot is mounted.
-  // Keep a normal iframe origin so the provider can run its publisher tag.
-  return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" srcDoc={markup} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
+  // Serve the tag from a real same-origin document. Adsterra reads the page
+  // hostname while initializing, which an about:srcdoc document does not have.
+  return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" src={`/ad-frame/${format}.html`} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
 }
 
 export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {

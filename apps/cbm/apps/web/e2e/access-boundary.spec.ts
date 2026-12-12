@@ -71,6 +71,21 @@ test("guest dashboard gives a clear first action and fits mobile width", async (
   expect(await page.locator("body").evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
+test("Adsterra tags are served from a real publisher-origin document", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Empezar gratis|Start free/i }).first().click();
+  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await expect(page).toHaveURL(/\/planner$/);
+  const frame = await page.request.get("/ad-frame/leaderboard.html");
+  expect(frame.status()).toBe(200);
+  expect(frame.headers()["content-type"]).toContain("text/html");
+  const markup = await frame.text();
+  expect(markup).toContain("atOptions");
+  expect(markup).toContain("8f46bb5ee90b027497c19ac29801c16b");
+  const invalidFrame = await page.request.get("/ad-frame/not-a-tag.html");
+  expect(invalidFrame.status()).toBe(404);
+});
+
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
