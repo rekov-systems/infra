@@ -128,44 +128,10 @@ jobs:
             sleep 10
           done
 
-          curl --fail --silent --show-error --get \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'type=TXT' \
-            --data-urlencode 'per_page=100' \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
-          [[ "$(jq -r '.success' "$dns")" == true ]]
-          jq -r '[.result[] | select(.type == "TXT") | {name,content}]' "$dns"
-          spf_id="$(jq -er '.result[] | select(.type == "TXT" and ((.content | ltrimstr("\"")) | startswith("v=spf1"))) | .id' "$dns" | head -n 1)"
-          spf_current="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$dns")"
-          if [[ "$spf_current" != *"include:rp.oracleemaildelivery.com"* ]]; then
-            spf_updated="$(python3 - "$spf_current" <<'PY'
-          import sys
-          raw=sys.argv[1]
-          quoted=raw.startswith('"') and raw.endswith('"')
-          value=raw[1:-1] if quoted else raw
-          qualifier=' -all' if ' -all' in value else (' ~all' if ' ~all' in value else '')
-          if qualifier:
-              value=value.replace(qualifier, ' include:rp.oracleemaildelivery.com'+qualifier, 1)
-          else:
-              value += ' include:rp.oracleemaildelivery.com'
-          print('"'+value+'"' if quoted else value)
-          PY
-          )"
-            body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1}')"
-            response="$(curl --silent --show-error --request PATCH \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              --header 'Content-Type: application/json' --data "$body" \
-              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$spf_id")"
-            if [[ "$(jq -r '.success' <<<"$response")" != true ]]; then
-              jq -c '{errors,messages}' <<<"$response" >&2
-              exit 1
-            fi
-          fi
-
           sender_list="$RUNNER_TEMP/oci-senders.json"
-          oci email sender list --compartment-id "$OCI_TENANCY" --email-address 'ops@rekov.co' --all --output json > "$sender_list"
+          oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
           if [[ "$(jq -r '(.data.items // .data // []) | length' "$sender_list")" == 0 ]]; then
-            oci email sender create --compartment-id "$OCI_TENANCY" --email-address 'ops@rekov.co' --output json >/dev/null
+            oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
           fi
 
           creds="$RUNNER_TEMP/oci-smtp-credential.json"
