@@ -20,6 +20,8 @@ services:
       # Host-only endpoints for first-run provisioning and local TLS checks.
       - "127.0.0.1:8181:8080"
       - "127.0.0.1:8443:443"
+      # Private Docker bridge endpoint used by the shared reverse proxy.
+      - "172.18.0.1:8182:8080"
     volumes:
       - stalwart-etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
