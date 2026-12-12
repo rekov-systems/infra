@@ -151,6 +151,12 @@ jobs:
               curl -sS -D- --max-time 5 http://127.0.0.1:8181/webmail/ -o /dev/null
               echo "--- Caddy upstream error ---"
               caddy_id=$(sudo docker compose --project-name chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)
+              echo "--- Active mail route on host ---"
+              sudo sed -n '/# Rekov Stalwart mail.rekov.co/,+7p' /opt/rekov/chattermate/Caddyfile
+              echo "--- Caddy network and internal DNS ---"
+              sudo docker inspect --format 'networks={{json .NetworkSettings.Networks}}' "$caddy_id"
+              sudo docker exec "$caddy_id" getent hosts rekov-stalwart-oci 2>&1 || true
+              sudo docker exec "$caddy_id" wget -S -O /dev/null -T 5 http://rekov-stalwart-oci:8080/webmail/ 2>&1 || true
               sudo docker logs --tail 60 "$caddy_id" 2>&1
               echo "--- Stalwart container/network ---"
               sudo docker inspect --format "status={{.State.Status}} health={{.State.Health.Status}} networks={{json .NetworkSettings.Networks}}" rekov-stalwart-oci
