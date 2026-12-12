@@ -41,6 +41,11 @@ test("free access passes through the access screen and persists a guest session"
   await expect.poll(async () => page.context().cookies()).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: "cbm_guest", httpOnly: true }),
   ]));
+  const guestPacking = await page.evaluate(async () => {
+    const response = await fetch("/api/pack", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return { status: response.status, body: await response.json() as { error?: string } };
+  });
+  expect(guestPacking).toEqual({ status: 400, body: expect.objectContaining({ error: "INVALID_PACK_REQUEST" }) });
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 30_000 });
@@ -54,6 +59,21 @@ test("free access passes through the access screen and persists a guest session"
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
   await expect(page).toHaveURL(/\/account\?next=%2Fplanner$/);
+});
+
+test("packing and usage APIs cannot create or use an anonymous workspace session", async ({ page }) => {
+  await page.goto("/");
+  const responses = await page.evaluate(async () => {
+    const [usage, packing] = await Promise.all([
+      fetch("/api/billing/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "planner", phase: "check" }) }),
+      fetch("/api/pack", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+    ]);
+    return { usage: usage.status, packing: packing.status };
+  });
+  expect(responses).toEqual({ usage: 401, packing: 401 });
+  expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "cbm_guest" }),
+  ]));
 });
 
 test("legacy free-entry route sends visitors through the access screen", async ({ page }) => {

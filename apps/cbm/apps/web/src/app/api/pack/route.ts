@@ -8,6 +8,7 @@ import type { EquipmentProfile } from "@cbm/domain";
 import { runPacking } from "@cbm/packing-engine";
 import { NextResponse } from "next/server";
 import { getServerLimits } from "@/lib/server-limits";
+import { getRequestUser, hasGuestSession } from "@/lib/account-session";
 
 export const maxDuration = 120;
 const HARD_MAX_REQUEST_BYTES = 2 * 1024 * 1024;
@@ -24,6 +25,10 @@ export interface PackApiBody {
 
 export async function POST(req: Request) {
   try {
+    const user = await getRequestUser(req);
+    if (!user && !hasGuestSession(req)) {
+      return NextResponse.json({ error: "SESSION_REQUIRED" }, { status: 401, headers: { "cache-control": "no-store" } });
+    }
     const maxRequestBytes = Math.min(HARD_MAX_REQUEST_BYTES, getServerLimits().maxImportBytes);
     const contentLength = Number(req.headers.get("content-length") ?? 0);
     if (Number.isFinite(contentLength) && contentLength > maxRequestBytes) {
