@@ -79,6 +79,27 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
+test("a guest cannot reopen storefront pricing and can start an account-bound purchase", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
+  await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [
+    { id: "web-pro-test", name: "CBM Web Pro", price: 1499, currency: "USD", billingType: "recurring", billingPeriod: "every-month" },
+    { id: "desktop-test", name: "CBM Desktop", price: 49900, currency: "USD", billingType: "onetime", billingPeriod: "once" },
+  ] } }));
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+
+  await page.goto("/pricing");
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: /Más opciones para tu cuenta|More options for your account/i })).toBeVisible();
+  await page.getByRole("link", { name: /Ver licencia Desktop|View Desktop license/i }).click();
+  await expect(page).toHaveURL(/\/account\?buy=desktop&units=1$/);
+  await expect(page.getByText(/CBM Desktop · licencia permanente|CBM Desktop · permanent license/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
+});
+
 test("workspace navigation is present while account status is loading", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
@@ -196,6 +217,32 @@ test("a signed-in buyer stays in the app if checkout cannot start", async ({ pag
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+});
+
+test("an existing account reviews its selected plan before starting checkout", async ({ page }) => {
+  let checkoutCalls = 0;
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: { id: "buyer-test", email: "buyer@example.test" }, guestActive: false } }));
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, currentPeriodEnd: null, cloudProjects: 0,
+    cloudProjectLimit: 10, desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+  await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [
+    { id: "web-pro-test", name: "CBM Web Pro", price: 1499, currency: "USD", billingType: "recurring", billingPeriod: "every-month" },
+  ] } }));
+  await page.route("**/api/billing/checkout", async (route) => {
+    checkoutCalls += 1;
+    await route.fulfill({ json: { checkoutUrl: "https://checkout.creem.test/session" } });
+  });
+  await page.route("https://checkout.creem.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Checkout test</title>" }));
+
+  await page.goto("/account?buy=web_pro");
+  await expect(page.getByText(/Web Pro · suscripción mensual|Web Pro · monthly subscription/i)).toBeVisible();
+  await expect(page.getByText(/14[.,]99/)).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(checkoutCalls).toBe(0);
+  await page.getByRole("button", { name: /Continuar al pago|Continue to payment/i }).click();
+  await expect(page).toHaveURL("https://checkout.creem.test/session");
+  expect(checkoutCalls).toBe(1);
 });
 
 test("returning from a paid checkout refreshes the active account plan", async ({ page }) => {

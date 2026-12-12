@@ -47,7 +47,7 @@ function Bar({ accessState }: { accessState: AccessState }) {
   const path = usePathname();
   const { locale, setLocale, t, td  } = useLocale();
   const hasWorkspaceSession = accessState === "guest" || accessState === "account";
-  const applicationRoute = isApplicationRoute(path) || (hasWorkspaceSession && (path === "/account" || path === "/pricing"));
+  const applicationRoute = isApplicationRoute(path) || (hasWorkspaceSession && path === "/account");
   const marketingOnly = !applicationRoute;
   const navigationReady = accessState !== "checking";
   const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/dashboard" ? { ...item, key: "account.login" } : item);
@@ -142,7 +142,7 @@ function ShellContent({ children }: { children: React.ReactNode }) {
     return () => { live = false; window.removeEventListener("cbm:auth-change", onAuthChange); window.removeEventListener("cbm:guest-session", onAuthChange); window.removeEventListener("cbm:billing-change", onAuthChange); };
   }, []);
 
-  const applicationRoute = isApplicationRoute(path) || ((accessState === "account" || accessState === "guest") && (path === "/account" || path === "/pricing"));
+  const applicationRoute = isApplicationRoute(path) || ((accessState === "account" || accessState === "guest") && path === "/account");
 
   return <div className="app-shell">
     <Bar accessState={accessState} />

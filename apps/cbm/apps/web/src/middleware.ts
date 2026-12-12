@@ -5,7 +5,7 @@ const APP_ROUTES = [
   "/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba",
   "/dashboard", "/transport", "/tools", "/desktop", "/guides",
 ];
-const ACCOUNT_ROUTES = ["/account", "/pricing", "/legal", "/disclaimer"];
+const ACCOUNT_ROUTES = ["/account", "/legal", "/disclaimer"];
 
 function isWithin(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -62,9 +62,9 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(accessUrl);
   }
 
-  // Marketing and editorial pages are the public front door. Once a visitor
-  // chose guest mode or signed in, keep them in the application. Pricing,
-  // account, legal, and shared-plan pages remain available from the app.
+  // Marketing and the storefront are the public front door. Once a visitor
+  // chose guest mode or signed in, keep them in the application. Account,
+  // legal, and shared-plan pages remain available from the app.
   const accountPage = ACCOUNT_ROUTES.some((prefix) => isWithin(pathname, prefix));
   if (accountCookiePresent && !accountSession && !guestSession && !accountPage && !publicShareRoute) {
     const accessUrl = new URL("/account", request.url);
