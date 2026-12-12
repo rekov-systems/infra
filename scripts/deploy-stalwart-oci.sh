@@ -110,7 +110,7 @@ block = marker + "\n" + host + ''' {
   tls {
     dns cloudflare {env.CLOUDFLARE_API_TOKEN}
   }
-  reverse_proxy 172.18.0.1:8182
+  reverse_proxy http://rekov-stalwart-oci:8080
 }
 '''
 pattern = re.compile(r"(?ms)^# Rekov Stalwart mail\.rekov\.co\n.*?^\}\s*\n?")
