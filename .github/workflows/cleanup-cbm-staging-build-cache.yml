@@ -102,6 +102,35 @@ jobs:
           sudo docker buildx prune --force --verbose \
             --filter 'description~=pnpm' \
             --filter 'until=1m'
+
+          # Remove only unreferenced image tags from CBM's own image namespace.
+          # Keep every image used by a container and all explicit rollback tags.
+          protected_image_ids="$(
+            while IFS= read -r container_id; do
+              [[ -n "$container_id" ]] || continue
+              sudo docker inspect --format '{{.Image}}' "$container_id"
+            done < <(sudo docker ps -aq --filter 'ancestor=rekov/cbm')
+          )"
+          while read -r image_tag image_id; do
+            [[ -n "$image_tag" && -n "$image_id" ]] || continue
+            [[ "$image_tag" == rekov/cbm:rollback-* ]] && continue
+            if grep -Fqx "$image_id" <<< "$protected_image_ids"; then
+              continue
+            fi
+            sudo docker image rm "$image_tag" || true
+          done < <(sudo docker image ls rekov/cbm --format '{{.Repository}}:{{.Tag}} {{.ID}}')
+
+          # The last staging rollback ran out of disk while copying its backup.
+          # Restore that known-good environment atomically before another rollout.
+          staging_root=/opt/rekov/cbm/staging
+          if sudo test -s "$staging_root/.env.previous"; then
+            sudo install -o root -g root -m 0600 "$staging_root/.env.previous" "$staging_root/.env.recovered"
+            sudo mv -f "$staging_root/.env.recovered" "$staging_root/.env"
+            sudo cmp -s "$staging_root/.env.previous" "$staging_root/.env"
+            echo 'Restored CBM staging environment from its rollback copy.'
+          else
+            echo 'No staging rollback environment copy found; leaving the current environment untouched.'
+          fi
           sudo df -h /
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
