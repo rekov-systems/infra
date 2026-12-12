@@ -13,7 +13,7 @@ function setSessionCookie(response: NextResponse, token: string, maxAge: number)
 }
 
 export async function GET(request: Request) {
-  const guestActive = hasGuestSession(request);
+  const guestActive = await hasGuestSession(request);
   if (!accountStorageReady()) return NextResponse.json({ configured: false, user: null, guestActive }, { headers: { "cache-control": "no-store" } });
   try {
     const token = getSessionToken(request);

@@ -26,7 +26,7 @@ export interface PackApiBody {
 export async function POST(req: Request) {
   try {
     const user = await getRequestUser(req);
-    if (!user && !hasGuestSession(req)) {
+    if (!user && !await hasGuestSession(req)) {
       return NextResponse.json({ error: "SESSION_REQUIRED" }, { status: 401, headers: { "cache-control": "no-store" } });
     }
     const maxRequestBytes = Math.min(HARD_MAX_REQUEST_BYTES, getServerLimits().maxImportBytes);

@@ -8,7 +8,7 @@ async function addCargoAndCalculate(page: Page) {
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("60");
@@ -59,14 +59,24 @@ function extractPdfTextStreams(pdf: Buffer): string {
   return `${streams}\n${encodedText}`;
 }
 
+async function startGuestSession(page: Page) {
+  await page.goto("/");
+  const status = await page.evaluate(async () => (await fetch("/api/guest-session", { method: "POST" })).status);
+  if (status !== 200) throw new Error(`Guest session could not be started (${status})`);
+}
+
+test.beforeEach(async ({ page }) => {
+  await startGuestSession(page);
+});
+
 test("planner page loads title", async ({ page }) => {
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
-  await expect(page).toHaveTitle("Rekov Cargo Planner");
+  await expect(page).toHaveTitle("CBM by Rekov · Cargo planning");
   await expect(page.getByRole("heading", { level: 1, name: "Cargo planner" })).toBeVisible();
 });
 
@@ -74,7 +84,7 @@ test("planner keeps the 3D action disabled until a cargo row is complete", async
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
   await expect(page.getByRole("button", { name: "Plan 3D cargo" })).toBeDisabled();
@@ -86,7 +96,7 @@ test("planner blocks a run when no permitted cargo orientation fits the declared
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("60");
@@ -100,7 +110,7 @@ test("planner blocks a run when no permitted cargo orientation fits the declared
 });
 
 test("planner enforces a supplied door width or height before planning", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("60");
   await page.getByLabel("Width", { exact: true }).fill("70");
@@ -183,7 +193,7 @@ test("manual placement validates the whole plan and rejects out-of-bounds edits"
 });
 
 test("manual placement rejects an overlap with another cargo unit", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("60");
   await page.getByLabel("Width", { exact: true }).fill("40");
@@ -225,7 +235,7 @@ test("summary and warehouse reports download after a manual placement edit", asy
 });
 
 test("multi-container PDFs separate placement and warehouse details by container", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Equipment").selectOption("20DC");
   await page.getByLabel("Length", { exact: true }).fill("580");
@@ -260,7 +270,9 @@ test("multi-container PDFs separate placement and warehouse details by container
 });
 
 test("manual placement survives shared snapshot open and can also be recalculated", async ({ page, context }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await startGuestSession(page);
+  await page.route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByRole("button", { name: "Add row" }).click();
   await page.getByLabel("Length", { exact: true }).nth(0).fill("60");
@@ -329,7 +341,7 @@ test("empty planner does not request WebGL before cargo is placed", async ({ pag
       return original.call(this, type as "2d", ...args as []);
     };
   });
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await expect(page.getByRole("button", { name: "Plan 3D cargo" })).toBeDisabled();
   await expect(page.locator("canvas")).toHaveCount(0);
@@ -360,7 +372,7 @@ test("empty shared recalculation stops before starting packing or WebGL", async 
       return original.call(this, type as "2d", ...args as []);
     };
   });
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner?recalculate=shared");
   await expect(page.locator(".run-config [role=alert]")).toContainText("Add at least one complete cargo row with dimensions and quantity before planning.");
   await expect(page.locator("canvas")).toHaveCount(0);
@@ -371,7 +383,7 @@ test("empty shared recalculation stops before starting packing or WebGL", async 
 });
 
 test("CSV import, plan, and shared snapshot preserve accepted cargo", async ({ page, context }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   const csv = [
     "name,length,width,height,qty,unitweight,rotation,stackable",
@@ -425,7 +437,7 @@ test("CSV import, plan, and shared snapshot preserve accepted cargo", async ({ p
 });
 
 test("XLSX import previews invalid rows and independently verifies the accepted plan", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   const valid = createEmptyCargoLine("xlsx-valid");
   Object.assign(valid, { name: "XLSX crates", lengthMm: 500, widthMm: 400, heightMm: 300, quantity: 2, unitWeightG: 15_000 });
@@ -449,7 +461,7 @@ test("XLSX import previews invalid rows and independently verifies the accepted 
 });
 
 test("planner explains when a bounded search leaves cargo unplaced", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("10");
   await page.getByLabel("Width", { exact: true }).fill("10");
@@ -465,7 +477,7 @@ test("planner explains when a bounded search leaves cargo unplaced", async ({ pa
 });
 
 test("experimental Max Volume v2 can be selected and run with a visible method label", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("10");
   await page.getByLabel("Width", { exact: true }).fill("10");
@@ -478,7 +490,7 @@ test("experimental Max Volume v2 can be selected and run with a visible method l
 });
 
 test("freight estimate is withheld when any placed cargo item has no unit weight", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByLabel("Length", { exact: true }).fill("10");
   await page.getByLabel("Width", { exact: true }).fill("10");
@@ -517,7 +529,7 @@ test("CBM calculator controls follow live locale changes", async ({ page }) => {
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/cbm-calculator");
   await expect(page.getByRole("heading", { level: 1, name: "CBM Calculator" })).toBeVisible();
@@ -559,7 +571,7 @@ test("planner controls follow live locale changes across all supported languages
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
   for (const locale of locales) {
@@ -622,7 +634,7 @@ test("logistics surfaces keep their headings, actions, and metadata in the selec
     { route: "/articles", heading: "article.archiveTitle", action: "article.open", role: "link" },
     { route: "/guides", heading: "guide.indexTitle", action: "guide.openGuide", role: "link" },
   ] as const;
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   let activeLocale = "en";
 
   for (const surface of surfaces) {
@@ -673,7 +685,7 @@ test("English article headings follow the selected locale in all 16 languages", 
     "/english-articles/how-many-boxes-fit-in-a-container",
     "/english-articles/how-many-containers-do-i-need",
   ]);
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
 
   for (const article of articles.filter((entry) => entry.locale === "en" && !legacyRedirects.has(entry.path))) {
     await page.goto(`${article.path}?locale=en`, { waitUntil: "domcontentloaded" });
@@ -714,7 +726,7 @@ test("Arabic, Hindi, and Vietnamese article headings use their native scripts", 
 
 test("planner snapshot suggestion formats its timestamp in the selected language", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-11-29T15:00:00Z") });
-  await page.context().addCookies([{ name: "cbm-locale", value: "es", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "es", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   let suggestedName = "";
   page.once("dialog", async (dialog) => {
@@ -729,7 +741,7 @@ test("CBM example transfers its rows and units into the 3D planner", async ({ pa
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/cbm-calculator");
   await page.getByRole("button", { name: "Load example" }).click();
@@ -750,7 +762,7 @@ test("pallet container estimate transfers the completed pallet units intact to t
   await page.context().addCookies([{
     name: "cbm-locale",
     value: "en",
-    url: "http://localhost:3000",
+    url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/tools/pallet-container");
   await page.getByLabel("Loaded pallet weight (kg)").fill("1250");
@@ -777,7 +789,7 @@ test("pallet container estimate transfers the completed pallet units intact to t
 });
 
 test("pallet container estimate combines different footprints and separates their input rows", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/tools/pallet-container");
   await page.getByLabel("Pallet count").fill("2");
   await page.getByLabel("Loaded pallet weight (kg)").fill("200");
@@ -805,7 +817,7 @@ test("pallet container estimate combines different footprints and separates thei
 });
 
 test("Best Fit chooses the smallest feasible sea profile when payload capacities differ", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.locator(".space-config select").selectOption("best_fit_sea");
   await page.getByLabel("Length", { exact: true }).fill("100");
@@ -820,7 +832,7 @@ test("Best Fit chooses the smallest feasible sea profile when payload capacities
 });
 
 test("Best Fit explains in Spanish when the suggested profile cannot hold the entered volume", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "es", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "es", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.locator(".space-config select").selectOption("best_fit_sea");
   await page.getByLabel("Largo", { exact: true }).fill("100");
@@ -850,7 +862,7 @@ test("cancelling a worker calculation keeps the previous plan visible", async ({
 });
 
 test("packing workers wait for the same-origin lock held by another tab", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.evaluate(async () => {
     const host = window as Window & { __releasePackingLock?: () => void };
@@ -890,7 +902,7 @@ test("packing workers wait for the same-origin lock held by another tab", async 
 });
 
 test("packing workers use IndexedDB coordination when Web Locks are unavailable", async ({ page }) => {
-  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.context().addInitScript(() => {
     Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
     class PendingWorker extends EventTarget {

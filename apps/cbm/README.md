@@ -12,7 +12,7 @@ pnpm test
 
 ## Local development and storage
 
-The planner, CBM calculator, pallet tools, shared-link guest flow, and browser-local project records work without a database. Account login, cross-device project sync, and account-linked tariff scenarios require PostgreSQL and a session secret in `apps/web/.env.local`. For local development, start the included database and copy the example settings:
+The planner, CBM calculator, pallet tools, shared-link guest flow, and browser-local project records work without a database. Guest workspace access is issued through `/login` and signed with `SESSION_SECRET`; account login, cross-device project sync, and account-linked tariff scenarios also require PostgreSQL and the same secret in `apps/web/.env.local`. For local development, start the included database and copy the example settings:
 
 ```bash
 docker compose up -d db

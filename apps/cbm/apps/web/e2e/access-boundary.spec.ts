@@ -61,16 +61,29 @@ test("private app routes require guest or account access", async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
 });
 
+test("a forged guest cookie cannot open the app or use the planner API", async ({ page }) => {
+  await page.context().addCookies([{ name: "cbm_guest", value: `123e4567-e89b-42d3-a456-426614174000.${Math.floor(Date.now() / 1000)}.${"0".repeat(64)}`, url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000", httpOnly: true }]);
+  await page.goto("/planner");
+  await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
+  const status = await page.evaluate(async () => {
+    const response = await fetch("/api/pack", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return response.status;
+  });
+  expect(status).toBe(401);
+});
+
 test("packing and usage APIs cannot create or use an anonymous workspace session", async ({ page }) => {
   await page.goto("/");
   const responses = await page.evaluate(async () => {
-    const [usage, packing] = await Promise.all([
+    const [usage, packing, share, revoke] = await Promise.all([
       fetch("/api/billing/usage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation: "planner", phase: "check" }) }),
       fetch("/api/pack", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+      fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ payload: "{}" }) }),
+      fetch("/api/share/1234567890abcdef1234567890abcdef", { method: "DELETE" }),
     ]);
-    return { usage: usage.status, packing: packing.status };
+    return { usage: usage.status, packing: packing.status, share: share.status, revoke: revoke.status };
   });
-  expect(responses).toEqual({ usage: 401, packing: 401 });
+  expect(responses).toEqual({ usage: 401, packing: 401, share: 401, revoke: 401 });
   expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
     expect.objectContaining({ name: "cbm_guest" }),
   ]));
@@ -107,6 +120,8 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/guides");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/disclaimer");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -303,9 +318,9 @@ test("an existing account reviews its selected plan before starting checkout", a
   ] } }));
   await page.route("**/api/billing/checkout", async (route) => {
     checkoutCalls += 1;
-    await route.fulfill({ json: { checkoutUrl: "https://checkout.creem.test/session" } });
+    await route.fulfill({ json: { checkoutUrl: "https://checkout.kelviq.test/session" } });
   });
-  await page.route("https://checkout.creem.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Checkout test</title>" }));
+  await page.route("https://checkout.kelviq.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Checkout test</title>" }));
 
   await page.goto("/");
   await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
@@ -315,7 +330,7 @@ test("an existing account reviews its selected plan before starting checkout", a
   await page.waitForTimeout(300);
   expect(checkoutCalls).toBe(0);
   await page.getByRole("button", { name: /Continuar al pago|Continue to payment/i }).click();
-  await expect(page).toHaveURL("https://checkout.creem.test/session");
+  await expect(page).toHaveURL("https://checkout.kelviq.test/session");
   expect(checkoutCalls).toBe(1);
 });
 

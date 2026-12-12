@@ -22,8 +22,11 @@ function internal(request, env) {
   return Boolean(env.CBM_INTERNAL_API_KEY) && constantTimeEqual(supplied, env.CBM_INTERNAL_API_KEY);
 }
 
-function productIds(env) {
-  return (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim()).filter((id) => /^prod_[A-Za-z0-9]+$/.test(id));
+function kelviqPlans(env) {
+  return {
+    web: String(env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "").trim(),
+    desktop: String(env.KELVIQ_DESKTOP_PLAN_IDENTIFIER ?? "").trim(),
+  };
 }
 
 async function allowRate(request, env, scope, limit, windowMs) {
@@ -38,33 +41,45 @@ async function allowRate(request, env, scope, limit, windowMs) {
   return Number(row?.requests ?? 0) <= limit;
 }
 
-async function creem(request, env) {
-  const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/${request}`, {
-    headers: { "x-api-key": env.CREEM_API_KEY, accept: "application/json" },
+async function kelviqRequest(env, path, init = {}) {
+  if (!env.KELVIQ_API_KEY) throw new Error("KELVIQ_NOT_CONFIGURED");
+  const response = await fetch(`${env.KELVIQ_API_BASE_URL}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${env.KELVIQ_API_KEY}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
   });
-  if (!response.ok) throw new Error(`CREEM_UPSTREAM_${response.status}`);
-  return response.json();
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`KELVIQ_UPSTREAM_${response.status}`);
+  return payload;
+}
+
+async function configuredPlan(env, productType) {
+  const planIdentifier = kelviqPlans(env)[productType];
+  if (!planIdentifier || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(planIdentifier)) throw new Error("KELVIQ_PLAN_NOT_CONFIGURED");
+  const [plan, priceResponse] = await Promise.all([
+    kelviqRequest(env, `/catalog/plans/${encodeURIComponent(planIdentifier)}/`),
+    kelviqRequest(env, `/catalog/plans/${encodeURIComponent(planIdentifier)}/prices/`),
+  ]);
+  if (plan?.identifier !== planIdentifier || plan.isLatest !== true || plan.isArchived === true) throw new Error("KELVIQ_PLAN_NOT_PUBLISHED");
+  const expectedPeriod = productType === "web" ? "MONTHLY" : "ONE_TIME";
+  const price = (priceResponse?.results ?? []).find((item) => item.enabled !== false && item.priceType === "PAID" && item.currency === "USD");
+  const basePrice = price?.chargeCatalogPrice?.find((item) => item.feature == null);
+  const charge = basePrice?.charges?.find((item) => item.chargePeriod === expectedPeriod);
+  const amount = Number(charge?.priceData?.amount);
+  if (!price || !charge || !Number.isFinite(amount) || amount < 0) throw new Error("KELVIQ_PLAN_PRICE_INVALID");
+  return { id: planIdentifier, name: productType === "web" ? "CBM Web Pro" : "CBM Desktop", description: plan.description ?? "", price: Math.round(amount * 100), currency: price.currency, billingType: productType === "web" ? "recurring" : "onetime", billingPeriod: expectedPeriod === "MONTHLY" ? "every-month" : "once", taxBehavior: price.taxBehavior };
 }
 
 async function products(env) {
-  const ids = productIds(env);
-  if (!ids.length) return [];
-  const data = await creem(`products/search?page_number=1&page_size=100`, env);
-  return (data.items ?? []).filter((item) => ids.includes(item.id)).map((item) => ({
-    id: item.id,
-    name: item.name,
-    description: item.description ?? "",
-    price: item.price,
-    currency: item.currency,
-    billingType: item.billing_type,
-    billingPeriod: item.billing_period ?? null,
-    productUrl: item.product_url ?? null,
-  }));
+  const plans = kelviqPlans(env);
+  const configured = [];
+  if (plans.web) configured.push(configuredPlan(env, "web"));
+  if (plans.desktop) configured.push(configuredPlan(env, "desktop"));
+  return Promise.all(configured);
 }
 
 async function createCheckout(request, env) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
-  if (!env.CREEM_API_KEY) return json({ error: "BILLING_NOT_CONFIGURED" }, 503);
+  if (!env.KELVIQ_API_KEY) return json({ error: "BILLING_NOT_CONFIGURED" }, 503);
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > 8192) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
   if (!await allowRate(request, env, "checkout", 10, 60 * 60 * 1000)) return json({ error: "RATE_LIMITED" }, 429, { "retry-after": "3600" });
@@ -74,110 +89,130 @@ async function createCheckout(request, env) {
   const userId = request.headers.get("x-cbm-owner-id") ?? "";
   const account = userId ? await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(userId).first() : null;
   const units = body?.units === undefined ? 1 : body.units;
-  if (!account || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email !== String(account.email).toLowerCase() || !productIds(env).includes(productId) || !Number.isInteger(units) || units < 1 || units > 100) {
+  const productType = productId === kelviqPlans(env).web ? "web" : productId === kelviqPlans(env).desktop ? "desktop" : "";
+  if (!account || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email !== String(account.email).toLowerCase() || !productType || !Number.isInteger(units) || units < 1 || units > 100) {
     return json({ error: "INVALID_CHECKOUT_REQUEST" }, 400);
   }
   let product;
-  try { product = await creem(`products?product_id=${encodeURIComponent(productId)}`, env); }
+  try { product = await configuredPlan(env, productType); }
   catch { return json({ error: "PRODUCT_UNAVAILABLE" }, 502); }
-  if (product.billing_type === "recurring" && units !== 1) return json({ error: "SUBSCRIPTION_UNITS_MUST_BE_ONE" }, 400);
-  if (product.billing_type === "onetime" && product.id !== productId) return json({ error: "PRODUCT_MISMATCH" }, 400);
+  if (productType === "web" && units !== 1) return json({ error: "SUBSCRIPTION_UNITS_MUST_BE_ONE" }, 400);
   const orderRef = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO cbm_checkout_orders (order_ref, creem_product_id, customer_email, units, status, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`)
-    .bind(orderRef, productId, email, units, now, now, userId).run();
+  await env.DB.prepare(`INSERT INTO cbm_billing_orders (order_ref, provider, plan_identifier, product_type, customer_id, customer_email, units, status, created_at, updated_at, user_id) VALUES (?, 'kelviq', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`)
+    .bind(orderRef, productId, productType === "web" ? "web_pro" : "desktop", userId, email, units, now, now, userId).run();
   try {
-    const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/checkouts`, {
-      method: "POST",
-      headers: { "x-api-key": env.CREEM_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        product_id: productId,
-        units,
-        request_id: orderRef,
-        customer: { email },
-        success_url: `${env.APP_ORIGIN}/account?checkout=returned&order=${encodeURIComponent(orderRef)}`,
-        metadata: { orderRef, productId, userId },
-      }),
-    });
-    const checkout = await response.json().catch(() => null);
-    if (!response.ok || typeof checkout?.checkout_url !== "string") throw new Error(`CREEM_CHECKOUT_${response.status}`);
-    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = ?, updated_at = ? WHERE order_ref = ?`)
-      .bind(checkout.id, Date.now(), orderRef).run();
-    return json({ checkoutUrl: checkout.checkout_url });
+    const checkoutRequest = {
+      planIdentifier: productId,
+      chargePeriod: productType === "web" ? "MONTHLY" : "ONE_TIME",
+      customerId: userId,
+      email,
+      lockEmail: true,
+      successUrl: `${env.APP_ORIGIN}/account?checkout=returned&order=${encodeURIComponent(orderRef)}`,
+      cancelUrl: `${env.APP_ORIGIN}/account?checkout=cancelled&order=${encodeURIComponent(orderRef)}`,
+      metadata: { cbm_order_ref: orderRef, cbm_user_id: userId, cbm_product_type: productType === "web" ? "web_pro" : "desktop", cbm_units: String(units) },
+    };
+    if (productType === "desktop" && units > 1) {
+      if (!(product.taxBehavior === "INCLUSIVE" || product.taxBehavior === "EXCLUSIVE")) throw new Error("KELVIQ_DESKTOP_TAX_BEHAVIOR_REQUIRED");
+      checkoutRequest.customAmount = Number(((product.price / 100) * units).toFixed(2));
+      checkoutRequest.currencyCode = product.currency;
+      checkoutRequest.taxBehavior = product.taxBehavior;
+    }
+    const checkout = await kelviqRequest(env, "/checkout/", { method: "POST", body: JSON.stringify(checkoutRequest) });
+    if (typeof checkout?.checkoutUrl !== "string" || !checkout.checkoutUrl.startsWith("https://")) throw new Error("KELVIQ_INVALID_CHECKOUT_URL");
+    await env.DB.prepare(`UPDATE cbm_billing_orders SET provider_checkout_id = ?, updated_at = ? WHERE order_ref = ?`)
+      .bind(checkout.checkoutSessionId ?? null, Date.now(), orderRef).run();
+    return json({ checkoutUrl: checkout.checkoutUrl });
   } catch {
-    await env.DB.prepare(`UPDATE cbm_checkout_orders SET status = 'disputed', updated_at = ? WHERE order_ref = ?`).bind(Date.now(), orderRef).run();
+    await env.DB.prepare(`UPDATE cbm_billing_orders SET status = 'disputed', updated_at = ? WHERE order_ref = ?`).bind(Date.now(), orderRef).run();
     return json({ error: "CHECKOUT_UNAVAILABLE" }, 502);
   }
 }
 
 async function licenseRequest(request, env, action) {
-  if (!env.CREEM_API_KEY) return json({ error: "LICENSING_NOT_CONFIGURED" }, 503);
+  if (!env.KELVIQ_API_KEY) return json({ error: "LICENSING_NOT_CONFIGURED" }, 503);
   if (!await allowRate(request, env, `license-${action}`, 30, 60 * 60 * 1000)) return json({ error: "RATE_LIMITED" }, 429, { "retry-after": "3600" });
   const body = await request.json().catch(() => null);
   if (typeof body?.key !== "string" || body.key.length < 12 || body.key.length > 256) return json({ error: "INVALID_LICENSE_KEY" }, 400);
   if (action === "activate" && (typeof body.instance_name !== "string" || body.instance_name.length < 1 || body.instance_name.length > 120)) return json({ error: "INVALID_INSTANCE_NAME" }, 400);
   if ((action === "validate" || action === "deactivate") && (typeof body.instance_id !== "string" || body.instance_id.length < 1 || body.instance_id.length > 200)) return json({ error: "INVALID_INSTANCE_ID" }, 400);
-  const upstream = await fetch(`${env.CREEM_API_BASE_URL}/v1/licenses/${action}`, {
-    method: "POST",
-    headers: { "x-api-key": env.CREEM_API_KEY, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(body),
-  });
-  const responseBody = await upstream.text();
-  return new Response(responseBody, { status: upstream.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  const kelviqBody = {
+    licenseKey: body.key,
+    ...(body.customer_id ? { customerId: body.customer_id } : {}),
+    ...(body.instance_name ? { instanceName: body.instance_name } : {}),
+    ...(body.instance_id ? { instanceId: body.instance_id } : {}),
+  };
+  const path = action === "activate" ? "/license/activate/" : action === "validate" ? "/license/validate/" : "/license/deactivate/";
+  try { return json(await kelviqRequest(env, path, { method: "POST", body: JSON.stringify(kelviqBody) }), 200, { "cache-control": "no-store" }); }
+  catch { return json({ error: "LICENSE_PROVIDER_UNAVAILABLE" }, 502); }
 }
 
-async function verifyCreem(request, env, rawBody) {
-  const signature = request.headers.get("creem-signature") ?? "";
-  if (!signature || !env.CREEM_WEBHOOK_SECRET) return false;
-  const key = await crypto.subtle.importKey("raw", encoder.encode(env.CREEM_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(rawBody)));
+async function verifyKelviq(request, env, rawBody) {
+  const webhookId = request.headers.get("webhook-id") ?? "";
+  const timestamp = request.headers.get("webhook-timestamp") ?? "";
+  const signature = request.headers.get("webhook-signature") ?? "";
+  if (!webhookId || !/^\d+$/.test(timestamp) || !env.KELVIQ_WEBHOOK_SECRET) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300) return false;
+  const key = await crypto.subtle.importKey("raw", encoder.encode(env.KELVIQ_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signedPayload = `${webhookId}.${timestamp}.${rawBody}`;
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(signedPayload)));
   const expected = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return constantTimeEqual(signature.toLowerCase(), expected);
+  const [version, received] = signature.split(",", 2);
+  return version === "v1" && typeof received === "string" && constantTimeEqual(received.toLowerCase(), expected);
 }
 
-async function creemWebhook(request, env) {
+async function kelviqWebhook(request, env) {
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > 1024 * 1024) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
   const rawBody = await request.text();
   if (rawBody.length > 1024 * 1024) return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
-  if (!await verifyCreem(request, env, rawBody)) return json({ error: "INVALID_SIGNATURE" }, 401);
+  if (!await verifyKelviq(request, env, rawBody)) return json({ error: "INVALID_SIGNATURE" }, 401);
   let event;
   try { event = JSON.parse(rawBody); } catch { return json({ error: "INVALID_JSON" }, 400); }
-  if (typeof event.id !== "string" || typeof event.eventType !== "string" || !event.object) return json({ error: "INVALID_EVENT" }, 400);
+  if (typeof event.id !== "string" || event.id !== request.headers.get("webhook-id") || typeof event.type !== "string" || !event.data?.object) return json({ error: "INVALID_EVENT" }, 400);
+  if (event.test === true) return json({ received: true, test: true });
   const now = Date.now();
-  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO cbm_creem_events (event_id, event_type, received_at) VALUES (?, ?, ?)`)
-    .bind(event.id, event.eventType, now).run();
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO cbm_billing_events (provider, event_id, event_type, received_at) VALUES ('kelviq', ?, ?, ?)`)
+    .bind(event.id, event.type, now).run();
   if (inserted.meta.changes === 0) {
-    const prior = await env.DB.prepare(`SELECT processed_at FROM cbm_creem_events WHERE event_id = ?`).bind(event.id).first();
+    const prior = await env.DB.prepare(`SELECT processed_at FROM cbm_billing_events WHERE provider = 'kelviq' AND event_id = ?`).bind(event.id).first();
     if (prior?.processed_at != null) return json({ received: true, duplicate: true });
   }
 
-  const object = event.object;
-  const orderRef = object.metadata?.orderRef ?? object.request_id;
-  if (event.eventType === "checkout.completed" && typeof orderRef === "string") {
-    const order = object.order ?? {};
-    const email = object.customer?.email ?? order.customer?.email ?? null;
-    await env.DB.prepare(`UPDATE cbm_checkout_orders SET checkout_id = COALESCE(?, checkout_id), creem_order_id = ?, customer_email = COALESCE(?, customer_email), units = COALESCE(?, units), amount = ?, currency = ?, status = 'paid', updated_at = ?, user_id = COALESCE(user_id, (SELECT id FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1)) WHERE order_ref = ?`)
-      .bind(object.id ?? null, typeof order.id === "string" ? order.id : null, email, Number.isInteger(object.units) ? object.units : null, Number.isInteger(order.amount) ? order.amount : null, typeof order.currency === "string" ? order.currency : null, now, email, orderRef).run();
-  } else if (["subscription.active", "subscription.paid", "subscription.update", "subscription.canceled", "subscription.expired", "subscription.paused", "subscription.unpaid"].includes(event.eventType)) {
-    const product = object.product;
-    const customer = object.customer;
-    if (typeof object.id === "string" && typeof product?.id === "string") {
-      const matchedUser = typeof customer?.email === "string" ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(customer.email.toLowerCase()).first() : null;
-      const userId = typeof object.metadata?.userId === "string" ? object.metadata.userId : matchedUser?.id ?? null;
-      const status = event.eventType === "subscription.expired" ? "expired" : (object.status ?? event.eventType.replace("subscription.", ""));
-      await env.DB.prepare(`INSERT INTO cbm_subscriptions (creem_subscription_id, creem_customer_id, creem_product_id, customer_email, status, current_period_end, updated_at, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(creem_subscription_id) DO UPDATE SET creem_customer_id = excluded.creem_customer_id, creem_product_id = excluded.creem_product_id, customer_email = excluded.customer_email, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at, user_id = COALESCE(excluded.user_id, cbm_subscriptions.user_id)`)
-        .bind(object.id, typeof customer?.id === "string" ? customer.id : null, product.id, typeof customer?.email === "string" ? customer.email.toLowerCase() : null, status, object.current_period_end_date ?? null, now, userId).run();
+  const object = event.data.object;
+  if (event.type === "checkout.completed") {
+    const orderRef = object.metadata?.cbm_order_ref;
+    if (typeof orderRef === "string") {
+      const planIdentifier = object.plan?.identifier;
+      const email = object.customer?.email ?? null;
+      await env.DB.prepare(`UPDATE cbm_billing_orders SET provider_checkout_id = COALESCE(provider_checkout_id, ?), customer_email = COALESCE(?, customer_email), customer_id = COALESCE(?, customer_id), amount = ?, currency = ?, status = 'paid', updated_at = ? WHERE order_ref = ? AND plan_identifier = ? AND status IN ('pending','paid')`)
+        .bind(object.id ?? null, email, object.customer?.customerId ?? object.customer?.customer_id ?? null, Number.isInteger(object.amount_units) ? object.amount_units : null, typeof object.currency === "string" ? object.currency : null, now, orderRef, planIdentifier ?? "").run();
     }
-  } else if (event.eventType === "refund.created" || event.eventType === "dispute.created") {
-    const order = object.order;
-    const orderId = typeof order === "string" ? order : order?.id;
-    if (typeof orderId === "string") {
-      await env.DB.prepare(`UPDATE cbm_checkout_orders SET status = ?, updated_at = ? WHERE creem_order_id = ?`)
-        .bind(event.eventType === "refund.created" ? "refunded" : "disputed", now, orderId).run();
+  } else if (["subscription.created", "subscription.updated", "subscription.cancelled", "subscription.paused", "subscription.resumed", "subscription.plan_changed"].includes(event.type)) {
+    const customer = object.customer ?? {};
+    const customerId = customer.customerId ?? customer.customer_id ?? object.customer_id ?? null;
+    const email = typeof customer.email === "string" ? customer.email.toLowerCase() : null;
+    const matchedUser = customerId ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(customerId).first() : email ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE email = ? COLLATE NOCASE LIMIT 1`).bind(email).first() : null;
+    const userId = matchedUser?.id ?? null;
+    const planIdentifier = object.plan?.identifier ?? object.plan_identifier ?? "";
+    const status = String(object.status ?? event.type.replace("subscription.", "")).toLowerCase();
+    const currentPeriodEnd = object.billing_period_end_time ?? object.end_date ?? null;
+    if (typeof object.id === "string" && planIdentifier) {
+      await env.DB.prepare(`INSERT INTO cbm_billing_subscriptions (provider_subscription_id, provider_customer_id, provider, plan_identifier, customer_email, status, current_period_end, updated_at, user_id) VALUES (?, ?, 'kelviq', ?, ?, ?, ?, ?, ?) ON CONFLICT(provider_subscription_id) DO UPDATE SET provider_customer_id = excluded.provider_customer_id, plan_identifier = excluded.plan_identifier, customer_email = excluded.customer_email, status = excluded.status, current_period_end = excluded.current_period_end, updated_at = excluded.updated_at, user_id = COALESCE(excluded.user_id, cbm_billing_subscriptions.user_id)`)
+        .bind(object.id, customerId, planIdentifier, email, status, currentPeriodEnd, now, userId).run();
     }
+  } else if (event.type === "order.created" || event.type === "order.updated") {
+    const orderRef = object.metadata?.cbm_order_ref;
+    if (typeof orderRef === "string") await env.DB.prepare(`UPDATE cbm_billing_orders SET provider_order_id = COALESCE(provider_order_id, ?), amount = COALESCE(?, amount), currency = COALESCE(?, currency), updated_at = ? WHERE order_ref = ?`)
+      .bind(object.id ?? null, Number.isInteger(object.amount_units) ? object.amount_units : null, object.currency ?? null, now, orderRef).run();
+  } else if (event.type === "order.refunded" || event.type === "refund.updated") {
+    const orderId = object.order_id ?? object.order?.id ?? null;
+    const orderRef = object.metadata?.cbm_order_ref;
+    const refunded = object.status === "REFUNDED" || object.status === "refunded";
+    if (refunded && (orderId || orderRef)) await env.DB.prepare(`UPDATE cbm_billing_orders SET status = 'refunded', updated_at = ? WHERE (? IS NOT NULL AND provider_order_id = ?) OR (? IS NOT NULL AND order_ref = ?)`)
+      .bind(now, orderId, orderId, orderRef ?? null, orderRef ?? null).run();
   }
-  await env.DB.prepare(`UPDATE cbm_creem_events SET processed_at = ? WHERE event_id = ?`).bind(now, event.id).run();
+  await env.DB.prepare(`UPDATE cbm_billing_events SET processed_at = ? WHERE provider = 'kelviq' AND event_id = ?`).bind(now, event.id).run();
   return json({ received: true });
 }
 
@@ -263,15 +298,14 @@ async function accountAction(request, env) {
   if (action === "delete") {
     const user = await sessionUser(body.sessionToken, env);
     if (!user) return json({ error: "AUTH_REQUIRED" }, 401);
-    const [webProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
-    const activeSubscription = webProductId ? await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(user.id, webProductId).first() : null;
+    const activeSubscription = await env.DB.prepare(`SELECT 1 FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND plan_identifier = ? AND status IN ('active', 'trialing', 'past_due') LIMIT 1`).bind(user.id, env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "").first();
     if (activeSubscription) return json({ error: "CANCEL_SUBSCRIPTION_FIRST" }, 409);
     const shares = await env.DB.prepare(`SELECT object_key FROM cbm_shares WHERE owner_id = ?`).bind(user.id).all();
     for (const share of shares.results) await env.OBJECTS.delete(share.object_key);
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM cbm_shares WHERE owner_id = ?`).bind(user.id),
-      env.DB.prepare(`UPDATE cbm_checkout_orders SET user_id = NULL, customer_email = NULL WHERE user_id = ?`).bind(user.id),
-      env.DB.prepare(`UPDATE cbm_subscriptions SET user_id = NULL, customer_email = NULL, creem_customer_id = NULL WHERE user_id = ?`).bind(user.id),
+      env.DB.prepare(`UPDATE cbm_billing_orders SET user_id = NULL, customer_email = NULL, customer_id = NULL WHERE user_id = ?`).bind(user.id),
+      env.DB.prepare(`UPDATE cbm_billing_subscriptions SET user_id = NULL, customer_email = NULL, provider_customer_id = NULL WHERE user_id = ?`).bind(user.id),
       env.DB.prepare(`DELETE FROM cbm_users WHERE id = ?`).bind(user.id),
     ]);
     return json({ ok: true });
@@ -388,11 +422,10 @@ async function accountAccess(request, env) {
   const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
   const user = await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first();
   if (!user) return json({ error: "AUTH_REQUIRED" }, 401);
-  const [webProductId, desktopProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
-  const subscription = webProductId ? await env.DB.prepare(`SELECT status, current_period_end FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') ORDER BY updated_at DESC LIMIT 1`).bind(user.id, webProductId).first() : null;
-  const desktop = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(user.id, desktopProductId).first() : null;
+  const subscription = await env.DB.prepare(`SELECT status, current_period_end FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND plan_identifier = ? AND status IN ('active', 'trialing', 'past_due') ORDER BY updated_at DESC LIMIT 1`).bind(user.id, env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "").first();
+  const kelviqDesktop = await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_billing_orders WHERE user_id = ? AND provider = 'kelviq' AND product_type = 'desktop' AND status = 'paid'`).bind(user.id).first();
   const cloudProjects = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_cloud_projects WHERE user_id = ?`).bind(user.id).first();
-  const desktopInstallations = Number(desktop?.units ?? 0);
+  const desktopInstallations = Number(kelviqDesktop?.units ?? 0);
   const desktopDevices = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_desktop_devices WHERE user_id = ?`).bind(user.id).first();
   const cloudProjectLimit = subscription ? 200 : 10;
   return json({ plan: subscription ? "web_pro" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, desktopDevicesUsed: Number(desktopDevices?.count ?? 0), cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription }, 200, { "cache-control": "no-store" });
@@ -403,22 +436,23 @@ async function accountOrderStatus(request, env) {
   const body = await request.json().catch(() => null);
   const orderRef = typeof body?.orderRef === "string" ? body.orderRef : "";
   if (!ownerId || !/^[0-9a-f-]{36}$/i.test(orderRef)) return json({ error: "INVALID_ORDER_REFERENCE" }, 400);
-  const order = await env.DB.prepare(`SELECT status, units, creem_product_id FROM cbm_checkout_orders WHERE order_ref = ? AND user_id = ? LIMIT 1`).bind(orderRef, ownerId).first();
+  const order = await env.DB.prepare(`SELECT status, units, product_type AS productType FROM cbm_billing_orders WHERE order_ref = ? AND user_id = ? LIMIT 1`).bind(orderRef, ownerId).first();
   if (!order) return json({ error: "ORDER_NOT_FOUND" }, 404);
-  return json({ status: order.status, units: Number(order.units ?? 1), productType: order.creem_product_id === (env.CREEM_PRODUCT_IDS ?? "").split(",")[1]?.trim() ? "desktop" : "web" }, 200, { "cache-control": "no-store" });
+  return json({ status: order.status, units: Number(order.units ?? 1), productType: order.productType }, 200, { "cache-control": "no-store" });
 }
 async function customerBillingPortal(request, env) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
   const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
-  const subscription = await env.DB.prepare(`SELECT creem_customer_id FROM cbm_subscriptions WHERE user_id = ? AND creem_customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1`).bind(ownerId).first();
-  if (!subscription?.creem_customer_id) return json({ error: "BILLING_CUSTOMER_NOT_FOUND" }, 404);
-  const response = await fetch(`${env.CREEM_API_BASE_URL}/v1/customers/billing`, {
-    method: "POST", headers: { "x-api-key": env.CREEM_API_KEY, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ customer_id: subscription.creem_customer_id }),
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || typeof payload?.customer_portal_link !== "string") return json({ error: "BILLING_PORTAL_UNAVAILABLE" }, 502);
-  return json({ portalUrl: payload.customer_portal_link }, 200, { "cache-control": "no-store" });
+  const customer = await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first();
+  const subscription = await env.DB.prepare(`SELECT 1 FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND status IN ('active', 'trialing', 'past_due') LIMIT 1`).bind(ownerId).first();
+  if (!customer || !subscription) return json({ error: "BILLING_CUSTOMER_NOT_FOUND" }, 404);
+  try {
+    const portal = await kelviqRequest(env, "/portal/session/", { method: "POST", body: JSON.stringify({ customerId: ownerId }) });
+    const portalUrl = typeof portal.customerPortalUrl === "string" ? new URL(portal.customerPortalUrl) : null;
+    if (!portalUrl || portalUrl.protocol !== "https:" || !portal.token) return json({ error: "BILLING_PORTAL_UNAVAILABLE" }, 502);
+    portalUrl.searchParams.set("token", portal.token);
+    return json({ portalUrl: portalUrl.toString() }, 200, { "cache-control": "no-store" });
+  } catch { return json({ error: "BILLING_PORTAL_UNAVAILABLE" }, 502); }
 }
 async function accountData(request, env, kind, id = "") {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
@@ -436,8 +470,8 @@ async function accountData(request, env, kind, id = "") {
       return row ? json({ project: { ...row, tags: JSON.parse(row.tags || "[]") } }) : json({ error: "PROJECT_NOT_FOUND" }, 404);
     }
     if (method === "POST" && !id && body) {
-      const productId = (env.CREEM_PRODUCT_IDS ?? "").split(",")[0]?.trim();
-      const pro = productId ? Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(ownerId, productId).first()) : false;
+      const planIdentifier = env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "";
+      const pro = Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND plan_identifier = ? AND status IN ('active', 'trialing', 'past_due') LIMIT 1`).bind(ownerId, planIdentifier).first());
       const projectLimit = pro ? 200 : 10;
       const saved = await env.DB.prepare(`INSERT INTO cbm_cloud_projects (user_id, project_id, name, tags, customer, updated_at, payload) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM cbm_cloud_projects WHERE user_id = ? AND project_id = ?) OR (SELECT COUNT(*) FROM cbm_cloud_projects WHERE user_id = ?) < ? ON CONFLICT(user_id, project_id) DO UPDATE SET name = excluded.name, tags = excluded.tags, customer = excluded.customer, updated_at = excluded.updated_at, payload = excluded.payload WHERE excluded.updated_at > cbm_cloud_projects.updated_at RETURNING project_id`)
         .bind(ownerId, body.id, body.name, JSON.stringify(body.tags ?? []), body.customer ?? null, body.updatedAt, body.payload, ownerId, body.id, ownerId, projectLimit).first();
@@ -498,8 +532,8 @@ async function consumeUsage(request, env) {
   const owner = body.userId ? await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(body.userId).first() : null;
   let pro = false;
   if (owner) {
-    const webProductId = (env.CREEM_PRODUCT_IDS ?? "").split(",")[0]?.trim();
-    if (webProductId) pro = Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_subscriptions WHERE user_id = ? AND creem_product_id = ? AND status IN ('active', 'trialing', 'paid') LIMIT 1`).bind(owner.id, webProductId).first());
+    const planIdentifier = env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "";
+    pro = Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND plan_identifier = ? AND status IN ('active', 'trialing', 'past_due') LIMIT 1`).bind(owner.id, planIdentifier).first());
   }
   const day = new Date().toISOString().slice(0, 10);
   const limit = pro ? Number.MAX_SAFE_INTEGER : operation === "planner" ? (owner ? 20 : 5) : (owner ? 5 : 1);
@@ -518,10 +552,9 @@ async function consumeUsage(request, env) {
 async function desktopDownload(request, env, platform) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
   const ownerId = request.headers.get("x-cbm-owner-id") ?? "";
-  const [, desktopProductId] = (env.CREEM_PRODUCT_IDS ?? "").split(",").map((id) => id.trim());
   const account = ownerId ? await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(ownerId).first() : null;
   if (!account) return json({ error: "AUTH_REQUIRED" }, 401);
-  const entitlement = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(ownerId, desktopProductId).first() : null;
+  const entitlement = await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_billing_orders WHERE user_id = ? AND provider = 'kelviq' AND product_type = 'desktop' AND status = 'paid'`).bind(ownerId).first();
   if (Number(entitlement?.units ?? 0) < 1) return json({ error: "DESKTOP_LICENSE_REQUIRED" }, 403);
   const keys = { "windows-x64": "releases/desktop/windows-x64/latest.exe", "windows-x64-msi": "releases/desktop/windows-x64/latest.msi", "linux-x64-appimage": "releases/desktop/linux-x64/latest.AppImage", "linux-x64-deb": "releases/desktop/linux-x64/latest.deb" };
   const key = keys[platform];
@@ -535,10 +568,9 @@ async function desktopDevices(request, env, method) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
   const userId = request.headers.get("x-cbm-owner-id") ?? "";
   if (!userId) return json({ error: "OWNER_REQUIRED" }, 400);
-  const desktopProductId = productIds(env)[1];
   const account = await env.DB.prepare(`SELECT id FROM cbm_users WHERE id = ? LIMIT 1`).bind(userId).first();
   if (!account) return json({ error: "AUTH_REQUIRED" }, 401);
-  const paid = desktopProductId ? await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_checkout_orders WHERE user_id = ? AND creem_product_id = ? AND status = 'paid'`).bind(userId, desktopProductId).first() : null;
+  const paid = await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_billing_orders WHERE user_id = ? AND provider = 'kelviq' AND product_type = 'desktop' AND status = 'paid'`).bind(userId).first();
   const licensed = Number(paid?.units ?? 0);
   if (licensed < 1) return json({ error: "DESKTOP_LICENSE_REQUIRED" }, 403);
 
@@ -582,7 +614,7 @@ export default {
     if (origin && origin !== env.APP_ORIGIN) return json({ error: "INVALID_ORIGIN" }, 403);
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "cbm-cloud" });
     if (request.method === "GET" && url.pathname === "/v1/products") {
-      if (!env.CREEM_API_KEY) return json({ error: "BILLING_NOT_CONFIGURED" }, 503);
+      if (!env.KELVIQ_API_KEY) return json({ error: "BILLING_NOT_CONFIGURED" }, 503);
       try { return json({ products: await products(env) }, 200, { "cache-control": "public, max-age=300" }); }
       catch { return json({ error: "PRODUCTS_UNAVAILABLE" }, 502); }
     }
@@ -598,7 +630,7 @@ export default {
     const accountDataMatch = url.pathname.match(/^\/v1\/accounts\/(projects|scenarios|quotes)(?:\/([A-Za-z0-9_-]{1,128}))?$/);
     if (accountDataMatch) return accountData(request, env, accountDataMatch[1], accountDataMatch[2] ?? "");
     if (request.method === "POST" && url.pathname === "/v1/checkout") return createCheckout(request, env);
-    if (request.method === "POST" && url.pathname === "/webhooks/creem") return creemWebhook(request, env);
+    if (request.method === "POST" && url.pathname === "/webhooks/kelviq") return kelviqWebhook(request, env);
     const licenseMatch = url.pathname.match(/^\/v1\/licenses\/(activate|validate|deactivate)$/);
     if (request.method === "POST" && licenseMatch) return licenseRequest(request, env, licenseMatch[1]);
 

@@ -1,7 +1,7 @@
 import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { GUEST_SESSION_COOKIE } from "@/lib/session-constants";
+import { createGuestSession, guestSessionMaxAge } from "@/lib/guest-session";
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,11 @@ function cookieOptions() {
 
 export async function POST(request: Request) {
   if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  let session: string;
+  try { session = await createGuestSession(process.env.SESSION_SECRET); }
+  catch { return NextResponse.json({ error: "GUEST_SESSION_UNAVAILABLE" }, { status: 503 }); }
   const response = NextResponse.json({ ok: true, access: "guest" }, { headers: { "cache-control": "no-store" } });
-  response.cookies.set(GUEST_SESSION_COOKIE, randomUUID(), { ...cookieOptions(), maxAge: 30 * 24 * 60 * 60 });
+  response.cookies.set(GUEST_SESSION_COOKIE, session, { ...cookieOptions(), maxAge: guestSessionMaxAge() });
   return response;
 }
 

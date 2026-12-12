@@ -1,7 +1,8 @@
 import { findAccountSession } from "@/lib/account-store";
 import type { AccountUser } from "@/lib/account-store";
 import { cloudApiReady } from "@/lib/cloud-api";
-import { GUEST_SESSION_COOKIE, SESSION_COOKIE, isGuestSessionId } from "@/lib/session-constants";
+import { GUEST_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session-constants";
+import { isValidGuestSession } from "@/lib/guest-session";
 export { GUEST_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session-constants";
 
 export function getSessionToken(request: Request): string | null {
@@ -12,10 +13,10 @@ export function getSessionToken(request: Request): string | null {
   return /^[A-Za-z0-9_-]{40,50}$/.test(token) ? token : null;
 }
 
-export function hasGuestSession(request: Request): boolean {
+export async function hasGuestSession(request: Request): Promise<boolean> {
   const header = request.headers.get("cookie") ?? "";
   const part = header.split(";").map((value) => value.trim()).find((value) => value.startsWith(`${GUEST_SESSION_COOKIE}=`));
-  return isGuestSessionId(part?.slice(GUEST_SESSION_COOKIE.length + 1));
+  return isValidGuestSession(part?.slice(GUEST_SESSION_COOKIE.length + 1), process.env.SESSION_SECRET);
 }
 
 export async function getRequestUser(request: Request): Promise<AccountUser | null> {

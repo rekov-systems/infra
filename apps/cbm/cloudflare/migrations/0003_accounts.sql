@@ -63,8 +63,3 @@ CREATE TABLE IF NOT EXISTS cbm_usage_daily (
   consumed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(identity_key, operation, usage_day)
 );
-
-ALTER TABLE cbm_checkout_orders ADD COLUMN user_id TEXT REFERENCES cbm_users(id);
-ALTER TABLE cbm_subscriptions ADD COLUMN user_id TEXT REFERENCES cbm_users(id);
-CREATE INDEX IF NOT EXISTS cbm_orders_user_product_idx ON cbm_checkout_orders(user_id, creem_product_id, status);
-CREATE INDEX IF NOT EXISTS cbm_subscriptions_user_product_idx ON cbm_subscriptions(user_id, creem_product_id, status);

@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { GUEST_SESSION_COOKIE, SESSION_COOKIE, isGuestSessionId } from "@/lib/session-constants";
+import { GUEST_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session-constants";
+import { isValidGuestSession } from "@/lib/guest-session";
 
 const APP_ROUTES = [
   "/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba",
   "/dashboard", "/transport", "/tools", "/desktop", "/account",
 ];
 const ACCESS_ROUTES = ["/login"];
-const MARKETING_ROUTES = ["/", "/pricing", "/guides", "/articles", "/about-us", "/contact", "/sales", "/info", "/ai", "/logistics", "/languages"];
+const MARKETING_ROUTES = ["/", "/pricing", "/guides", "/articles", "/about-us", "/contact", "/sales", "/info", "/ai", "/logistics", "/languages", "/disclaimer"];
 
 function isWithin(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -41,7 +42,7 @@ export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname.startsWith("/api/") || pathname.startsWith("/_next/") || /\.[^/]+$/.test(pathname)) return NextResponse.next();
 
-  const guestSession = isGuestSessionId(request.cookies.get(GUEST_SESSION_COOKIE)?.value);
+  const guestSession = await isValidGuestSession(request.cookies.get(GUEST_SESSION_COOKIE)?.value, process.env.SESSION_SECRET);
   const accountToken = request.cookies.get(SESSION_COOKIE)?.value;
   const accountCookiePresent = Boolean(accountToken && /^[A-Za-z0-9_-]{40,50}$/.test(accountToken));
   // A stale guest cookie must never downgrade a valid account session.

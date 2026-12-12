@@ -1,7 +1,7 @@
 import { hasAllowedRequestOrigin } from "@/lib/request-origin";
 import { getShare, revokeOwnedShare } from "@/lib/share-store-fs";
 import { createHash } from "crypto";
-import { accountStorageReady, getRequestUser } from "@/lib/account-session";
+import { accountStorageReady, getRequestUser, hasGuestSession } from "@/lib/account-session";
 import { NextResponse } from "next/server";
 import { cloudApi, cloudApiReady } from "@/lib/cloud-api";
 
@@ -30,7 +30,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ token: s
   try {
     const user = accountStorageReady() ? await getRequestUser(request).catch(() => null) : null;
     const key = request.headers.get("x-share-owner-key") ?? "";
-    const guestOwnerId = /^[a-f0-9]{64}$/.test(key)
+    const guestOwnerId = await hasGuestSession(request) && /^[a-f0-9]{64}$/.test(key)
       ? `guest:${createHash("sha256").update(key).digest("hex")}`
       : undefined;
     const ownerId = user?.id ?? guestOwnerId;

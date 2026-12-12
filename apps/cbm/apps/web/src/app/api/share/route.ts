@@ -3,13 +3,14 @@ import { createShare, listOwnedShares } from "@/lib/share-store-fs";
 import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { parsePlannerSnapshot } from "@/lib/planner-snapshot";
-import { accountStorageReady, getRequestUser } from "@/lib/account-session";
+import { accountStorageReady, getRequestUser, hasGuestSession } from "@/lib/account-session";
 import { getServerLimits } from "@/lib/server-limits";
 import { cloudApi, cloudApiReady } from "@/lib/cloud-api";
 
 export const runtime = "nodejs";
 
-function guestOwnerId(request: Request): string | undefined {
+async function guestOwnerId(request: Request): Promise<string | undefined> {
+  if (!await hasGuestSession(request)) return undefined;
   const key = request.headers.get("x-share-owner-key") ?? "";
   if (!/^[a-f0-9]{64}$/.test(key)) return undefined;
   return `guest:${createHash("sha256").update(key).digest("hex")}`;
@@ -18,8 +19,8 @@ function guestOwnerId(request: Request): string | undefined {
 export async function GET(request: Request) {
   try {
     const user = accountStorageReady() ? await getRequestUser(request).catch(() => null) : null;
-    const ownerId = user?.id ?? guestOwnerId(request);
-    if (!ownerId) return NextResponse.json({ shares: [] });
+    const ownerId = user?.id ?? await guestOwnerId(request);
+    if (!ownerId) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
     if (cloudApiReady()) {
       const response = await cloudApi("/v1/shares", { headers: { "x-cbm-owner-id": ownerId } });
       return new Response(await response.text(), { status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -30,6 +31,9 @@ export async function GET(request: Request) {
 
 export async function POST(req: Request) {
   if (!hasAllowedRequestOrigin(req)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
+  const user = accountStorageReady() ? await getRequestUser(req).catch(() => null) : null;
+  const ownerId = user?.id ?? await guestOwnerId(req);
+  if (!ownerId) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
   const contentLength = Number(req.headers.get("content-length") ?? 0);
   const maxPayloadBytes = Math.min(2 * 1024 * 1024, getServerLimits().maxImportBytes);
   if (contentLength > maxPayloadBytes + 4096) {
@@ -51,9 +55,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
   try {
-    const user = accountStorageReady() ? await getRequestUser(req).catch(() => null) : null;
-    const ownerId = user?.id ?? guestOwnerId(req);
-    if (!ownerId) return NextResponse.json({ error: "SHARE_OWNER_REQUIRED" }, { status: 401 });
     if (cloudApiReady()) {
       const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
       const response = await cloudApi("/v1/shares", {

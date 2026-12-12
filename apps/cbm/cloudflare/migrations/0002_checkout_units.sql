@@ -1,1 +1,2 @@
-ALTER TABLE cbm_checkout_orders ADD COLUMN units INTEGER NOT NULL DEFAULT 1 CHECK (units BETWEEN 1 AND 100);
+-- Reserved migration number from the pre-release billing schema.
+SELECT 1;

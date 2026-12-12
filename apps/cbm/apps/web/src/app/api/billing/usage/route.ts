@@ -9,13 +9,13 @@ const GUEST_COOKIE = "cbm_guest";
 function guestIdentity(request: Request): string | null {
   const cookie = request.headers.get("cookie") ?? "";
   const value = cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${GUEST_COOKIE}=`))?.slice(GUEST_COOKIE.length + 1) ?? "";
-  return /^[A-Za-z0-9_-]{36}$/.test(value) ? value : null;
+  return /^[0-9a-f-]{36}\.\d{10}\.[0-9a-f]{64}$/i.test(value) ? value : null;
 }
 
 export async function POST(request: Request) {
   if (!hasAllowedRequestOrigin(request)) return NextResponse.json({ error: "INVALID_ORIGIN" }, { status: 403 });
   const user = await getRequestUser(request);
-  const guest = user ? null : hasGuestSession(request) ? guestIdentity(request) : null;
+  const guest = user ? null : await hasGuestSession(request) ? guestIdentity(request) : null;
   if (!user && !guest) return NextResponse.json({ error: "SESSION_REQUIRED" }, { status: 401, headers: { "cache-control": "no-store" } });
   if (!accountStorageReady()) return NextResponse.json({ error: "USAGE_STORAGE_UNAVAILABLE" }, { status: 503 });
   const body = await request.json().catch(() => null) as { operation?: unknown; phase?: unknown } | null;

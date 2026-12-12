@@ -10,7 +10,8 @@
   "r2_buckets": [{ "binding": "OBJECTS", "bucket_name": "rekov-cbm-staging" }],
   "vars": {
     "APP_ORIGIN": "https://staging.cbm.rekov.co",
-    "CREEM_API_BASE_URL": "https://test-api.creem.io",
-    "CREEM_PRODUCT_IDS": ""
+    "KELVIQ_API_BASE_URL": "https://sandboxapi.kelviq.com/api/v1",
+    "KELVIQ_WEB_PLAN_IDENTIFIER": "",
+    "KELVIQ_DESKTOP_PLAN_IDENTIFIER": ""
   }
 }

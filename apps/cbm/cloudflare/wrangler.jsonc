@@ -16,7 +16,8 @@
   ],
   "vars": {
     "APP_ORIGIN": "https://cbm.rekov.co",
-    "CREEM_API_BASE_URL": "https://api.creem.io",
-    "CREEM_PRODUCT_IDS": ""
+    "KELVIQ_API_BASE_URL": "https://api.kelviq.com/api/v1",
+    "KELVIQ_WEB_PLAN_IDENTIFIER": "",
+    "KELVIQ_DESKTOP_PLAN_IDENTIFIER": ""
   }
 }

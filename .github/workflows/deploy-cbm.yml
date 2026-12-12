@@ -54,20 +54,21 @@ jobs:
           PUBLISH_PRODUCTION: ${{ inputs.publish_production }}
         run: |
           set -euo pipefail
-          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN CREEM_TEST_API_KEY CREEM_TEST_PRODUCT_IDS CREEM_TEST_WEBHOOK_SECRET CONVERSATION_SECRET_KEY)
+          required=(OCI_NEXT_SSH_PRIVATE_KEY TF_VAR_cloudflare_api_token TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id CBM_SESSION_SECRET CBM_STAGING_INTERNAL_API_TOKEN KELVIQ_SANDBOX_SERVER_API_KEY KELVIQ_SANDBOX_WEB_PLAN_IDENTIFIER KELVIQ_SANDBOX_DESKTOP_PLAN_IDENTIFIER KELVIQ_SANDBOX_WEBHOOK_SECRET CONVERSATION_SECRET_KEY)
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
-            required+=(CBM_INTERNAL_API_TOKEN CREEM_API_KEY CREEM_WEBHOOK_SECRET CREEM_PRODUCT_IDS)
+            required+=(CBM_INTERNAL_API_TOKEN KELVIQ_PRODUCTION_SERVER_API_KEY KELVIQ_PRODUCTION_WEB_PLAN_IDENTIFIER KELVIQ_PRODUCTION_DESKTOP_PLAN_IDENTIFIER KELVIQ_PRODUCTION_WEBHOOK_SECRET)
           fi
           for name in "${required[@]}"; do
             [[ -n "${!name:-}" ]] || { echo "Missing required Infisical secret: $name" >&2; exit 1; }
           done
           [[ ${#CBM_SESSION_SECRET} -ge 32 ]]
           [[ ${#CBM_STAGING_INTERNAL_API_TOKEN} -ge 32 ]]
-          IFS=, read -r -a test_product_ids <<< "$CREEM_TEST_PRODUCT_IDS"
-          [[ ${#test_product_ids[@]} -eq 2 && "${test_product_ids[0]}" =~ ^prod_[A-Za-z0-9]+$ && "${test_product_ids[1]}" =~ ^prod_[A-Za-z0-9]+$ && "${test_product_ids[0]}" != "${test_product_ids[1]}" ]] || { echo 'CREEM_TEST_PRODUCT_IDS must contain two distinct test product IDs separated by a comma.' >&2; exit 1; }
+          [[ "$KELVIQ_SANDBOX_WEB_PLAN_IDENTIFIER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]
+          [[ "$KELVIQ_SANDBOX_DESKTOP_PLAN_IDENTIFIER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]
           if [[ "$PUBLISH_PRODUCTION" == true ]]; then
             [[ ${#CBM_INTERNAL_API_TOKEN} -ge 32 ]]
-            [[ ${#CREEM_PRODUCT_IDS} -gt 5 ]]
+            [[ "$KELVIQ_PRODUCTION_WEB_PLAN_IDENTIFIER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]
+            [[ "$KELVIQ_PRODUCTION_DESKTOP_PLAN_IDENTIFIER" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]]
           fi
           export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?Missing R2 storage access key}"
           export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?Missing R2 storage secret key}"
@@ -175,34 +176,29 @@ jobs:
             ensure_bucket rekov-cbm wrangler.jsonc
           fi
 
-      - name: Create or verify the two Creem test products
+      - name: Verify published Kelviq Sandbox plans
         working-directory: apps/cbm/cloudflare
         env:
-          CREEM_TEST_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
-          CREEM_TEST_PRODUCT_IDS: ${{ env.CREEM_TEST_PRODUCT_IDS }}
+          KELVIQ_SERVER_API_KEY: ${{ env.KELVIQ_SANDBOX_SERVER_API_KEY }}
+          KELVIQ_WEB_PLAN_IDENTIFIER: ${{ env.KELVIQ_SANDBOX_WEB_PLAN_IDENTIFIER }}
+          KELVIQ_DESKTOP_PLAN_IDENTIFIER: ${{ env.KELVIQ_SANDBOX_DESKTOP_PLAN_IDENTIFIER }}
         run: |
           set -euo pipefail
-          node scripts/ensure-test-products.mjs > "$RUNNER_TEMP/creem-test-products.json"
-          product_ids="$(jq -er '.productIds | join(",")' "$RUNNER_TEMP/creem-test-products.json")"
-          echo "CREEM_TEST_PRODUCT_IDS=$product_ids" >> "$GITHUB_ENV"
-          {
-            echo '### Creem test catalog'
-            jq -r '.products[] | "- " + .name + ": " + .currency + " " + ((.price / 100) | tostring) + " (" + .billing_type + ") — `" + .id + "`"' "$RUNNER_TEMP/creem-test-products.json"
-          } >> "$GITHUB_STEP_SUMMARY"
+          node scripts/verify-kelviq-plans.mjs >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Stage Worker, database, object store, and signed Creem webhook
+      - name: Stage Worker, D1 and Kelviq-signed webhook
         working-directory: apps/cbm/cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
         run: |
           set -euo pipefail
-          npx wrangler deploy --config wrangler.staging.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_TEST_PRODUCT_IDS"
+          npx wrangler deploy --config wrangler.staging.jsonc --var "KELVIQ_WEB_PLAN_IDENTIFIER:$KELVIQ_SANDBOX_WEB_PLAN_IDENTIFIER" --var "KELVIQ_DESKTOP_PLAN_IDENTIFIER:$KELVIQ_SANDBOX_DESKTOP_PLAN_IDENTIFIER"
           printf '%s' "$CBM_STAGING_INTERNAL_API_TOKEN" | npx wrangler secret put CBM_INTERNAL_API_KEY --config wrangler.staging.jsonc
-          printf '%s' "$CREEM_TEST_API_KEY" | npx wrangler secret put CREEM_API_KEY --config wrangler.staging.jsonc
-          printf '%s' "$CREEM_TEST_WEBHOOK_SECRET" | npx wrangler secret put CREEM_WEBHOOK_SECRET --config wrangler.staging.jsonc
+          printf '%s' "$KELVIQ_SANDBOX_SERVER_API_KEY" | npx wrangler secret put KELVIQ_API_KEY --config wrangler.staging.jsonc
+          printf '%s' "$KELVIQ_SANDBOX_WEBHOOK_SECRET" | npx wrangler secret put KELVIQ_WEBHOOK_SECRET --config wrangler.staging.jsonc
           npx wrangler d1 migrations apply rekov-cbm-staging --remote --config wrangler.staging.jsonc
-          npx wrangler deploy --config wrangler.staging.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_TEST_PRODUCT_IDS"
+          npx wrangler deploy --config wrangler.staging.jsonc --var "KELVIQ_WEB_PLAN_IDENTIFIER:$KELVIQ_SANDBOX_WEB_PLAN_IDENTIFIER" --var "KELVIQ_DESKTOP_PLAN_IDENTIFIER:$KELVIQ_SANDBOX_DESKTOP_PLAN_IDENTIFIER"
 
       - name: Provision the staging hostname in existing Cloudflare DNS
         env:
@@ -223,12 +219,9 @@ jobs:
         env:
           DEPLOY_TARGET: staging
           CBM_INTERNAL_API_TOKEN: ${{ env.CBM_STAGING_INTERNAL_API_TOKEN }}
-          CBM_CREEM_API_KEY: ${{ env.CREEM_TEST_API_KEY }}
-          CBM_CREEM_WEBHOOK_SECRET: ${{ env.CREEM_TEST_WEBHOOK_SECRET }}
           CBM_EMAIL_RELAY_TOKEN: ${{ env.CBM_EMAIL_RELAY_TOKEN }}
         run: |
           set -euo pipefail
-          export CBM_CREEM_PRODUCT_IDS="$CREEM_TEST_PRODUCT_IDS"
           export AWS_ACCESS_KEY_ID="$R2_STORAGE_ACCESS_KEY_ID"
           export AWS_SECRET_ACCESS_KEY="$R2_STORAGE_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="$R2_STORAGE_REGION"
@@ -245,11 +238,14 @@ jobs:
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo install -o root -g root -m 0750 /tmp/cbm-staging/deploy-cbm-oci.sh /usr/local/sbin/deploy-cbm-oci.sh && sudo bash /usr/local/sbin/deploy-cbm-oci.sh staging '$GITHUB_SHA'" < "$RUNNER_TEMP/cbm-image.tar.gz"
           rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env" "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm-image.tar.gz"
 
-      - name: Verify staging product catalog and Creem test checkout
+      - name: Verify staging product catalog and Kelviq webhook route
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://api-staging.cbm.rekov.co/health | jq -e '.ok == true and .service == "cbm-cloud"' >/dev/null
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://staging.cbm.rekov.co/api/billing/products | jq -e '(.products | length == 2) and any(.products[]; .price == 1499 and .billingType == "recurring" and .billingPeriod == "every-month") and any(.products[]; .price == 49900 and .billingType == "onetime" and .billingPeriod == "once")' >/dev/null
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://staging.cbm.rekov.co/api/billing/products | jq -e '(.products | length == 2) and any(.products[]; .billingType == "recurring" and .billingPeriod == "every-month") and any(.products[]; .billingType == "onetime" and .billingPeriod == "once")' >/dev/null
+          webhook_status="$(curl --silent --show-error -o "$RUNNER_TEMP/kelviq-webhook-probe.json" -w '%{http_code}' -X POST https://api-staging.cbm.rekov.co/webhooks/kelviq -H 'content-type: application/json' --data '{}')"
+          [[ "$webhook_status" == 401 ]]
+          jq -e '.error == "INVALID_SIGNATURE"' "$RUNNER_TEMP/kelviq-webhook-probe.json" >/dev/null
           jar="$RUNNER_TEMP/cbm-staging-cookies"
           anonymous_usage_status="$(curl --silent --show-error -o "$RUNNER_TEMP/cbm-anonymous-usage.json" -w '%{http_code}' -X POST https://staging.cbm.rekov.co/api/billing/usage \
             -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' \
@@ -293,12 +289,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ env.TF_VAR_cloudflare_account_id }}
         run: |
           set -euo pipefail
-          npx wrangler deploy --config wrangler.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_PRODUCT_IDS"
+          npx wrangler deploy --config wrangler.jsonc --var "KELVIQ_WEB_PLAN_IDENTIFIER:$KELVIQ_PRODUCTION_WEB_PLAN_IDENTIFIER" --var "KELVIQ_DESKTOP_PLAN_IDENTIFIER:$KELVIQ_PRODUCTION_DESKTOP_PLAN_IDENTIFIER"
           printf '%s' "$CBM_INTERNAL_API_TOKEN" | npx wrangler secret put CBM_INTERNAL_API_KEY --config wrangler.jsonc
-          printf '%s' "$CREEM_API_KEY" | npx wrangler secret put CREEM_API_KEY --config wrangler.jsonc
-          printf '%s' "$CREEM_WEBHOOK_SECRET" | npx wrangler secret put CREEM_WEBHOOK_SECRET --config wrangler.jsonc
+          printf '%s' "$KELVIQ_PRODUCTION_SERVER_API_KEY" | npx wrangler secret put KELVIQ_API_KEY --config wrangler.jsonc
+          printf '%s' "$KELVIQ_PRODUCTION_WEBHOOK_SECRET" | npx wrangler secret put KELVIQ_WEBHOOK_SECRET --config wrangler.jsonc
           npx wrangler d1 migrations apply rekov-cbm --remote --config wrangler.jsonc
-          npx wrangler deploy --config wrangler.jsonc --var "CREEM_PRODUCT_IDS:$CREEM_PRODUCT_IDS"
+          npx wrangler deploy --config wrangler.jsonc --var "KELVIQ_WEB_PLAN_IDENTIFIER:$KELVIQ_PRODUCTION_WEB_PLAN_IDENTIFIER" --var "KELVIQ_DESKTOP_PLAN_IDENTIFIER:$KELVIQ_PRODUCTION_DESKTOP_PLAN_IDENTIFIER"
 
       - name: Provision the production hostname in existing Cloudflare DNS
         if: ${{ inputs.publish_production }}
