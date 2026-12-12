@@ -241,8 +241,8 @@ jobs:
           printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
           chmod 600 "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env"
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'sudo install -d -o ubuntu -g ubuntu -m 0700 /tmp/cbm-staging && sudo rm -f /tmp/cbm-staging/cbm-image.tar.gz'
-          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm-image.tar.gz" "$RUNNER_TEMP/cbm.env" scripts/deploy-cbm-oci.sh "ubuntu@$OCI_IP:/tmp/cbm-staging/"
-          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo install -o root -g root -m 0750 /tmp/cbm-staging/deploy-cbm-oci.sh /usr/local/sbin/deploy-cbm-oci.sh && sudo bash /usr/local/sbin/deploy-cbm-oci.sh staging '$GITHUB_SHA'"
+          scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm.env" scripts/deploy-cbm-oci.sh "ubuntu@$OCI_IP:/tmp/cbm-staging/"
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" "sudo install -o root -g root -m 0750 /tmp/cbm-staging/deploy-cbm-oci.sh /usr/local/sbin/deploy-cbm-oci.sh && sudo bash /usr/local/sbin/deploy-cbm-oci.sh staging '$GITHUB_SHA'" < "$RUNNER_TEMP/cbm-image.tar.gz"
           rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/cbm.env" "$RUNNER_TEMP/cbm.tar.gz" "$RUNNER_TEMP/cbm-image.tar.gz"
 
       - name: Verify staging product catalog and Creem test checkout

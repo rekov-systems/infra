@@ -105,6 +105,10 @@ docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" c
 if [[ -f "$image_archive" ]]; then
   docker load --input "$image_archive"
   rm -f "$image_archive"
+elif [[ "$target" == staging ]]; then
+  # Staging streams the image archive over SSH to avoid needing a second copy
+  # on the already space-constrained OCI filesystem.
+  docker load
 fi
 docker image inspect "rekov/cbm:$release_id" >/dev/null || {
   echo "The prebuilt CBM image rekov/cbm:$release_id is unavailable; refusing to build on the shared server." >&2
