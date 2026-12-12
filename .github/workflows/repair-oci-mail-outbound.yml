@@ -151,7 +151,7 @@ jobs:
           print('"'+value+'"' if quoted else value)
           PY
           )"
-            body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1,proxied:false}')"
+            body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1}')"
             curl --fail --silent --show-error --request PATCH \
               --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               --header 'Content-Type: application/json' --data "$body" \
