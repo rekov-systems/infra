@@ -134,6 +134,7 @@ jobs:
             --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
           [[ "$(jq -r '.success' "$dns")" == true ]]
+          jq -r '[.result[] | select(.type == "TXT") | {name,content}]' "$dns"
           spf_id="$(jq -er '.result[] | select(.type == "TXT" and (.content | startswith("v=spf1"))) | .id' "$dns" | head -n 1)"
           spf_current="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$dns")"
           if [[ "$spf_current" != *"include:rp.oracleemaildelivery.com"* ]]; then
