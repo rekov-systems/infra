@@ -8,6 +8,7 @@ root="/opt/rekov/cbm/$target"
 release="$root/releases/$release_id"
 env_file="$root/.env"
 archive="/tmp/cbm-$target/cbm.tar.gz"
+image_archive="/tmp/cbm-$target/cbm-image.tar.gz"
 incoming_env="/tmp/cbm-$target/cbm.env"
 caddyfile="/opt/rekov/chattermate/Caddyfile"
 caddy_backup="/var/tmp/caddyfile-before-cbm-$target"
@@ -84,7 +85,15 @@ fi
 
 cd "$release"
 docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" config --quiet
-docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" up -d --build --force-recreate
+if [[ -f "$image_archive" ]]; then
+  docker load --input "$image_archive"
+  rm -f "$image_archive"
+fi
+docker image inspect "rekov/cbm:$release_id" >/dev/null || {
+  echo "The prebuilt CBM image rekov/cbm:$release_id is unavailable; refusing to build on the shared server." >&2
+  exit 1
+}
+docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" up -d --no-build --force-recreate
 for attempt in $(seq 1 60); do
   health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null || true)"
   [[ "$health" == healthy ]] && break
