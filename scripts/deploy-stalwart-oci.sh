@@ -105,18 +105,17 @@ p = Path(sys.argv[1])
 s = p.read_text()
 host = "mail.rekov.co"
 marker = "# Rekov Stalwart mail.rekov.co"
-block = f'''{marker}
-{host} {{
+block = marker + "\n" + host + ''' {
   encode gzip
-  tls {{
-    dns cloudflare {{env.CLOUDFLARE_API_TOKEN}}
-  }}
-  reverse_proxy https://rekov-stalwart-oci:443 {{
-    transport http {{
+  tls {
+    dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+  }
+  reverse_proxy https://rekov-stalwart-oci:443 {
+    transport http {
       tls_server_name mail.rekov.co
-    }}
-  }}
-}}
+    }
+  }
+}
 '''
 pattern = re.compile(r"(?ms)^# Rekov Stalwart mail\.rekov\.co\n.*?^\}\s*\n?")
 if pattern.search(s):
