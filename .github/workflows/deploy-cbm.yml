@@ -236,13 +236,20 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://api-staging.cbm.rekov.co/health | jq -e '.ok == true and .service == "cbm-cloud"' >/dev/null
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 40 https://staging.cbm.rekov.co/api/billing/products | jq -e '(.products | length == 2) and any(.products[]; .price == 1499 and .billingType == "recurring" and .billingPeriod == "every-month") and any(.products[]; .price == 49900 and .billingType == "onetime" and .billingPeriod == "once")' >/dev/null
-          curl --fail --silent --show-error -H 'content-type: application/json' -X POST https://staging.cbm.rekov.co/api/billing/usage \
-            --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           jar="$RUNNER_TEMP/cbm-staging-cookies"
+          anonymous_usage_status="$(curl --silent --show-error -o "$RUNNER_TEMP/cbm-anonymous-usage.json" -w '%{http_code}' -X POST https://staging.cbm.rekov.co/api/billing/usage \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' \
+            --data '{"operation":"planner","phase":"check"}')"
+          [[ "$anonymous_usage_status" == 401 ]]
+          jq -e '.error == "SESSION_REQUIRED"' "$RUNNER_TEMP/cbm-anonymous-usage.json" >/dev/null
+          curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/guest-session \
+            -H 'Origin: https://staging.cbm.rekov.co' -c "$jar" | jq -e '.access == "guest"' >/dev/null
+          curl --fail --silent --show-error -b "$jar" -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -X POST https://staging.cbm.rekov.co/api/billing/usage \
+            --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           email="contact+cbm-staging-${GITHUB_RUN_ID}@rekov.co"
           password="$(openssl rand -hex 20)"
           curl --fail --silent --show-error -X POST https://staging.cbm.rekov.co/api/auth \
-            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -c "$jar" \
+            -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -b "$jar" -c "$jar" \
             --data "$(jq -n --arg email "$email" --arg password "$password" '{action:"register",email:$email,password:$password}')" \
             | jq -e --arg email "$email" '.verificationRequired == true and .email == $email' >/dev/null
           curl --fail --silent --show-error -b "$jar" https://staging.cbm.rekov.co/api/auth \
@@ -252,7 +259,7 @@ jobs:
             --data "$(jq -n --arg email "$email" --arg password "$password" '{action:"login",email:$email,password:$password}')")"
           [[ "$login_status" == 403 ]]
           jq -e '.error == "EMAIL_NOT_VERIFIED"' "$RUNNER_TEMP/cbm-unverified-login.json" >/dev/null
-          curl --fail --silent --show-error -b "$jar" -H 'content-type: application/json' -X POST https://staging.cbm.rekov.co/api/billing/usage \
+          curl --fail --silent --show-error -b "$jar" -H 'content-type: application/json' -H 'Origin: https://staging.cbm.rekov.co' -X POST https://staging.cbm.rekov.co/api/billing/usage \
             -H 'Origin: https://staging.cbm.rekov.co' \
             --data '{"operation":"planner","phase":"check"}' | jq -e '.allowed == true and .limit == 5 and .plan == "guest"' >/dev/null
           download_status="$(curl --silent --show-error -b "$jar" -o "$RUNNER_TEMP/cbm-download-denial.json" -w '%{http_code}' 'https://staging.cbm.rekov.co/api/billing/desktop-download?platform=windows-x64')"
@@ -263,7 +270,7 @@ jobs:
             --data '{"productId":"prod_staging_unverified","email":"guest@example.test"}')"
           [[ "$checkout_status" == 401 ]]
           jq -e '.error == "AUTH_REQUIRED"' "$RUNNER_TEMP/cbm-guest-checkout.json" >/dev/null
-          rm -f "$jar"
+          rm -f "$jar" "$RUNNER_TEMP/cbm-anonymous-usage.json"
 
       - name: Deploy production Worker and migrate D1
         if: ${{ inputs.publish_production }}
