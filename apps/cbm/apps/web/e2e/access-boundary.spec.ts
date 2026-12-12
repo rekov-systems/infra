@@ -12,6 +12,18 @@ test("marketing home stays separate from the workspace and presents the plans", 
   await expect(page.getByText(/Desktop · (Pago único|One-time payment)/i)).toBeVisible();
 });
 
+test("public marketing navigation renders without waiting for account status", async ({ page }) => {
+  await page.route("**/api/auth", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({ json: { configured: true, user: null, guestActive: false } });
+  });
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toBeVisible({ timeout: 750 });
+  await expect(nav.getByRole("link", { name: /Iniciar sesión|Sign in/i })).toBeVisible({ timeout: 750 });
+  await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toHaveCount(0);
+});
+
 test("free access passes through the access screen and persists a guest session", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Empezar gratis|Start free/i }).first().click();

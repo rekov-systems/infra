@@ -116,9 +116,15 @@ function isApplicationRoute(path: string) {
 function ShellContent({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   // Middleware only serves workspace routes to a valid guest or account
-  // session, and both states share the same workspace navigation. Render it
-  // immediately instead of flashing an empty header while /api/auth loads.
-  const [accessState, setAccessState] = useState<AccessState>(() => isApplicationRoute(path) ? "guest" : "checking");
+  // session, and both states share the same workspace navigation. Public
+  // marketing routes have no workspace session, so render their navigation
+  // immediately. Account, pricing and share routes need the actual session
+  // before choosing a shell to avoid flashing the wrong navigation.
+  const [accessState, setAccessState] = useState<AccessState>(() => {
+    if (isApplicationRoute(path)) return "guest";
+    if (path === "/account" || path === "/pricing" || path === "/disclaimer" || path.startsWith("/legal") || path.startsWith("/planner/share")) return "checking";
+    return "anonymous";
+  });
 
   useEffect(() => {
     let live = true;
