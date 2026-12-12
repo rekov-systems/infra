@@ -1,0 +1,173 @@
+name: Restore Rekov mail delivery through OCI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-oci-mail-outbound
+  cancel-in-progress: false
+
+jobs:
+  restore-outbound:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI and Cloudflare credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Prepare OCI CLI credentials
+        env:
+          OCI_USER: ${{ env.TF_VAR_user_ocid }}
+          OCI_TENANCY: ${{ env.TF_VAR_tenancy_ocid }}
+          OCI_FINGERPRINT: ${{ env.TF_VAR_fingerprint }}
+          OCI_REGION: ${{ env.TF_VAR_oci_region }}
+          OCI_PRIVATE_KEY: ${{ env.TF_VAR_private_key }}
+        run: |
+          set -euo pipefail
+          : "${OCI_USER:?Missing OCI user OCID}"
+          : "${OCI_TENANCY:?Missing OCI tenancy OCID}"
+          : "${OCI_FINGERPRINT:?Missing OCI API key fingerprint}"
+          : "${OCI_REGION:?Missing OCI region}"
+          : "${OCI_PRIVATE_KEY:?Missing OCI API private key}"
+          python3 -m pip install --quiet oci-cli
+          umask 077
+          mkdir -p "$HOME/.oci"
+          printf '%s\n' "$OCI_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$HOME/.oci/oci_api_key.pem"
+          cat > "$HOME/.oci/config" <<EOF
+          [DEFAULT]
+          user=$OCI_USER
+          tenancy=$OCI_TENANCY
+          fingerprint=$OCI_FINGERPRINT
+          key_file=$HOME/.oci/oci_api_key.pem
+          region=$OCI_REGION
+          EOF
+          chmod 0600 "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem"
+          oci iam region list --output json >/dev/null
+
+      - name: Approve Rekov sender and create an SMTP credential
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+          OCI_USER: ${{ env.TF_VAR_user_ocid }}
+          OCI_TENANCY: ${{ env.TF_VAR_tenancy_ocid }}
+          OCI_REGION: ${{ env.TF_VAR_oci_region }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          umask 077
+          sender_list="$RUNNER_TEMP/oci-senders.json"
+          oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
+          if [[ "$(jq '.data.items | length' "$sender_list")" == 0 ]]; then
+            oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
+          fi
+
+          dns="$RUNNER_TEMP/spf-records.json"
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'type=TXT' --data-urlencode 'name=rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
+          [[ "$(jq -r '.success' "$dns")" == true ]]
+          spf_id="$(jq -er '.result[] | select(.content | startswith("v=spf1")) | .id' "$dns")"
+          spf_current="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$dns")"
+          if [[ "$spf_current" != *"include:rp.oracleemaildelivery.com"* ]]; then
+            spf_updated="$(python3 - "$spf_current" <<'PY'
+          import sys
+          value=sys.argv[1]
+          qualifier=' -all' if ' -all' in value else (' ~all' if ' ~all' in value else '')
+          if qualifier:
+              value=value.replace(qualifier, ' include:rp.oracleemaildelivery.com'+qualifier, 1)
+          else:
+              value += ' include:rp.oracleemaildelivery.com'
+          print(value)
+          PY
+          )"
+            body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1,proxied:false}')"
+            curl --fail --silent --show-error --request PATCH \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' --data "$body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$spf_id" \
+              | jq -e '.success == true' >/dev/null
+          fi
+
+          creds="$RUNNER_TEMP/oci-smtp-credential.json"
+          oci iam smtp-credential create --user-id "$OCI_USER" \
+            --description 'Rekov Stalwart outbound mail relay' --output json > "$creds"
+          smtp_username="$(jq -er '.data.username' "$creds")"
+          smtp_password="$(jq -er '.data.password' "$creds")"
+          [[ -n "$smtp_username" && -n "$smtp_password" ]]
+          echo "::add-mask::$smtp_username"
+          echo "::add-mask::$smtp_password"
+          printf '%s\n' "$smtp_username" > "$RUNNER_TEMP/oci-smtp-username"
+          printf '%s' "$smtp_password" > "$RUNNER_TEMP/oci-smtp-password"
+          chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
+          rm -f "$creds" "$sender_list" "$dns"
+
+      - name: Configure Stalwart to send through OCI Email Delivery
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?Missing Stalwart administrator password}"
+          umask 077
+          auth="$RUNNER_TEMP/stalwart-auth.conf"
+          username_file="$RUNNER_TEMP/oci-smtp-username"
+          password_file="$RUNNER_TEMP/oci-smtp-password"
+          python3 - "$auth" "$STALWART_ADMIN_PASSWORD" <<'PY'
+          import json,sys
+          with open(sys.argv[1], 'w') as f:
+              f.write('user = '+json.dumps('ops@rekov.co:'+sys.argv[2])+'\n')
+          PY
+          chmod 0600 "$auth"
+
+          username="$(cat "$username_file")"
+          password="$(cat "$password_file")"
+          route_query='{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:MtaRoute/query",{"filter":{"name":"oci-relay"}},"q"]]}'
+          curl --fail --silent --show-error --config "$auth" \
+            -H 'Content-Type: application/json' --data "$route_query" https://mail.rekov.co/jmap/ \
+            > "$RUNNER_TEMP/route-query.json"
+          route_id="$(jq -er '.methodResponses[] | select(.[0] == "x:MtaRoute/query") | .[1].ids[0] // empty' "$RUNNER_TEMP/route-query.json" 2>/dev/null || true)"
+
+          route="$(jq -cn --arg user "$username" --arg password "$password" '{"@type":"Relay",name:"oci-relay",description:"Authenticated OCI Email Delivery relay",host:"smtp.email.sa-bogota-1.oci.oraclecloud.com",port:587,protocol:"smtp",implicitTls:false,auth:{"@type":"Basic",username:$user,secret:{"@type":"Value",secret:$password}}}')"
+          if [[ -n "$route_id" ]]; then
+            payload="$(jq -cn --arg id "$route_id" --argjson route "$route" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/set",{update:{($id):$route}},"route"]]}')"
+          else
+            payload="$(jq -cn --argjson route "$route" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/set",{create:{relay:$route}},"route"]]}')"
+          fi
+          curl --fail --silent --show-error --config "$auth" \
+            -H 'Content-Type: application/json' --data "$payload" https://mail.rekov.co/jmap/ \
+            > "$RUNNER_TEMP/route-set.json"
+          jq -e '.methodResponses[] | select(.[0] == "x:MtaRoute/set") | (.[1].notCreated == null or (.[1].notCreated|length == 0)) and (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
+            "$RUNNER_TEMP/route-set.json" >/dev/null
+
+          strategy="$(jq -cn --arg local_route "'local'" --arg relay_route "'oci-relay'" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaOutboundStrategy/set",{update:{singleton:{route:{match:{"0":{if:"is_local_domain(rcpt_domain)",then:$local_route}},else:$relay_route}}}},"strategy"]]}')"
+          curl --fail --silent --show-error --config "$auth" \
+            -H 'Content-Type: application/json' --data "$strategy" https://mail.rekov.co/jmap/ \
+            > "$RUNNER_TEMP/strategy-set.json"
+          jq -e '.methodResponses[] | select(.[0] == "x:MtaOutboundStrategy/set") | (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
+            "$RUNNER_TEMP/strategy-set.json" >/dev/null
+
+          timeout 10 openssl s_client -starttls smtp \
+            -connect smtp.email.sa-bogota-1.oci.oraclecloud.com:587 \
+            -servername smtp.email.sa-bogota-1.oci.oraclecloud.com -verify_return_error </dev/null \
+            > /dev/null 2>&1
+          rm -f "$auth" "$username_file" "$password_file" \
+            "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
+          echo 'Stalwart outbound delivery now uses the authenticated OCI SMTP relay; local Rekov mail remains local.'
+
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -f "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem" "$RUNNER_TEMP/oci-smtp-credential.json" "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password" "$RUNNER_TEMP/stalwart-auth.conf" "$RUNNER_TEMP/spf-records.json" "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
