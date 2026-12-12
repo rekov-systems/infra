@@ -528,7 +528,9 @@ async function consumeUsage(request, env) {
   const body = await request.json().catch(() => null);
   const identity = typeof body?.identity === "string" ? body.identity : "";
   const operation = body?.operation;
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(identity) || !["planner", "advanced"].includes(operation)) return json({ error: "INVALID_USAGE_REQUEST" }, 400);
+  // Guest session IDs include dot-separated issued-at and signature segments.
+  // The web API only forwards this value after validating the signed guest cookie.
+  if (!/^[A-Za-z0-9_.-]{1,256}$/.test(identity) || !["planner", "advanced"].includes(operation)) return json({ error: "INVALID_USAGE_REQUEST" }, 400);
   const owner = body.userId ? await env.DB.prepare(`SELECT id, email FROM cbm_users WHERE id = ? LIMIT 1`).bind(body.userId).first() : null;
   let pro = false;
   if (owner) {
