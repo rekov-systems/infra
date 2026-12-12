@@ -152,6 +152,9 @@ jobs:
               echo "--- Caddy upstream error ---"
               caddy_id=$(sudo docker compose --project-name chattermate -f /opt/rekov/chattermate/docker-compose.yml ps -q caddy)
               echo "--- Active mail route on host ---"
+              sudo cat /opt/rekov/chattermate/Caddyfile
+              echo "--- Caddyfile inside running proxy ---"
+              sudo docker exec "$caddy_id" cat /etc/caddy/Caddyfile
               sudo sed -n '/# Rekov Stalwart mail.rekov.co/,+7p' /opt/rekov/chattermate/Caddyfile
               echo "--- Caddy network and internal DNS ---"
               sudo docker inspect --format 'networks={{json .NetworkSettings.Networks}}' "$caddy_id"
