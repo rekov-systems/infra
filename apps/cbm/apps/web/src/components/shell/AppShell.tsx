@@ -8,7 +8,7 @@ import { FreeAdPlacements } from "@/components/ads/Adsterra";
 
 const PRIMARY_LINKS = [
   { href: "/planner", key: "nav.planner" },
-  { href: "/cbm-calculator", key: "nav.calculator" },
+  { href: "/guides", key: "nav.guides" },
   { href: "/transport", key: "nav.quotes" },
   { href: "/dashboard", key: "nav.dashboard" },
 ];
@@ -18,6 +18,11 @@ const MENUS = [
     id: "tools",
     label: "nav.tools",
     items: [
+      { href: "/cbm-calculator", key: "nav.calculator" },
+      { href: "/pallet", key: "nav.pallet" },
+      { href: "/freight-class", key: "nav.class" },
+      { href: "/co2", key: "nav.co2" },
+      { href: "/fba", key: "nav.fba" },
       { href: "/tools", key: "nav.allTools" },
       { href: "/tools/freight-density", key: "tool.density" },
       { href: "/tools/chargeable-weight", key: "tool.chargeable" },
@@ -34,19 +39,6 @@ const MENUS = [
       { href: "/tools/pallet-storage-cost", key: "tool.pallet-storage-cost.title" },
     ],
   },
-  {
-    id: "resources",
-    label: "info.product",
-    items: [
-      { href: "/about-us", key: "info.about" },
-      { href: "/logistics", key: "info.logistics" },
-      { href: "/pricing", key: "info.pricing" },
-      { href: "/contact", key: "info.contact" },
-      { href: "/disclaimer", key: "info.disclaimer" },
-      { href: "/languages", key: "info.languages" },
-      { href: "/articles", key: "article.archiveEyebrow" },
-    ],
-  },
 ];
 
 type AccessState = "checking" | "anonymous" | "guest" | "account";
@@ -59,7 +51,7 @@ function Bar({ accessState }: { accessState: AccessState }) {
   const marketingOnly = !applicationRoute;
   const navigationReady = accessState !== "checking";
   const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/dashboard" ? { ...item, key: "account.login" } : item);
-  const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS : MENUS.filter((group) => group.id === "resources");
+  const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS : [];
 
   return (
     <header className="topbar">
@@ -123,7 +115,10 @@ function isApplicationRoute(path: string) {
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [accessState, setAccessState] = useState<AccessState>("checking");
+  // Middleware only serves workspace routes to a valid guest or account
+  // session, and both states share the same workspace navigation. Render it
+  // immediately instead of flashing an empty header while /api/auth loads.
+  const [accessState, setAccessState] = useState<AccessState>(() => isApplicationRoute(path) ? "guest" : "checking");
 
   useEffect(() => {
     let live = true;

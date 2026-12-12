@@ -45,15 +45,30 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(page).toHaveURL(/\/planner$/);
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cotizaciones|Quotes/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+  await expect(nav.getByText(/Información del producto|Product information/i)).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   const actions = page.locator(".planner-heading-actions");
   await expect(actions).toHaveCSS("display", "grid");
   expect(await actions.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await actions.evaluate((element) => element.clientWidth));
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("workspace navigation is present while account status is loading", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.route("**/api/auth", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({ json: { configured: true, user: null, guestActive: true } });
+  });
+  await page.goto("/planner");
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible({ timeout: 750 });
+  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toBeVisible({ timeout: 750 });
 });
 
 test("guest dashboard gives a clear first action and fits mobile width", async ({ page }) => {
