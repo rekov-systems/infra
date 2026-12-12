@@ -137,6 +137,10 @@ fi
 if ! docker exec "$caddy_id" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
   rollback_caddy; exit 82
 fi
+# A graceful reload leaves existing upstream keep-alive pools alive. Recreate
+# only the shared proxy container to clear stale connections after the mail
+# backend moved between VPSs. This preserves all mounted Caddy state/config.
+docker compose --project-name chattermate -f "$caddy_root/docker-compose.yml" restart caddy
 rm -f "$caddy_backup"
 
 echo "Stalwart mail service is healthy on OCI. Webmail will be published at https://mail.rekov.co/ after DNS moves."
