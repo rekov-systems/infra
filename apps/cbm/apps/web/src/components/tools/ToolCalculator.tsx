@@ -513,7 +513,7 @@ export function ToolCalculator({ kind }: { kind: Kind }) {
         {savedQuotes.length === 0 ? <p className="mt-3 text-sm text-slate-500">{t("transport.quote.empty")}</p> : null}
       </section> : null}
       {kind === "boxes-fit" ? <p className="mt-3 text-xs text-slate-500">{t("tool.boxFitNote")}</p> : null}
-      {kind === "container-count" ? <div className="mt-3 text-xs text-slate-600"><p>{t("tool.containerCountNote")}</p><Link className="mt-2 inline-block font-semibold text-cyan-800 underline" href="/planner">{t("nav.planner")} →</Link></div> : null}
+      {kind === "container-count" ? <div className="mt-3 text-xs text-slate-600"><p>{t("tool.containerCountNote")}</p><Link className="mt-2 inline-block font-semibold text-cyan-800 underline" href="/planner">{t("nav.planner")}</Link></div> : null}
       {kind === "pallet-container" ? <><p className="mt-3 text-xs text-slate-500">{t("tool.palletLayoutNote")}</p><button type="button" className="btn btn-primary mt-3" onClick={sendPalletUnitsToPlanner}>{t("pallet.sendToPlanner")}</button>{quoteNotice === "calculator.planIn3dError" ? <p role="alert" className="mt-2 text-sm text-rose-700">{t(quoteNotice)}</p> : null}</> : null}
       {kind === "warehouse-storage-cost" || kind === "pallet-storage-cost" ? <p className="mt-3 text-xs text-slate-500">{t("tool.storageCostNote")}</p> : null}
     </section>

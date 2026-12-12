@@ -35,6 +35,7 @@
   "planner.importCsv": "CSV içe aktar",
   "planner.importExcel": "Excel içe aktar",
   "planner.exportExcel": "Excel dışa aktar",
+  "planner.exportCsv": "CSV dışa aktar",
   "planner.template": "Excel şablonu",
   "planner.adjustments": "Genel kurallar, kitaplık ve kısıtlamalar",
   "planner.cargoItems": "Yük kalemleri",

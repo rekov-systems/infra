@@ -109,7 +109,7 @@ export default function PalletPage() {
     <p className="eyebrow">REKOV · {t("nav.pallet")}</p>
     <h1 className="page-title">{t("pallet.title")}</h1>
     <p className="lead">{t("pallet.intro")}</p>
-    <Link className="mt-3 inline-block text-sm text-cyan-800 underline" href="/guides/pallet-planning">{t("pallet.guideLink")} →</Link>
+    <Link className="mt-3 inline-block text-sm text-cyan-800 underline" href="/guides/pallet-planning">{t("pallet.guideLink")}</Link>
     <section className="card mt-5 p-5">
       <h2 className="text-lg font-semibold">{t("pallet.inputsTitle")}</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

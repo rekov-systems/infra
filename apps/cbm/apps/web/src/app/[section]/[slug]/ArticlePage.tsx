@@ -42,11 +42,11 @@ export default function ArticlePage({ article }: { article: Article }) {
       <div className="mt-6 border-t border-slate-200 pt-5">
         <h2 className="text-lg font-bold">{t("article.relatedTools")}</h2>
         <div className="mt-3 flex flex-wrap gap-3">
-          {links.map(({ href, label }) => <Link className="button-secondary" href={href} key={href}>{td(label)} →</Link>)}
+          {links.map(({ href, label }) => <Link className="button-secondary" href={href} key={href}>{td(label)}</Link>)}
         </div>
       </div>
       <p className="mt-6 rounded-lg bg-amber-50 p-4 text-sm leading-6 text-amber-950">{t("article.operationalNote")}</p>
     </section>
-    <Link href="/articles" className="mt-6 inline-block text-sm font-semibold text-cyan-800">← {t("article.backToArchive")}</Link>
+    <Link href="/articles" className="mt-6 inline-block text-sm font-semibold text-cyan-800">{t("article.backToArchive")}</Link>
   </main>;
 }

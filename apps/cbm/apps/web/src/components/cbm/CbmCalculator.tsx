@@ -463,7 +463,7 @@ export function CbmCalculator() {
         <p>
           {t("calculator.freightEstimate")} ({plan.freight.currency}): {formatNumber(locale, freight, 2)}
         </p>
-        {totals.pieces > 0 ? <button type="button" className="btn btn-ghost mt-3 inline-flex" onClick={openFreightEstimator}>{t("calculator.openFreightEstimator")} →</button> : null}
+        {totals.pieces > 0 ? <button type="button" className="btn btn-ghost mt-3 inline-flex" onClick={openFreightEstimator}>{t("calculator.openFreightEstimator")}</button> : null}
       </div>
 
       <ul className="mt-4 text-sm text-slate-600">

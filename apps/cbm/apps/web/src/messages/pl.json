@@ -35,6 +35,7 @@
   "planner.importCsv": "Importuj CSV",
   "planner.importExcel": "Importuj Excel",
   "planner.exportExcel": "Eksportuj Excel",
+  "planner.exportCsv": "Eksportuj CSV",
   "planner.template": "Szablon Excel",
   "planner.adjustments": "Reguły globalne, biblioteka i ograniczenia",
   "planner.cargoItems": "Pozycje ładunku",

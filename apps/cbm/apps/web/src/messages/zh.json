@@ -35,6 +35,7 @@
   "planner.importCsv": "导入 CSV",
   "planner.importExcel": "导入 Excel",
   "planner.exportExcel": "导出 Excel",
+  "planner.exportCsv": "导出 CSV",
   "planner.template": "Excel 模板",
   "planner.adjustments": "全局规则、库和限制",
   "planner.cargoItems": "货物项目",

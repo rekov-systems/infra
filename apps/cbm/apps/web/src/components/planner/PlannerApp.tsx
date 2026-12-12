@@ -979,7 +979,7 @@ export function PlannerApp() {
         <button type="button" className="btn btn-ghost" onClick={() => {
           const blob = new Blob([exportPlannerCsv33(state.lines, state.measurement)], { type: "text/csv;charset=utf-8" });
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "planner-export-33.csv"; a.click(); URL.revokeObjectURL(a.href);
-        }}>CSV ↓</button>
+        }}>{t("planner.exportCsv")}</button>
         <a className="btn btn-ghost" href="/api/templates/planner-33">
           {t("planner.template")}
         </a>
@@ -1064,7 +1064,7 @@ export function PlannerApp() {
               <label className="form-field">{t("tool.currency")}
                 <input maxLength={8} value={freightSettings.currency} onChange={(e) => state.setPlan({ freight: { ...freightSettings, currency: e.target.value.toUpperCase() } })} />
               </label>
-              {freightSettings.quoteId ? <p className="units-note">{freightSettings.quoteName} · <a href={`/tools/freight-cost?quote=${encodeURIComponent(freightSettings.quoteId)}`}>{t("transport.quote.openCalculator")} →</a></p> : null}
+              {freightSettings.quoteId ? <p className="units-note">{freightSettings.quoteName} · <a href={`/tools/freight-cost?quote=${encodeURIComponent(freightSettings.quoteId)}`}>{t("transport.quote.openCalculator")}</a></p> : null}
             </div> : null}
           </div>
           <div>

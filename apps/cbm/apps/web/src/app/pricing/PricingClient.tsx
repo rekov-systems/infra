@@ -33,31 +33,12 @@ export default function PricingClient() {
       setAccount(data.user ?? null);
       setGuestActive(data.guestActive === true);
       if (data.user) {
+        if (returnedFromCheckout && returnedOrderRef) {
+          window.location.replace(`/account?checkout=returned&order=${encodeURIComponent(returnedOrderRef)}`);
+          return;
+        }
         const accessResponse = await fetch("/api/billing/access", { cache: "no-store" });
         if (accessResponse.ok) setAccess(await accessResponse.json() as Access);
-        if (returnedFromCheckout) {
-          const checkOrder = async () => {
-            if (!returnedOrderRef) return null;
-            const response = await fetch("/api/billing/order-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderRef: returnedOrderRef }), cache: "no-store" });
-            if (!response.ok) return null;
-            return await response.json() as { status?: string };
-          };
-          // Payment confirmation arrives asynchronously. Check the account-owned
-          // order reference before telling the customer that access is active.
-          for (let attempt = 0; attempt < 8; attempt += 1) {
-            const order = await checkOrder();
-            if (order?.status === "paid") {
-              window.location.replace(`/account?checkout=returned&order=${encodeURIComponent(returnedOrderRef)}`);
-              return;
-            }
-            if (order?.status === "refunded" || order?.status === "disputed") {
-              setNotice(es ? "El pedido figura como reembolsado o en disputa. Revisa tu cuenta antes de volver a comprar." : "This order is refunded or disputed. Review your account before purchasing again.");
-              return;
-            }
-            if (attempt < 7) await new Promise((resolve) => window.setTimeout(resolve, 2500));
-          }
-          setNotice(es ? "El pago aún se está confirmando. Tu plan se activará automáticamente." : "Your payment is still being confirmed. Your plan will activate automatically.");
-        }
       } else if (returnedFromCheckout) {
         setNotice(es ? "Inicia sesión con la cuenta usada en la compra para ver tu plan." : "Sign in with the account used for your purchase to see your plan.");
       }
@@ -112,7 +93,7 @@ export default function PricingClient() {
 
     <section aria-label={es ? "Planes disponibles" : "Available plans"} className="mt-9 grid gap-px overflow-hidden border border-slate-200 bg-slate-200 md:grid-cols-3">
       <article className="flex min-h-[390px] flex-col bg-white p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">01 <span className="ml-2">{es ? "Para empezar" : "For getting started"}</span></p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{es ? "Para empezar" : "For getting started"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight text-slate-950">Web Free</h2>
         <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Herramientas web; cálculo básico ilimitado y límites diarios para planificación." : "Web tools; unlimited basic calculations and daily planning limits."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">$0 <span className="text-sm font-normal text-slate-500">/{es ? "siempre" : "forever"}</span></p>
@@ -123,7 +104,7 @@ export default function PricingClient() {
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-[#f7f9f6] p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">02 <span className="ml-2">{es ? "Web · renovación mensual" : "Web · monthly renewal"}</span></p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">{es ? "Web · renovación mensual" : "Web · monthly renewal"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight text-slate-950">Web Pro</h2>
         <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Acceso completo a CBM en la web, con sincronización de proyectos." : "Full access to CBM on the web, with project sync."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">{displayPrice(webProduct, 1499)} <span className="text-sm font-normal text-slate-500">/{es ? "mes" : "month"}</span></p>
@@ -134,7 +115,7 @@ export default function PricingClient() {
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-lime-300">03 <span className="ml-2">{es ? "Escritorio · pago único" : "Desktop · one-time"}</span></p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-lime-300">{es ? "Escritorio · pago único" : "Desktop · one-time"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight">CBM Desktop</h2>
         <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Licencia permanente para 1 computador. Cada computador adicional requiere su propia licencia." : "A permanent license for one computer. Each additional computer needs its own license."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por computador" : "per computer"}</span></p>

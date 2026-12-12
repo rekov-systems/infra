@@ -21,7 +21,7 @@ export default function ArticleArchive() {
       {visibleArticles.map((article) => <Link key={article.path} href={article.path} className="card group p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
         <span className="text-xs font-semibold uppercase tracking-wide text-cyan-800">{td(`article.topic.${article.topic}`)}</span>
         <h2 className="mt-2 text-lg font-semibold group-hover:text-cyan-800">{localizedArticleTitle(article.path, locale, article.title)}</h2>
-        <span className="mt-4 inline-block text-sm text-cyan-800">{t("article.open") } →</span>
+        <span className="mt-4 inline-block text-sm text-cyan-800">{t("article.open") }</span>
       </Link>)}
     </div>
   </main>;

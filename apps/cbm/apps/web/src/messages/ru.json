@@ -35,6 +35,7 @@
   "planner.importCsv": "Импорт CSV",
   "planner.importExcel": "Импорт Excel",
   "planner.exportExcel": "Экспорт Excel",
+  "planner.exportCsv": "Экспорт CSV",
   "planner.template": "Шаблон Excel",
   "planner.adjustments": "Общие правила, библиотека и ограничения",
   "planner.cargoItems": "Грузовые позиции",

@@ -27,7 +27,7 @@ export default function ToolsPage() {
     <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {links.map(([href, key]) => <Link key={href} href={href} className="card group p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
         <h2 className="text-lg font-semibold group-hover:text-cyan-800">{t(key)}</h2>
-        <span className="mt-3 inline-block text-sm text-cyan-800">{t("btn.calculate")} →</span>
+        <span className="mt-3 inline-block text-sm text-cyan-800">{t("btn.calculate")}</span>
       </Link>)}
     </div>
   </main>;

@@ -16,7 +16,7 @@ export default function GuidesPage() {
       {guides.map(({ slug }) => <Link key={slug} href={`/guides/${slug}`} className="card group p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
         <h2 className="text-lg font-semibold group-hover:text-cyan-800">{td(`guide.${slug}.title`)}</h2>
         <p className="mt-2 text-sm text-slate-600">{td(`guide.${slug}.body`)}</p>
-        <span className="mt-4 inline-block text-sm text-cyan-800">{t("guide.openGuide")} →</span>
+        <span className="mt-4 inline-block text-sm text-cyan-800">{t("guide.openGuide")}</span>
       </Link>)}
     </div>
     <section className="mt-10">
@@ -27,7 +27,7 @@ export default function GuidesPage() {
           <span className="text-xs font-semibold uppercase tracking-wide text-cyan-700">{t(`planner.group.${profile.category === "custom" ? "other" : profile.category}`)}</span>
           <h3 className="mt-1 font-semibold group-hover:text-cyan-800">{profile.shortCode}</h3>
           <p className="mt-1 text-sm text-slate-600">{formatNumber(locale, profile.innerMm.l / 1000, 2)} × {formatNumber(locale, profile.innerMm.w / 1000, 2)} × {formatNumber(locale, profile.innerMm.h / 1000, 2)} m</p>
-          <span className="mt-2 inline-block text-sm text-cyan-800">{t("guide.profile.readMore")} →</span>
+          <span className="mt-2 inline-block text-sm text-cyan-800">{t("guide.profile.readMore")}</span>
         </Link>)}
       </div>
     </section>

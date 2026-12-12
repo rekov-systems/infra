@@ -78,6 +78,36 @@ test("a desktop purchase requires an account and never offers guest access", asy
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
 });
 
+test("returning from a paid checkout refreshes the active account plan", async ({ page }) => {
+  let paymentConfirmed = false;
+  let accessReads = 0;
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: { id: "user-test", email: "buyer@example.test" }, guestActive: false } }));
+  await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [] } }));
+  await page.route("**/api/billing/access", (route) => {
+    accessReads += 1;
+    return route.fulfill({ json: {
+      plan: paymentConfirmed ? "web_pro" : "free",
+      webProActive: paymentConfirmed,
+      currentPeriodEnd: paymentConfirmed ? "2027-01-11T00:00:00.000Z" : null,
+      cloudProjects: 0,
+      cloudProjectLimit: paymentConfirmed ? 200 : 10,
+      desktopInstallations: 0,
+      desktopDevicesUsed: 0,
+      adsEnabled: !paymentConfirmed,
+    } });
+  });
+  await page.route("**/api/billing/order-status", async (route) => {
+    paymentConfirmed = true;
+    await route.fulfill({ json: { status: "paid" } });
+  });
+
+  await page.goto("/pricing?checkout=returned&order=order-test");
+  await expect(page.getByText("Web Pro", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Pago confirmado|Payment confirmed/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/account$/);
+  expect(accessReads).toBeGreaterThanOrEqual(2);
+});
+
 test("a guest can switch to sign in or account creation from the account area", async ({ page }) => {
   await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
   await page.goto("/account");

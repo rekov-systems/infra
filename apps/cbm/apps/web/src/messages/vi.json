@@ -48,6 +48,7 @@
   "planner.importCsv": "Nhập CSV",
   "planner.importExcel": "Nhập Excel",
   "planner.exportExcel": "Xuất Excel",
+  "planner.exportCsv": "Xuất CSV",
   "planner.template": "Mẫu Excel",
   "planner.adjustments": "Quy tắc, thư viện và hạn chế toàn cầu",
   "planner.cargoItems": "Hàng hóa",

@@ -35,6 +35,7 @@
   "planner.importCsv": "CSVをインポート",
   "planner.importExcel": "Excelをインポート",
   "planner.exportExcel": "Excelをエクスポート",
+  "planner.exportCsv": "CSVをエクスポート",
   "planner.template": "Excelテンプレート",
   "planner.adjustments": "全体ルール、ライブラリ、制限",
   "planner.cargoItems": "貨物項目",

@@ -35,6 +35,7 @@
   "planner.importCsv": "استيراد CSV",
   "planner.importExcel": "استيراد Excel",
   "planner.exportExcel": "تصدير Excel",
+  "planner.exportCsv": "تصدير CSV",
   "planner.template": "قالب Excel",
   "planner.adjustments": "القواعد العامة والمكتبة والقيود",
   "planner.cargoItems": "عناصر الشحنة",

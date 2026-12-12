@@ -120,7 +120,7 @@ export function DesktopEntry() {
     {!loading && error === "DESKTOP_LICENSE_REQUIRED" ? <Link className="mt-6 inline-flex bg-slate-950 px-5 py-3 text-sm font-semibold text-white" href="/pricing">{es ? "Ver licencia Desktop" : "View Desktop license"}</Link> : null}
     {!loading && !error ? <section className="mt-8 border border-slate-200 bg-white p-5 sm:p-7">
       <p className="text-sm text-slate-600">{es ? `Este equipo ocupa ${used} de ${licensed} licencias.` : `This computer uses ${used} of ${licensed} licenses.`}</p>
-      <Link className="mt-5 inline-flex bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-lime-200" href="/planner">{es ? "Abrir planificador" : "Open load planner"} →</Link>
+      <Link className="mt-5 inline-flex bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 hover:bg-lime-200" href="/planner">{es ? "Abrir planificador" : "Open load planner"}</Link>
       <h2 className="mt-9 border-t border-slate-200 pt-6 text-sm font-semibold text-slate-950">{es ? "Equipos con acceso" : "Computers with access"}</h2>
       <ul className="mt-3 divide-y divide-slate-100">
         {devices.map((device) => <li key={device.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><span className="text-slate-700">{device.name}{device.id === currentId ? (es ? " · este equipo" : " · this computer") : ""}</span><button type="button" disabled={busyId === device.id} onClick={() => void deactivate(device.id)} className="text-xs font-semibold text-slate-500 underline underline-offset-2 hover:text-red-700 disabled:opacity-50">{busyId === device.id ? (es ? "Un momento…" : "Please wait…") : (es ? "Desactivar" : "Deactivate")}</button></li>)}

@@ -35,6 +35,7 @@
   "planner.importCsv": "Importa CSV",
   "planner.importExcel": "Importa Excel",
   "planner.exportExcel": "Esporta Excel",
+  "planner.exportCsv": "Esporta CSV",
   "planner.template": "Modello Excel",
   "planner.adjustments": "Regole globali, libreria e restrizioni",
   "planner.cargoItems": "Articoli da caricare",

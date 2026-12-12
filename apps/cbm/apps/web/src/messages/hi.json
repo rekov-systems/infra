@@ -48,6 +48,7 @@
   "planner.importCsv": "आयात सीएसवी",
   "planner.importExcel": "आयात एक्सेल",
   "planner.exportExcel": "एक्सपोर्ट एक्सेल",
+  "planner.exportCsv": "CSV एक्सपोर्ट करें",
   "planner.template": "एक्सेल टेम्पलेट",
   "planner.adjustments": "वैश्विक नियम, लाइब्रेरी और प्रतिबंध",
   "planner.cargoItems": "कार्गो आइटम",

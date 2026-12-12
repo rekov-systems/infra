@@ -33,6 +33,6 @@ export function EquipmentGuideContent({ profile }: { profile: EquipmentProfile }
         <Link className="btn btn-ghost" href="/cbm-calculator">{t("guide.openCalculator")}</Link>
       </div>
     </section>
-    <Link className="mt-6 inline-block text-sm text-cyan-800 underline" href="/guides">← {t("guide.back")}</Link>
+    <Link className="mt-6 inline-block text-sm text-cyan-800 underline" href="/guides">{t("guide.back")}</Link>
   </main>;
 }
