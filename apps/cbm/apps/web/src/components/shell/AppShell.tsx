@@ -52,44 +52,39 @@ function Bar({ accessState }: { accessState: AccessState }) {
   const navigationReady = accessState !== "checking";
   const appLinks = accessState === "checking" ? [] : hasWorkspaceSession ? PRIMARY_LINKS : PRIMARY_LINKS.map((item) => item.href === "/dashboard" ? { ...item, key: "account.login" } : item);
   const menus = accessState === "checking" ? [] : hasWorkspaceSession ? MENUS : [];
+  const navigationLinks = () => <>
+    {navigationReady && (marketingOnly ? [
+      { href: "/pricing", key: "info.pricing" },
+      { href: "/account", key: accessState === "account" ? "account.title" : "account.login" },
+    ] : appLinks).map((item) => {
+      const active = path === item.href || path.startsWith(`${item.href}/`);
+      return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
+    })}
+    {navigationReady && !marketingOnly && menus.map((group) => {
+      const groupActive = group.items.some(({ href }) => path === href || path.startsWith(`${href}/`));
+      return <details key={group.id} className="nav-menu">
+        <summary className={groupActive ? "nav-menu-trigger is-active" : "nav-menu-trigger"}>{td(group.label)}</summary>
+        <div className="nav-menu-panel">
+          {group.items.map((item) => {
+            const active = path === item.href || path.startsWith(`${item.href}/`);
+            return <Link key={item.href} href={item.href} className={active ? "nav-link is-active" : "nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
+          })}
+        </div>
+      </details>;
+    })}
+    {navigationReady && !marketingOnly ? <Link href="/account" className={path === "/account" ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={path === "/account" ? "page" : undefined}>{td(hasWorkspaceSession ? "account.title" : "account.login")}</Link> : null}
+  </>;
 
   return (
     <header className="topbar">
       <Link href={hasWorkspaceSession ? "/dashboard" : "/"} className="brand" aria-label="CBM by Rekov">
         <span className="brand-mark">cbm.</span><span className="brand-by">by Rekov</span>
       </Link>
-      <nav className="top-nav" aria-label={t("nav.primary")} aria-busy={!navigationReady}>
-        {navigationReady && (marketingOnly ? [
-          { href: "/pricing", key: "info.pricing" },
-          { href: "/account", key: accessState === "account" ? "account.title" : "account.login" },
-        ] : appLinks).map((item) => {
-          const active = path === item.href || path.startsWith(`${item.href}/`);
-          return <Link key={item.href} href={item.href} className={active ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={active ? "page" : undefined}>{td(item.key)}</Link>;
-        })}
-        {navigationReady && !marketingOnly && menus.map((group) => {
-          const groupActive = group.items.some(({ href }) => path === href || path.startsWith(`${href}/`));
-          return <details key={group.id} className="nav-menu">
-            <summary className={groupActive ? "nav-menu-trigger is-active" : "nav-menu-trigger"}>{td(group.label)}</summary>
-            <div className="nav-menu-panel">
-            {group.items.map((item) => {
-              const active =
-                path === item.href || path.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={active ? "nav-link is-active" : "nav-link"}
-                  aria-current={active ? "page" : undefined}
-                >
-                  {td(item.key)}
-                </Link>
-              );
-            })}
-            </div>
-          </details>;
-        })}
-        {navigationReady && !marketingOnly ? <Link href="/account" className={path === "/account" ? "nav-link primary-nav-link is-active" : "nav-link primary-nav-link"} aria-current={path === "/account" ? "page" : undefined}>{td(hasWorkspaceSession ? "account.title" : "account.login")}</Link> : null}
-      </nav>
+      <details className="mobile-nav" key={path}>
+        <summary className="nav-toggle" aria-label={t("nav.primary")}><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg></summary>
+        <nav id="primary-navigation-mobile" className="top-nav mobile-nav-panel" aria-label={t("nav.primary")} aria-busy={!navigationReady}>{navigationLinks()}</nav>
+      </details>
+      <nav id="primary-navigation-desktop" className="top-nav desktop-nav" aria-label={t("nav.primary")} aria-busy={!navigationReady}>{navigationLinks()}</nav>
       <select
         className="lang"
         aria-label={t("nav.language")}

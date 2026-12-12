@@ -72,9 +72,18 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
   await expect(nav.getByText(/Información del producto|Product information/i)).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
+  const menuToggle = page.locator(".mobile-nav > summary");
+  await expect(menuToggle).toBeVisible();
+  await expect(page.locator("#primary-navigation-mobile")).toBeHidden();
+  await menuToggle.click();
+  await expect(page.locator(".mobile-nav")).toHaveAttribute("open", "");
+  await expect(page.locator("#primary-navigation-mobile")).toBeVisible();
   const actions = page.locator(".planner-heading-actions");
   await expect(actions).toHaveCSS("display", "grid");
   expect(await actions.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await actions.evaluate((element) => element.clientWidth));
+  await page.getByRole("link", { name: /Guías|Guides/i }).click();
+  await expect(page).toHaveURL(/\/guides$/);
+  await expect(page.locator(".mobile-nav")).not.toHaveAttribute("open", "");
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
