@@ -68,13 +68,65 @@ jobs:
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
           : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
           umask 077
-          sender_list="$RUNNER_TEMP/oci-senders.json"
-          oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
-          if [[ "$(jq '.data.items | length' "$sender_list")" == 0 ]]; then
-            oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
+          domains="$RUNNER_TEMP/oci-email-domains.json"
+          oci email domain list --compartment-id "$OCI_TENANCY" --all --output json > "$domains"
+          domain_id="$(jq -r '.data.items[]? | select(.name == "rekov.co") | .id' "$domains" | head -n 1)"
+          if [[ -z "$domain_id" ]]; then
+            oci email domain create --name rekov.co --compartment-id "$OCI_TENANCY" \
+              --description 'Rekov outbound email authentication' --output json > "$domains"
+            domain_id="$(jq -er '.data.id' "$domains")"
           fi
 
+          dkim_list="$RUNNER_TEMP/oci-dkim.json"
+          oci email dkim list --email-domain-id "$domain_id" --all --output json > "$dkim_list"
+          dkim_id="$(jq -r '.data.items[]? | select(.name == "rekov-oci-20261212") | .id' "$dkim_list" | head -n 1)"
+          if [[ -z "$dkim_id" ]]; then
+            oci email dkim create --email-domain-id "$domain_id" --name rekov-oci-20261212 \
+              --description 'Rekov OCI Email Delivery DKIM' --output json > "$dkim_list"
+            dkim_id="$(jq -er '.data.id' "$dkim_list")"
+          fi
+          dkim="$RUNNER_TEMP/oci-dkim-current.json"
+          oci email dkim get --dkim-id "$dkim_id" --output json > "$dkim"
+          dkim_name="$(jq -er '.data["dns-subdomain-name"]' "$dkim")"
+          dkim_target="$(jq -er '.data["cname-record-value"]' "$dkim")"
+          dkim_name="${dkim_name%.}"
+
           dns="$RUNNER_TEMP/spf-records.json"
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
+          [[ "$(jq -r '.success' "$dns")" == true ]]
+
+          dkim_record="$(jq -r --arg name "$dkim_name" '.result[] | select(.type == "CNAME" and .name == $name) | .id' "$dns" | head -n 1)"
+          if [[ -z "$dkim_record" ]]; then
+            dkim_body="$(jq -cn --arg name "$dkim_name" --arg content "$dkim_target" '{type:"CNAME",name:$name,content:$content,ttl:1,proxied:false}')"
+            curl --fail --silent --show-error --request POST \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' --data "$dkim_body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
+              | jq -e '.success == true' >/dev/null
+          else
+            current_target="$(jq -er --arg id "$dkim_record" '.result[] | select(.id == $id) | .content' "$dns")"
+            if [[ "$current_target" != "$dkim_target" ]]; then
+              dkim_body="$(jq -cn --arg name "$dkim_name" --arg content "$dkim_target" '{type:"CNAME",name:$name,content:$content,ttl:1,proxied:false}')"
+              curl --fail --silent --show-error --request PATCH \
+                --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                --header 'Content-Type: application/json' --data "$dkim_body" \
+                "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$dkim_record" \
+                | jq -e '.success == true' >/dev/null
+            fi
+          fi
+
+          for attempt in $(seq 1 60); do
+            state="$(oci email dkim get --dkim-id "$dkim_id" --query 'data."lifecycle-state"' --raw-output)"
+            [[ "$state" == ACTIVE ]] && break
+            [[ "$state" != FAILED ]] || { echo 'OCI DKIM provisioning failed.' >&2; exit 1; }
+            [[ "$attempt" != 60 ]] || { echo 'Timed out waiting for OCI DKIM to validate in DNS.' >&2; exit 1; }
+            sleep 10
+          done
+
           curl --fail --silent --show-error --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             --data-urlencode 'type=TXT' --data-urlencode 'name=rekov.co' \
@@ -103,6 +155,12 @@ jobs:
               | jq -e '.success == true' >/dev/null
           fi
 
+          sender_list="$RUNNER_TEMP/oci-senders.json"
+          oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
+          if [[ "$(jq '.data.items | length' "$sender_list")" == 0 ]]; then
+            oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
+          fi
+
           creds="$RUNNER_TEMP/oci-smtp-credential.json"
           oci iam smtp-credential create --user-id "$OCI_USER" \
             --description 'Rekov Stalwart outbound mail relay' --output json > "$creds"
@@ -114,7 +172,7 @@ jobs:
           printf '%s\n' "$smtp_username" > "$RUNNER_TEMP/oci-smtp-username"
           printf '%s' "$smtp_password" > "$RUNNER_TEMP/oci-smtp-password"
           chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
-          rm -f "$creds" "$sender_list" "$dns"
+          rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns"
 
       - name: Configure Stalwart to send through OCI Email Delivery
         env:
