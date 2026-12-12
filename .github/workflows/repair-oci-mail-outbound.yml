@@ -135,18 +135,20 @@ jobs:
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
           [[ "$(jq -r '.success' "$dns")" == true ]]
           jq -r '[.result[] | select(.type == "TXT") | {name,content}]' "$dns"
-          spf_id="$(jq -er '.result[] | select(.type == "TXT" and (.content | startswith("v=spf1"))) | .id' "$dns" | head -n 1)"
+          spf_id="$(jq -er '.result[] | select(.type == "TXT" and ((.content | ltrimstr("\"")) | startswith("v=spf1"))) | .id' "$dns" | head -n 1)"
           spf_current="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$dns")"
           if [[ "$spf_current" != *"include:rp.oracleemaildelivery.com"* ]]; then
             spf_updated="$(python3 - "$spf_current" <<'PY'
           import sys
-          value=sys.argv[1]
+          raw=sys.argv[1]
+          quoted=raw.startswith('"') and raw.endswith('"')
+          value=raw[1:-1] if quoted else raw
           qualifier=' -all' if ' -all' in value else (' ~all' if ' ~all' in value else '')
           if qualifier:
               value=value.replace(qualifier, ' include:rp.oracleemaildelivery.com'+qualifier, 1)
           else:
               value += ' include:rp.oracleemaildelivery.com'
-          print(value)
+          print('"'+value+'"' if quoted else value)
           PY
           )"
             body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1,proxied:false}')"
