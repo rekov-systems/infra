@@ -97,12 +97,12 @@ jobs:
             exit 1
           fi
           printf 'Reclaimable, private CBM pnpm build cache records:\n%s\n' "$matching_caches"
-          # Only private pnpm cache records belong to CBM's install/build layers.
-          # Keep no age cutoff: a failed deploy can exhaust disk while its cache
-          # is still recent, and no other deployment can be using this cache here.
-          sudo docker buildx prune --all --force --verbose \
-            --filter 'description~=pnpm' \
-            --filter 'shared=false'
+          # Prune the exact private cache IDs identified above. This avoids
+          # touching shared caches or another service's builder records.
+          while read -r cache_id cache_size cache_description; do
+            [[ -n "$cache_id" ]] || continue
+            sudo docker buildx prune --all --force --verbose --filter "id=$cache_id"
+          done <<< "$matching_caches"
 
           # Remove only unreferenced image tags from CBM's own image namespace.
           # Keep every image used by a container and all explicit rollback tags.
