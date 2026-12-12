@@ -65,6 +65,7 @@ jobs:
           OCI_REGION: ${{ env.TF_VAR_oci_region }}
         run: |
           set -euo pipefail
+          trap 'status=$?; echo "Mail relay setup failed at line ${LINENO} (exit ${status})." >&2; exit "$status"' ERR
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
           : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
           umask 077
@@ -129,11 +130,10 @@ jobs:
 
           curl --fail --silent --show-error --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'type=TXT' --data-urlencode 'name=rekov.co' \
             --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
           [[ "$(jq -r '.success' "$dns")" == true ]]
-          spf_id="$(jq -er '.result[] | select(.content | startswith("v=spf1")) | .id' "$dns")"
+          spf_id="$(jq -er '.result[] | select(.type == "TXT" and (.content | startswith("v=spf1"))) | .id' "$dns" | head -n 1)"
           spf_current="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$dns")"
           if [[ "$spf_current" != *"include:rp.oracleemaildelivery.com"* ]]; then
             spf_updated="$(python3 - "$spf_current" <<'PY'
@@ -156,9 +156,9 @@ jobs:
           fi
 
           sender_list="$RUNNER_TEMP/oci-senders.json"
-          oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
-          if [[ "$(jq '.data.items | length' "$sender_list")" == 0 ]]; then
-            oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
+          oci email sender list --compartment-id "$OCI_TENANCY" --email-address 'ops@rekov.co' --all --output json > "$sender_list"
+          if [[ "$(jq -r '(.data.items // .data // []) | length' "$sender_list")" == 0 ]]; then
+            oci email sender create --compartment-id "$OCI_TENANCY" --email-address 'ops@rekov.co' --output json >/dev/null
           fi
 
           creds="$RUNNER_TEMP/oci-smtp-credential.json"
