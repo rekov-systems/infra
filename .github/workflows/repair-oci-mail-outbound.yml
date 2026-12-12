@@ -130,7 +130,7 @@ jobs:
 
           curl --fail --silent --show-error --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'type=TXT' --data-urlencode 'name=rekov.co' \
+            --data-urlencode 'type=TXT' \
             --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$dns"
           [[ "$(jq -r '.success' "$dns")" == true ]]
