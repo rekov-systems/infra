@@ -6,6 +6,7 @@ import hmac
 import os
 import secrets
 from email.message import EmailMessage
+from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -23,6 +24,7 @@ SENDER = os.getenv("EMAIL_VERIFICATION_FROM_EMAIL", "contact@rekov.co").strip().
 class VerificationEmail(BaseModel):
     recipient: str = Field(min_length=5, max_length=254)
     code: str = Field(pattern=r"^\d{6}$")
+    purpose: Literal["verification", "password_reset"] = "verification"
 
 
 def service_token() -> str:
@@ -72,11 +74,18 @@ async def send_verification(payload: VerificationEmail, authorization: str = Hea
     message = EmailMessage()
     message["From"] = SENDER
     message["To"] = recipient
-    message["Subject"] = "Código de verificación de Rekov Systems"
-    message.set_content(
-        f"Tu código de verificación de Rekov Systems es: {payload.code}\n\n"
-        "Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje."
-    )
+    if payload.purpose == "password_reset":
+        message["Subject"] = "Código para cambiar tu contraseña de CBM"
+        message.set_content(
+            f"Tu código para cambiar la contraseña de CBM es: {payload.code}\n\n"
+            "Vence en 10 minutos. Si no solicitaste el cambio, ignora este mensaje."
+        )
+    else:
+        message["Subject"] = "Código de verificación de Rekov Systems"
+        message.set_content(
+            f"Tu código de verificación de Rekov Systems es: {payload.code}\n\n"
+            "Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje."
+        )
     try:
         await asyncio.to_thread(send_smtp, cfg, message, [recipient])
     except Exception as exc:

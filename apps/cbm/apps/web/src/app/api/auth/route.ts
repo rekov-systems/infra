@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const upstream = await cloudApi("/v1/accounts/action", {
       method: "POST", headers: { "content-type": "application/json", "x-cbm-client-ip": request.headers.get("cf-connecting-ip") ?? request.headers.get("x-real-ip") ?? "unknown" }, body: JSON.stringify(payload),
     });
-    const result = await upstream.json().catch(() => ({})) as { user?: { id: string; email: string }; sessionToken?: string; verificationRequired?: boolean; verificationCode?: string; email?: string; error?: string };
+    const result = await upstream.json().catch(() => ({})) as { user?: { id: string; email: string }; sessionToken?: string; verificationRequired?: boolean; verificationCode?: string; resetRequested?: boolean; resetRequired?: boolean; resetCode?: string; email?: string; error?: string };
     if (upstream.ok && body.action === "register" && result.verificationRequired && typeof result.verificationCode === "string") {
       const relayToken = process.env.CBM_EMAIL_RELAY_TOKEN ?? "";
       const relayUrl = process.env.CBM_EMAIL_RELAY_URL ?? "http://backend:8000/api/v1/internal/email-verification/send";
@@ -51,6 +51,21 @@ export async function POST(request: Request) {
       }).catch(() => null);
       if (!sent?.ok) return NextResponse.json({ error: "EMAIL_DELIVERY_UNAVAILABLE" }, { status: 503, headers: { "cache-control": "no-store" } });
       return NextResponse.json({ verificationRequired: true, email: result.email }, { status: 202, headers: { "cache-control": "no-store" } });
+    }
+    if (upstream.ok && body.action === "forgot_password" && result.resetRequested) {
+      if (result.resetRequired && typeof result.resetCode === "string" && typeof result.email === "string") {
+        const relayToken = process.env.CBM_EMAIL_RELAY_TOKEN ?? "";
+        const relayUrl = process.env.CBM_EMAIL_RELAY_URL ?? "http://backend:8000/api/v1/internal/email-verification/send";
+        if (relayToken.length >= 32) {
+          await fetch(relayUrl, {
+            method: "POST", headers: { authorization: `Bearer ${relayToken}`, "content-type": "application/json" },
+            body: JSON.stringify({ recipient: result.email, code: result.resetCode, purpose: "password_reset" }),
+            signal: AbortSignal.timeout(10000),
+          }).catch(() => null);
+        }
+      }
+      // Keep the response identical whether or not the email has an account.
+      return NextResponse.json({ resetRequested: true }, { status: 202, headers: { "cache-control": "no-store" } });
     }
     const response = NextResponse.json({ user: result.user, error: result.error, ok: upstream.ok && (body.action === "logout" || body.action === "delete") ? true : undefined }, { status: upstream.status, headers: { "cache-control": "no-store" } });
     if ((body.action === "logout" || body.action === "delete") && upstream.ok) {

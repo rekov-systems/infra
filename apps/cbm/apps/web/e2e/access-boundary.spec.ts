@@ -221,6 +221,43 @@ test("account registration stays pending until the email code is verified", asyn
   ]));
 });
 
+test("password recovery is generic and returns the user to the signed-in app", async ({ page }) => {
+  let lastAction = "";
+  let authenticated = false;
+  await page.route("**/api/auth", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { configured: true, user: authenticated ? { id: "recovered-user", email: "recover@example.test" } : null, guestActive: false } });
+      return;
+    }
+    const body = route.request().postDataJSON() as { action?: string };
+    lastAction = body.action ?? "";
+    if (lastAction === "forgot_password") {
+      await route.fulfill({ status: 202, json: { resetRequested: true } });
+      return;
+    }
+    authenticated = true;
+    await route.fulfill({ json: { user: { id: "recovered-user", email: "recover@example.test" } }, headers: { "set-cookie": "cbm_session=recovered-test; Path=/; HttpOnly; SameSite=Lax" } });
+  });
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, cloudProjects: 0, cloudProjectLimit: 10,
+    desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+
+  await page.goto("/account");
+  await page.getByLabel("Correo electrónico").fill("recover@example.test");
+  await page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
+  await expect(page.getByText("Si existe una cuenta con ese correo, enviaremos un código de recuperación.")).toBeVisible();
+  await expect(page.getByLabel("Código de recuperación")).toBeVisible();
+  expect(lastAction).toBe("forgot_password");
+
+  await page.getByLabel("Código de recuperación").fill("123456");
+  await page.getByLabel("Nueva contraseña").fill("long-recovered-password-2026");
+  await page.getByRole("button", { name: "Cambiar contraseña" }).click();
+  await expect(page.getByRole("heading", { name: /Tu cuenta CBM|Your CBM account/i })).toBeVisible();
+  expect(lastAction).toBe("reset_password");
+  await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
+});
+
 test("a signed-in buyer stays in the app if checkout cannot start", async ({ page }) => {
   let authenticated = false;
   await page.route("**/api/auth", async (route) => {
