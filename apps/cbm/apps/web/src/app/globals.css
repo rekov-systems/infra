@@ -50,6 +50,17 @@ body {
 .brand-mark { font-size: 1.25rem; letter-spacing: -0.06em; }
 .brand-by { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.02em; }
 
+.marketing-topbar { min-height: 4.25rem; }
+.marketing-nav { justify-content: center; gap: clamp(.35rem, 1.15vw, 1.25rem); }
+.marketing-nav .primary-nav-link { font-size: .9rem; }
+.marketing-nav .marketing-signin { margin-left: auto; }
+.marketing-nav .marketing-free { min-height: 2.55rem; padding: 0 1rem; border-radius: 6px; background: #b9ef3b; color: #101a27; font-weight: 700; }
+.marketing-nav .marketing-free:hover { background: #a8e32b; }
+.access-topbar { position: relative; }
+.access-header-side { margin-left: auto; color: var(--muted); font-size: .86rem; font-weight: 600; text-decoration: none; }
+.access-header-side:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .25rem; }
+.app-nav { justify-content: center; gap: clamp(.15rem, .6vw, .65rem); }
+
 .nav-toggle {
   display: none;
 }
@@ -662,4 +673,6 @@ table.data input[type="text"] {
   .nav-menu-trigger { min-height:2.65rem; }
   .mobile-nav-panel .nav-menu-panel { position:static; display:grid; grid-template-columns:1fr; width:100%; max-width:none; max-height:50vh; margin:.15rem 0 .3rem; box-shadow:none; }
   .nav-menu-panel .nav-link { padding-left:1rem; }
+  .marketing-topbar .mobile-nav { order: 3; }
+  .access-topbar .access-header-side { margin-left:0; }
 }

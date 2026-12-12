@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Experimental bounded search. Its result is heuristic, does not prove a global optimum, and has not been benchmarked for parity with other planners.",
   "planner.freightWeightRequired": "Freight estimate unavailable: add a unit weight for every placed item.",
   "warn.verify.loadingAccess": "An earlier-loaded item blocks a later item’s path from the loading door in the same lane. Review the loading sequence.",
-  "warn.verify.doorOpening": "The placed orientation exceeds the declared clear door opening."
+  "warn.verify.doorOpening": "The placed orientation exceeds the declared clear door opening.",
+  "home.ctaFree": "Try it free"
 }

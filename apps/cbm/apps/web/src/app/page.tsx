@@ -32,10 +32,10 @@ export default function HomePage() {
           <h1 className="mt-6 text-[clamp(2.8rem,5vw,5.25rem)] font-semibold leading-[.98] tracking-[-.055em] text-[#111a2a]">{t("home.hero.title")}</h1>
           <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">{t("home.hero.description")}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link href="/account?entry=free&next=%2Fplanner" className="inline-flex min-h-12 items-center justify-center bg-[#b9ef3b] px-6 text-sm font-semibold text-[#101a27] transition hover:bg-[#a8e32b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{locale.startsWith("es") ? "Probar gratis" : "Try it free"}</Link>
+            <Link href="/login?next=%2Fplanner" className="inline-flex min-h-12 items-center justify-center bg-[#b9ef3b] px-6 text-sm font-semibold text-[#101a27] transition hover:bg-[#a8e32b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{t("home.ctaFree")}</Link>
             <Link href="/pricing" className="inline-flex min-h-12 items-center justify-center border border-slate-300 bg-white/60 px-6 text-sm font-semibold text-slate-900 transition hover:border-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800">{locale.startsWith("es") ? "Ver planes y precios" : "View plans and pricing"}</Link>
           </div>
-          <p className="mt-5 text-sm text-slate-500"><Link href="/account" className="font-medium text-slate-800 underline decoration-slate-300 underline-offset-4 hover:decoration-emerald-700">{t("account.login")}</Link><span className="mx-2" aria-hidden="true">·</span>{locale.startsWith("es") ? "Web gratis, Web Pro mensual o licencia permanente para escritorio." : "Free web access, monthly Web Pro, or a permanent desktop license."}</p>
+          <p className="mt-5 text-sm text-slate-500">{locale.startsWith("es") ? "Prueba el planificador como invitado o compara los planes." : "Try the planner as a guest or compare plans."}</p>
         </div>
 
         <figure className="relative z-10 mx-auto w-full max-w-[900px] overflow-hidden border border-slate-200 bg-white shadow-[0_30px_80px_-42px_rgba(15,23,42,.38)]">

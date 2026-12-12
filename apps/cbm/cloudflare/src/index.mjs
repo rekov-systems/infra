@@ -395,7 +395,7 @@ async function accountAccess(request, env) {
   const desktopInstallations = Number(desktop?.units ?? 0);
   const desktopDevices = await env.DB.prepare(`SELECT COUNT(*) AS count FROM cbm_desktop_devices WHERE user_id = ?`).bind(user.id).first();
   const cloudProjectLimit = subscription ? 200 : 10;
-  return json({ plan: subscription ? "web_pro" : desktopInstallations > 0 ? "desktop" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, desktopDevicesUsed: Number(desktopDevices?.count ?? 0), cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription && desktopInstallations === 0 }, 200, { "cache-control": "no-store" });
+  return json({ plan: subscription ? "web_pro" : "free", webProActive: Boolean(subscription), currentPeriodEnd: subscription?.current_period_end ?? null, desktopInstallations, desktopDevicesUsed: Number(desktopDevices?.count ?? 0), cloudProjects: Number(cloudProjects?.count ?? 0), cloudProjectLimit, adsEnabled: !subscription }, 200, { "cache-control": "no-store" });
 }
 async function accountOrderStatus(request, env) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);

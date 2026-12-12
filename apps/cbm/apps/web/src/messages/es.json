@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Búsqueda acotada experimental. El resultado es heurístico, no demuestra un óptimo global y aún no se ha comparado para validar paridad con otros planificadores.",
   "planner.freightWeightRequired": "Estimación de flete no disponible: añade el peso unitario de cada artículo colocado.",
   "warn.verify.loadingAccess": "Una unidad cargada antes bloquea el paso desde la puerta de otra unidad que se carga después en el mismo carril. Revisa la secuencia de carga.",
-  "warn.verify.doorOpening": "La orientación colocada supera la abertura libre de puerta declarada."
+  "warn.verify.doorOpening": "La orientación colocada supera la abertura libre de puerta declarada.",
+  "home.ctaFree": "Probar gratis"
 }

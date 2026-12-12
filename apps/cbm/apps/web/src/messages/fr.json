@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Recherche expérimentale limitée. Le résultat est heuristique, ne prouve pas un optimum global et n’a pas encore été comparé pour valider sa parité avec d’autres planificateurs.",
   "planner.freightWeightRequired": "Estimation du fret indisponible : indiquez le poids unitaire de chaque article placé.",
   "warn.verify.loadingAccess": "Une unité chargée plus tôt bloque le passage depuis la porte d’une unité chargée ensuite dans la même allée. Vérifiez l’ordre de chargement.",
-  "warn.verify.doorOpening": "L’orientation placée dépasse l’ouverture libre de porte déclarée."
+  "warn.verify.doorOpening": "L’orientation placée dépasse l’ouverture libre de porte déclarée.",
+  "home.ctaFree": "Essayer gratuitement"
 }

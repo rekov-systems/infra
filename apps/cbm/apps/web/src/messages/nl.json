@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Experimentele begrensde zoekopdracht. Het resultaat is heuristisch, bewijst geen globaal optimum en is nog niet op overeenkomst met andere planners vergeleken.",
   "planner.freightWeightRequired": "Vrachtkostenschatting niet beschikbaar: voer het stukgewicht in van elk geplaatst artikel.",
   "warn.verify.loadingAccess": "Een eerder geladen eenheid blokkeert in dezelfde rij de route vanaf de laaddeur voor een later geladen eenheid. Controleer de laadvolgorde.",
-  "warn.verify.doorOpening": "De geplaatste oriëntatie overschrijdt de opgegeven vrije deuropening."
+  "warn.verify.doorOpening": "De geplaatste oriëntatie overschrijdt de opgegeven vrije deuropening.",
+  "home.ctaFree": "Gratis proberen"
 }

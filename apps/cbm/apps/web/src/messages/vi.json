@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Tìm kiếm giới hạn mang tính thử nghiệm. Kết quả dùng heuristic, không chứng minh tối ưu toàn cục và chưa được đối chiếu để xác nhận tương đương với các bộ lập kế hoạch khác.",
   "planner.freightWeightRequired": "Chưa thể ước tính cước phí: hãy nhập khối lượng mỗi đơn vị cho tất cả mặt hàng đã xếp.",
   "warn.verify.loadingAccess": "Một kiện được xếp trước chặn lối từ cửa của kiện xếp sau trong cùng một lối đi. Hãy kiểm tra thứ tự xếp hàng.",
-  "warn.verify.doorOpening": "Hướng đặt hàng vượt quá kích thước thông thủy của cửa đã khai báo."
+  "warn.verify.doorOpening": "Hướng đặt hàng vượt quá kích thước thông thủy của cửa đã khai báo.",
+  "home.ctaFree": "Dùng thử miễn phí"
 }

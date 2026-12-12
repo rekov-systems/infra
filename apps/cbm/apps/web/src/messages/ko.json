@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "실험용 제한 검색입니다. 결과는 휴리스틱이며 전역 최적을 증명하지 않습니다. 다른 플래너와의 결과 일치 여부도 아직 검증되지 않았습니다.",
   "planner.freightWeightRequired": "운임을 추정할 수 없습니다. 배치된 모든 품목의 단위 중량을 입력하세요.",
   "warn.verify.loadingAccess": "먼저 적재한 화물이 같은 통로에서 나중에 적재할 화물의 문 쪽 진입 경로를 막습니다. 적재 순서를 확인하세요.",
-  "warn.verify.doorOpening": "배치한 방향이 지정된 도어 유효 개구부를 초과합니다."
+  "warn.verify.doorOpening": "배치한 방향이 지정된 도어 유효 개구부를 초과합니다.",
+  "home.ctaFree": "무료로 사용해 보기"
 }

@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "实验性限时搜索。结果采用启发式方法，不能证明全局最优，且尚未与其他规划器进行一致性对比。",
   "planner.freightWeightRequired": "无法估算运费：请填写每件已装载货物的单位重量。",
   "warn.verify.loadingAccess": "先装入的货物挡住了同一通道内后续货物从装货门进入的路径。请检查装载顺序。",
-  "warn.verify.doorOpening": "当前摆放方向超出设定的门净开口尺寸。"
+  "warn.verify.doorOpening": "当前摆放方向超出设定的门净开口尺寸。",
+  "home.ctaFree": "免费试用"
 }

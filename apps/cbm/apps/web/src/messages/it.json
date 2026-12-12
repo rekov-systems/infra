@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Ricerca limitata sperimentale. Il risultato è euristico, non dimostra un ottimo globale e non è ancora stato confrontato per verificarne la parità con altri pianificatori.",
   "planner.freightWeightRequired": "Stima del trasporto non disponibile: inserisci il peso unitario di ogni articolo posizionato.",
   "warn.verify.loadingAccess": "Un’unità caricata prima blocca il passaggio dalla porta a un’unità caricata dopo nella stessa corsia. Controllare la sequenza di carico.",
-  "warn.verify.doorOpening": "L’orientamento posizionato supera l’apertura libera della porta dichiarata."
+  "warn.verify.doorOpening": "L’orientamento posizionato supera l’apertura libera della porta dichiarata.",
+  "home.ctaFree": "Prova gratis"
 }

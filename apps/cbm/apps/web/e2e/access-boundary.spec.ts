@@ -30,7 +30,7 @@ test("public marketing navigation renders without waiting for account status", a
 test("free access passes through the access screen and persists a guest session", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
-  await expect(page).toHaveURL(/\/account\?entry=free&next=%2Fplanner/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fplanner/);
   await page.setViewportSize({ width: 390, height: 844 });
   const guestEntry = page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i });
   await expect(guestEntry).toBeVisible();
@@ -58,7 +58,7 @@ test("free access passes through the access screen and persists a guest session"
 
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
-  await expect(page).toHaveURL(/\/account\?next=%2Fplanner$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
 });
 
 test("packing and usage APIs cannot create or use an anonymous workspace session", async ({ page }) => {
@@ -78,7 +78,7 @@ test("packing and usage APIs cannot create or use an anonymous workspace session
 
 test("legacy free-entry route sends visitors through the access screen", async ({ page }) => {
   await page.goto("/start");
-  await expect(page).toHaveURL(/\/account\?entry=free&next=%2Fplanner$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
   await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toBeVisible();
 });
 
@@ -89,7 +89,7 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await expect(page).toHaveURL(/\/planner$/);
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
-  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: /Cotizaciones|Quotes/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
@@ -97,17 +97,16 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await page.setViewportSize({ width: 390, height: 844 });
   const menuToggle = page.locator(".mobile-nav > summary");
   await expect(menuToggle).toBeVisible();
-  await expect(page.locator("#primary-navigation-mobile")).toBeHidden();
+  await expect(page.locator(".mobile-nav-panel")).toBeHidden();
   await menuToggle.click();
   await expect(page.locator(".mobile-nav")).toHaveAttribute("open", "");
-  await expect(page.locator("#primary-navigation-mobile")).toBeVisible();
+  await expect(page.locator(".mobile-nav-panel")).toBeVisible();
   const actions = page.locator(".planner-heading-actions");
   await expect(actions).toHaveCSS("display", "grid");
   expect(await actions.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await actions.evaluate((element) => element.clientWidth));
-  await page.getByRole("link", { name: /Guías|Guides/i }).click();
-  await expect(page).toHaveURL(/\/guides$/);
-  await expect(page.locator(".mobile-nav")).not.toHaveAttribute("open", "");
   await page.goto("/");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/guides");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -142,7 +141,7 @@ test("workspace navigation is present while account status is loading", async ({
   await page.goto("/planner");
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible({ timeout: 750 });
-  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toBeVisible({ timeout: 750 });
+  await expect(nav.getByRole("link", { name: /Guías|Guides/i })).toHaveCount(0);
 });
 
 test("guest dashboard gives a clear first action and fits mobile width", async ({ page }) => {
@@ -198,8 +197,7 @@ test("account registration stays pending until the email code is verified", asyn
     await route.fulfill({ status: 400, json: { error: "INVALID_VERIFICATION_CODE" } });
   });
 
-  await page.goto("/account?entry=free&next=%2Fplanner");
-  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+  await page.goto("/login?register=1&next=%2Fplanner");
   await page.getByLabel("Correo electrónico").fill("new-user@example.test");
   await page.getByLabel("Contraseña").fill("long-test-password-2026");
   await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
@@ -226,7 +224,7 @@ test("password recovery is generic and returns the user to the signed-in app", a
   let authenticated = false;
   await page.route("**/api/auth", async (route) => {
     if (route.request().method() === "GET") {
-      await route.fulfill({ json: { configured: true, user: authenticated ? { id: "recovered-user", email: "recover@example.test" } : null, guestActive: false } });
+      await route.fulfill({ json: { configured: true, user: authenticated ? { id: "recovered-user", email: "recover@example.test" } : null, guestActive: !authenticated } });
       return;
     }
     const body = route.request().postDataJSON() as { action?: string };
@@ -243,7 +241,10 @@ test("password recovery is generic and returns the user to the signed-in app", a
     desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
   } }));
 
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
   await page.goto("/account");
+  await page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).click();
   await page.getByLabel("Correo electrónico").fill("recover@example.test");
   await page.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
   await expect(page.getByText("Si existe una cuenta con ese correo, enviaremos un código de recuperación.")).toBeVisible();
@@ -275,6 +276,8 @@ test("a signed-in buyer stays in the app if checkout cannot start", async ({ pag
   await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [{ id: "desktop-test", billingType: "onetime", price: 49900, currency: "USD" }] } }));
   await page.route("**/api/billing/checkout", (route) => route.fulfill({ status: 503, json: { error: "CHECKOUT_UNAVAILABLE" } }));
 
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
   await page.goto("/account?buy=desktop&units=1");
   await page.getByRole("button", { name: /Ya tengo cuenta|I already have an account/i }).click();
   await page.getByLabel(/Correo electrónico|Email address/i).fill("buyer@example.test");
@@ -304,6 +307,8 @@ test("an existing account reviews its selected plan before starting checkout", a
   });
   await page.route("https://checkout.creem.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Checkout test</title>" }));
 
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
   await page.goto("/account?buy=web_pro");
   await expect(page.getByText(/Web Pro · suscripción mensual|Web Pro · monthly subscription/i)).toBeVisible();
   await expect(page.getByText(/14[.,]99/)).toBeVisible();
@@ -314,42 +319,21 @@ test("an existing account reviews its selected plan before starting checkout", a
   expect(checkoutCalls).toBe(1);
 });
 
-test("returning from a paid checkout refreshes the active account plan", async ({ page }) => {
-  let paymentConfirmed = false;
-  let accessReads = 0;
-  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: { id: "user-test", email: "buyer@example.test" }, guestActive: false } }));
-  await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [] } }));
-  await page.route("**/api/billing/access", (route) => {
-    accessReads += 1;
-    return route.fulfill({ json: {
-      plan: paymentConfirmed ? "web_pro" : "free",
-      webProActive: paymentConfirmed,
-      currentPeriodEnd: paymentConfirmed ? "2027-01-11T00:00:00.000Z" : null,
-      cloudProjects: 0,
-      cloudProjectLimit: paymentConfirmed ? 200 : 10,
-      desktopInstallations: 0,
-      desktopDevicesUsed: 0,
-      adsEnabled: !paymentConfirmed,
-    } });
-  });
-  await page.route("**/api/billing/order-status", async (route) => {
-    paymentConfirmed = true;
-    await route.fulfill({ json: { status: "paid" } });
-  });
-
+test("returning from checkout without a session is sent to sign in", async ({ page }) => {
   await page.goto("/pricing?checkout=returned&order=order-test");
-  await expect(page.getByText("Web Pro", { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/Pago confirmado|Payment confirmed/i)).toBeVisible();
-  await expect(page).toHaveURL(/\/account$/);
-  expect(accessReads).toBeGreaterThanOrEqual(2);
+  await expect(page.getByText(/Inicia sesión con la cuenta usada en la compra|Sign in with the account used for your purchase/i)).toBeVisible();
+  const signIn = page.getByRole("status").getByRole("link", { name: /^Iniciar sesión$|^Sign in$/i });
+  await expect(signIn).toHaveAttribute("href", /\/login\?checkout=returned&order=order-test/);
 });
 
 test("a guest can switch to sign in or account creation from the account area", async ({ page }) => {
   await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: /Sesión de invitado activa|Guest session active/i })).toBeVisible();
   await page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).click();
-  await expect(page.getByRole("heading", { name: /^Iniciar sesión\.|^Sign in\.$/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Entra a CBM\.|Sign in to CBM\./i })).toBeVisible();
   await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
   await page.getByRole("button", { name: /Volver al acceso de invitado|Back to guest access/i }).click();
   await page.getByRole("button", { name: /^Crear cuenta$|^Create account$/i }).click();

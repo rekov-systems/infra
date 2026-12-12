@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "実験的な時間制限付き検索です。結果はヒューリスティックで、全体最適を証明するものではなく、他のプランナーとの同等性も未検証です。",
   "planner.freightWeightRequired": "運賃を見積もれません。配置したすべての品目の単位重量を入力してください。",
   "warn.verify.loadingAccess": "先に積載した荷物が、同じ通路で後から積載する荷物のドアからの経路をふさいでいます。積載順を確認してください。",
-  "warn.verify.doorOpening": "配置した向きが、指定されたドアの有効開口寸法を超えています。"
+  "warn.verify.doorOpening": "配置した向きが、指定されたドアの有効開口寸法を超えています。",
+  "home.ctaFree": "無料で試す"
 }

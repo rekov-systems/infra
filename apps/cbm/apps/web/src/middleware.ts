@@ -3,9 +3,10 @@ import { GUEST_SESSION_COOKIE, SESSION_COOKIE, isGuestSessionId } from "@/lib/se
 
 const APP_ROUTES = [
   "/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba",
-  "/dashboard", "/transport", "/tools", "/desktop", "/guides",
+  "/dashboard", "/transport", "/tools", "/desktop", "/account",
 ];
-const ACCOUNT_ROUTES = ["/account", "/legal", "/disclaimer"];
+const ACCESS_ROUTES = ["/login"];
+const MARKETING_ROUTES = ["/", "/pricing", "/guides", "/articles", "/about-us", "/contact", "/sales", "/info", "/ai", "/logistics", "/languages"];
 
 function isWithin(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -48,33 +49,58 @@ export async function middleware(request: NextRequest) {
   const hasWorkspaceSession = guestSession || accountSession;
   const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix))
     && !isWithin(pathname, "/planner/share");
-  const publicShareRoute = isWithin(pathname, "/planner/share");
+  const accessRoute = ACCESS_ROUTES.some((prefix) => isWithin(pathname, prefix));
+
+  if (pathname === "/register" || pathname === "/sign-in" || pathname === "/sign-up") {
+    const destination = new URL("/login", request.url);
+    if (pathname !== "/sign-in") destination.searchParams.set("register", "1");
+    request.nextUrl.searchParams.forEach((value, key) => destination.searchParams.set(key, value));
+    return NextResponse.redirect(destination);
+  }
 
   if (pathname === "/start") {
-    const destination = hasWorkspaceSession ? "/dashboard" : "/account?entry=free&next=%2Fplanner";
+    const destination = hasWorkspaceSession ? "/dashboard" : "/login?next=%2Fplanner";
     return NextResponse.redirect(new URL(destination, request.url));
   }
 
   if (appRoute && !hasWorkspaceSession) {
     const intendedPath = `${pathname}${search}`;
-    const accessUrl = new URL("/account", request.url);
+    const accessUrl = new URL("/login", request.url);
     accessUrl.searchParams.set("next", safeInternalPath(intendedPath) ? intendedPath : "/dashboard");
+    for (const key of ["buy", "units", "checkout", "order", "register"]) {
+      const value = request.nextUrl.searchParams.get(key);
+      if (value) accessUrl.searchParams.set(key, value);
+    }
+    if (accountCookiePresent) accessUrl.searchParams.set("session", "refresh");
     return NextResponse.redirect(accessUrl);
   }
 
-  // Marketing and the storefront are the public front door. Once a visitor
-  // chose guest mode or signed in, keep them in the application. Account,
-  // legal, and shared-plan pages remain available from the app.
-  const accountPage = ACCOUNT_ROUTES.some((prefix) => isWithin(pathname, prefix));
-  if (accountCookiePresent && !accountSession && !guestSession && !accountPage && !publicShareRoute) {
-    const accessUrl = new URL("/account", request.url);
+  const purchaseFlow = request.nextUrl.searchParams.has("buy");
+  if (hasWorkspaceSession && accessRoute && !purchaseFlow) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+  if (accountSession && accessRoute && purchaseFlow) {
+    const destination = new URL("/account", request.url);
+    request.nextUrl.searchParams.forEach((value, key) => destination.searchParams.set(key, value));
+    return NextResponse.redirect(destination);
+  }
+
+  if (accountCookiePresent && !accountSession && !guestSession && !appRoute && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
+    const accessUrl = new URL("/login", request.url);
     accessUrl.searchParams.set("session", "refresh");
     return NextResponse.redirect(accessUrl);
   }
-  if (hasWorkspaceSession && !appRoute && !accountPage && !publicShareRoute && pathname !== "/") {
+
+  if (hasWorkspaceSession && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
-  if (hasWorkspaceSession && pathname === "/") return NextResponse.redirect(new URL("/dashboard", request.url));
+
+  if (accountCookiePresent && !accountSession && !guestSession && appRoute) {
+    const accessUrl = new URL("/login", request.url);
+    accessUrl.searchParams.set("next", safeInternalPath(`${pathname}${search}`) ? `${pathname}${search}` : "/dashboard");
+    accessUrl.searchParams.set("session", "refresh");
+    return NextResponse.redirect(accessUrl);
+  }
 
   return NextResponse.next();
 }

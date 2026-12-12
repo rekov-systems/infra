@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Experimentelle begrenzte Suche. Das Ergebnis ist heuristisch, beweist kein globales Optimum und wurde noch nicht auf Ergebnisgleichheit mit anderen Planern geprüft.",
   "planner.freightWeightRequired": "Frachtkostenschätzung nicht verfügbar: Geben Sie das Stückgewicht aller platzierten Artikel ein.",
   "warn.verify.loadingAccess": "Eine zuvor geladene Einheit versperrt einer später geladenen Einheit im selben Gang den Weg von der Ladetür. Prüfen Sie die Ladereihenfolge.",
-  "warn.verify.doorOpening": "Die platzierte Ausrichtung überschreitet die angegebene lichte Türöffnung."
+  "warn.verify.doorOpening": "Die platzierte Ausrichtung überschreitet die angegebene lichte Türöffnung.",
+  "home.ctaFree": "Kostenlos ausprobieren"
 }

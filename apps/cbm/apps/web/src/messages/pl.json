@@ -1065,5 +1065,6 @@
   "methodHint.maxVolumeV2": "Eksperymentalne wyszukiwanie z limitem. Wynik jest heurystyczny, nie dowodzi globalnego optimum i nie został jeszcze porównany z innymi planerami.",
   "planner.freightWeightRequired": "Szacunek kosztu frachtu jest niedostępny: podaj wagę jednostkową każdego umieszczonego produktu.",
   "warn.verify.loadingAccess": "Jednostka załadowana wcześniej blokuje w tym samym pasie drogę od drzwi jednostce ładowanej później. Sprawdź kolejność załadunku.",
-  "warn.verify.doorOpening": "Ułożona orientacja przekracza zadany prześwit drzwi."
+  "warn.verify.doorOpening": "Ułożona orientacja przekracza zadany prześwit drzwi.",
+  "home.ctaFree": "Wypróbuj bezpłatnie"
 }
