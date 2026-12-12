@@ -97,11 +97,12 @@ jobs:
             exit 1
           fi
           printf 'Reclaimable, private CBM pnpm build cache records:\n%s\n' "$matching_caches"
-          # BuildKit's description filter uses a substring match. All pnpm cache
-          # commands in this Dockerfile are CBM web install/build layers.
-          sudo docker buildx prune --force --verbose \
+          # Only private pnpm cache records belong to CBM's install/build layers.
+          # Keep no age cutoff: a failed deploy can exhaust disk while its cache
+          # is still recent, and no other deployment can be using this cache here.
+          sudo docker buildx prune --all --force --verbose \
             --filter 'description~=pnpm' \
-            --filter 'until=1m'
+            --filter 'shared=false'
 
           # Remove only unreferenced image tags from CBM's own image namespace.
           # Keep every image used by a container and all explicit rollback tags.
