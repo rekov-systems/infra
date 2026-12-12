@@ -155,7 +155,9 @@ jobs:
               echo "--- Stalwart container/network ---"
               sudo docker inspect --format "status={{.State.Status}} health={{.State.Health.Status}} networks={{json .NetworkSettings.Networks}}" rekov-stalwart-oci
               echo "--- Mail port 8080 from ChatterMate container ---"
-              sudo docker exec chattermate-backend-1 python -c "import urllib.request; print(urllib.request.urlopen(\"http://rekov-stalwart-oci:8080/healthz/live\", timeout=5).status)" 2>&1'
+              sudo docker exec chattermate-backend-1 python -c "import urllib.request; print(urllib.request.urlopen(\"http://rekov-stalwart-oci:8080/webmail/\", timeout=5).status)" 2>&1
+              echo "--- Stalwart logs ---"
+              sudo docker logs --tail 80 rekov-stalwart-oci 2>&1'
 
       - name: Verify webmail, MX, mail TLS, and outbound SMTP availability
         run: |
