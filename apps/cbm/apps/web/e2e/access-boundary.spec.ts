@@ -120,6 +120,36 @@ test("a desktop purchase requires an account and never offers guest access", asy
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
 });
 
+test("a signed-in buyer stays in the app if checkout cannot start", async ({ page }) => {
+  let authenticated = false;
+  await page.route("**/api/auth", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { configured: true, user: authenticated ? { id: "buyer-test", email: "buyer@example.test" } : null, guestActive: false } });
+      return;
+    }
+    authenticated = true;
+    await route.fulfill({ json: { user: { id: "buyer-test", email: "buyer@example.test" } } });
+  });
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, cloudProjects: 0, cloudProjectLimit: 10,
+    desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+  await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [{ id: "desktop-test", billingType: "onetime", price: 49900, currency: "USD" }] } }));
+  await page.route("**/api/billing/checkout", (route) => route.fulfill({ status: 503, json: { error: "CHECKOUT_UNAVAILABLE" } }));
+
+  await page.goto("/account?buy=desktop&units=1");
+  await page.getByRole("button", { name: /Ya tengo cuenta|I already have an account/i }).click();
+  await page.getByLabel(/Correo electrónico|Email address/i).fill("buyer@example.test");
+  await page.getByLabel(/Contraseña|Password/i).fill("correct-horse-battery-staple");
+  await page.getByRole("button", { name: /Iniciar sesión|Sign in/i }).first().click();
+
+  await expect(page.getByText(/No se pudo abrir el pago seguro|Could not open secure checkout/i)).toBeVisible();
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+});
+
 test("returning from a paid checkout refreshes the active account plan", async ({ page }) => {
   let paymentConfirmed = false;
   let accessReads = 0;

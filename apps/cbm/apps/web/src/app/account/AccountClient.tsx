@@ -166,15 +166,17 @@ export function AccountClient() {
       setGuestAccountMode("none");
       setVerifyingEmail(false); setVerificationCode("");
       await refreshAccess();
+      // Update the shared shell as soon as authentication succeeds. Checkout
+      // can fail or be unavailable, but that must not leave a signed-in buyer
+      // looking at the public marketing navigation.
+      window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
       const returnParams = new URLSearchParams(window.location.search);
       if (returnParams.get("checkout") === "returned") {
-        window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
         await reconcileCheckout(returnParams.get("order") ?? "");
         return;
       }
       if (purchase) await startCheckout(result.user, purchase, units);
       else {
-        window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
         const nextPath = new URLSearchParams(window.location.search).get("next");
         router.replace(safeNextPath(nextPath) ?? "/dashboard");
       }
