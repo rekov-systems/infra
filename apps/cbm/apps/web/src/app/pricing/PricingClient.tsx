@@ -119,6 +119,11 @@ export default function PricingClient() {
         <h2 className="mt-8 text-2xl font-semibold tracking-tight">CBM Desktop</h2>
         <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Licencia permanente para 1 computador. Cada computador adicional requiere su propia licencia." : "A permanent license for one computer. Each additional computer needs its own license."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por computador" : "per computer"}</span></p>
+        <ul className="mt-6 space-y-3 border-t border-slate-800 pt-5 text-sm text-slate-200">
+          <li>{es ? "Instaladores para Windows y Linux" : "Installers for Windows and Linux"}</li>
+          <li>{es ? "Un computador por cada licencia" : "One computer per license"}</li>
+          <li>{es ? "Descargas disponibles en tu cuenta después de la compra" : "Downloads available in your account after purchase"}</li>
+        </ul>
         <label htmlFor="desktop-units" className="mt-6 text-sm text-slate-300">{es ? "Cantidad de computadores" : "Number of computers"}</label>
         <div className="mt-2 flex items-center gap-3">
           <button type="button" aria-label={es ? "Quitar un computador" : "Remove one computer"} disabled={units <= 1} onClick={() => setUnits((value) => Math.max(1, value - 1))} className="grid h-10 w-10 place-items-center border border-slate-700 text-lg hover:border-lime-300 disabled:opacity-40">−</button>

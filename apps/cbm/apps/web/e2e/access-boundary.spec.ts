@@ -10,6 +10,9 @@ test("marketing home stays separate from the workspace and presents the plans", 
   await expect(page.getByText("Web · Free", { exact: true })).toBeVisible();
   await expect(page.getByText("Web · Pro", { exact: true })).toBeVisible();
   await expect(page.getByText(/Desktop · (Pago único|One-time payment)/i)).toBeVisible();
+  await expect(page.getByText(/5 planificaciones y 1 optimización avanzada al día|5 plans and 1 advanced optimization per day/i)).toBeVisible();
+  await expect(page.getByText(/Hasta 200 proyectos sincronizados|Up to 200 synced projects/i)).toBeVisible();
+  await expect(page.getByText(/Instaladores para Windows y Linux|Installers for Windows and Linux/i)).toBeVisible();
 });
 
 test("public marketing navigation renders without waiting for account status", async ({ page }) => {
@@ -124,6 +127,45 @@ test("a desktop purchase requires an account and never offers guest access", asy
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
+});
+
+test("account registration stays pending until the email code is verified", async ({ page }) => {
+  let lastAction = "";
+  await page.route("**/api/auth", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { configured: true, user: null, guestActive: false } });
+      return;
+    }
+    const body = route.request().postDataJSON() as { action?: string };
+    lastAction = body.action ?? "";
+    if (lastAction === "register") {
+      await route.fulfill({ status: 202, json: { verificationRequired: true, email: "new-user@example.test" } });
+      return;
+    }
+    await route.fulfill({ status: 400, json: { error: "INVALID_VERIFICATION_CODE" } });
+  });
+
+  await page.goto("/account?entry=free&next=%2Fplanner");
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+  await page.getByLabel("Correo electrónico").fill("new-user@example.test");
+  await page.getByLabel("Contraseña").fill("long-test-password-2026");
+  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+
+  await expect(page.getByLabel("Código de verificación")).toBeVisible();
+  await expect(page.getByText("Te enviamos un código. Revisa tu correo e ingrésalo para activar la cuenta.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar como invitado/i })).toHaveCount(0);
+  expect(lastAction).toBe("register");
+  expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "cbm_session" }),
+  ]));
+
+  await page.getByLabel("Código de verificación").fill("123456");
+  await page.getByRole("button", { name: "Verificar correo" }).click();
+  await expect(page.getByText("El código no es válido o venció. Solicita uno nuevo.")).toBeVisible();
+  expect(lastAction).toBe("verify");
+  expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "cbm_session" }),
+  ]));
 });
 
 test("a signed-in buyer stays in the app if checkout cannot start", async ({ page }) => {
