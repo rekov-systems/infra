@@ -31,9 +31,12 @@ test("free access passes through the access screen and persists a guest session"
   await page.goto("/");
   await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
   await expect(page).toHaveURL(/\/account\?entry=free&next=%2Fplanner/);
-  await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const guestEntry = page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i });
+  await expect(guestEntry).toBeVisible();
+  expect((await guestEntry.boundingBox())?.y ?? Infinity).toBeLessThan(844);
 
-  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await guestEntry.click();
   await expect(page).toHaveURL(/\/planner$/, { timeout: 30_000 });
   await expect.poll(async () => page.context().cookies()).toEqual(expect.arrayContaining([
     expect.objectContaining({ name: "cbm_guest", httpOnly: true }),
@@ -56,13 +59,13 @@ test("private app routes require guest or account access", async ({ page }) => {
 test("legacy free-entry route sends visitors through the access screen", async ({ page }) => {
   await page.goto("/start");
   await expect(page).toHaveURL(/\/account\?entry=free&next=%2Fplanner$/);
-  await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toBeVisible();
 });
 
 test("guest session opens a focused app navigation and keeps marketing out of the workspace", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
-  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i }).click();
   await expect(page).toHaveURL(/\/planner$/);
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
@@ -105,7 +108,7 @@ test("a guest cannot reopen storefront pricing and can start an account-bound pu
   await page.getByRole("link", { name: /Ver licencia Desktop|View Desktop license/i }).click();
   await expect(page).toHaveURL(/\/account\?buy=desktop&units=1$/);
   await expect(page.getByText(/CBM Desktop · licencia permanente|CBM Desktop · permanent license/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
 });
 
@@ -125,7 +128,7 @@ test("workspace navigation is present while account status is loading", async ({
 test("guest dashboard gives a clear first action and fits mobile width", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
-  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i }).click();
   await expect(page).toHaveURL(/\/planner$/);
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: /Tus planes de carga|Your cargo plans/i })).toBeVisible();
@@ -140,7 +143,7 @@ test("guest dashboard gives a clear first action and fits mobile width", async (
 test("Adsterra tags are served from a real publisher-origin document", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
-  await page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i }).click();
+  await page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i }).click();
   await expect(page).toHaveURL(/\/planner$/);
   const frame = await page.request.get("/ad-frame/leaderboard.html");
   expect(frame.status()).toBe(200);
@@ -155,7 +158,7 @@ test("Adsterra tags are served from a real publisher-origin document", async ({ 
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();
-  await expect(page.getByRole("button", { name: /Continuar como invitado|Continue as a guest/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i })).toBeVisible();
 });
 
