@@ -156,6 +156,8 @@ jobs:
               sudo docker inspect --format "status={{.State.Status}} health={{.State.Health.Status}} networks={{json .NetworkSettings.Networks}}" rekov-stalwart-oci
               echo "--- Mail port 8080 from ChatterMate container ---"
               sudo docker exec chattermate-backend-1 python -c "import urllib.request; print(urllib.request.urlopen(\"http://rekov-stalwart-oci:8080/webmail/\", timeout=5).status)" 2>&1
+              echo "--- Mail port 443 with mail.rekov.co SNI ---"
+              sudo docker exec chattermate-backend-1 python -c "import socket,ssl; s=socket.create_connection((\"rekov-stalwart-oci\",443),timeout=5); t=ssl.create_default_context().wrap_socket(s,server_hostname=\"mail.rekov.co\"); t.sendall(b\"GET /webmail/ HTTP/1.1\\r\\nHost: mail.rekov.co\\r\\nConnection: close\\r\\n\\r\\n\"); print(t.recv(300).decode(errors=\"replace\"))" 2>&1
               echo "--- Stalwart logs ---"
               sudo docker logs --tail 80 rekov-stalwart-oci 2>&1'
 
