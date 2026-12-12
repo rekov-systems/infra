@@ -21,6 +21,23 @@ host="cbm.rekov.co"
 proxy_target="rekov-cbm-web:3000"
 [[ "$target" == staging ]] && host=staging.cbm.rekov.co && proxy_target=rekov-cbm-web-staging:3000
 
+prune_inactive_cbm_images() {
+  local tag image_id active_id active
+  local active_ids=()
+  mapfile -t active_ids < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+  while read -r tag image_id; do
+    [[ "$tag" == rekov/cbm:rollback-* || "$tag" == "rekov/cbm:$release_id" ]] && continue
+    active=false
+    for active_id in "${active_ids[@]}"; do
+      if [[ "$image_id" == "$active_id" ]]; then active=true; break; fi
+    done
+    [[ "$active" == true ]] && continue
+    echo "Removing unused CBM release image tag $tag"
+    docker image rm "$tag"
+  done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk '$1 ~ /^rekov\/cbm:/')
+}
+
+prune_inactive_cbm_images
 install -d -o root -g root -m 0750 "$root/releases"
 rm -rf "$release"
 install -d -o root -g root -m 0750 "$release"
@@ -85,22 +102,6 @@ fi
 
 cd "$release"
 docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" config --quiet
-prune_inactive_cbm_images() {
-  local tag image_id active_id active
-  local active_ids=()
-  mapfile -t active_ids < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
-  while read -r tag image_id; do
-    [[ "$tag" == rekov/cbm:rollback-* || "$tag" == "rekov/cbm:$release_id" ]] && continue
-    active=false
-    for active_id in "${active_ids[@]}"; do
-      if [[ "$image_id" == "$active_id" ]]; then active=true; break; fi
-    done
-    [[ "$active" == true ]] && continue
-    echo "Removing unused CBM release image tag $tag"
-    docker image rm "$tag"
-  done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk '$1 ~ /^rekov\/cbm:/')
-}
-prune_inactive_cbm_images
 if [[ -f "$image_archive" ]]; then
   docker load --input "$image_archive"
   rm -f "$image_archive"
