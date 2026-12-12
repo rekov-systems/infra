@@ -112,6 +112,7 @@ block = marker + "\n" + host + ''' {
   }
   reverse_proxy https://rekov-stalwart-oci:443 {
     transport http {
+      versions 1.1
       tls_server_name mail.rekov.co
     }
   }
