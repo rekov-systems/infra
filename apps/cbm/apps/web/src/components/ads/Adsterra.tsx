@@ -39,7 +39,8 @@ function AdFrame({ format }: { format: Format }) {
       if (event.source !== frame?.contentWindow || event.data?.type !== "cbm-ad-state") return;
       setReady(event.data.filled === true);
     };
-    const timeout = window.setTimeout(() => setReady(false), 12_000);
+    // The isolated provider document reports its result after up to 20 s.
+    const timeout = window.setTimeout(() => setReady(false), 22_000);
     window.addEventListener("message", onMessage);
     return () => { window.clearTimeout(timeout); window.removeEventListener("message", onMessage); };
   }, [format]);
