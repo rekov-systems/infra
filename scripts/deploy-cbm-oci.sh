@@ -85,6 +85,22 @@ fi
 
 cd "$release"
 docker compose -p "$compose_project" --env-file "$env_file" -f "$compose_file" config --quiet
+prune_inactive_cbm_images() {
+  local tag image_id active_id active
+  local active_ids=()
+  mapfile -t active_ids < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+  while read -r tag image_id; do
+    [[ "$tag" == rekov/cbm:rollback-* || "$tag" == "rekov/cbm:$release_id" ]] && continue
+    active=false
+    for active_id in "${active_ids[@]}"; do
+      if [[ "$image_id" == "$active_id" ]]; then active=true; break; fi
+    done
+    [[ "$active" == true ]] && continue
+    echo "Removing unused CBM release image tag $tag"
+    docker image rm "$tag"
+  done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk '$1 ~ /^rekov\/cbm:/')
+}
+prune_inactive_cbm_images
 if [[ -f "$image_archive" ]]; then
   docker load --input "$image_archive"
   rm -f "$image_archive"
