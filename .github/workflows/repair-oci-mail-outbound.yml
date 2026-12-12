@@ -152,11 +152,14 @@ jobs:
           PY
           )"
             body="$(jq -cn --arg content "$spf_updated" '{content:$content,ttl:1}')"
-            curl --fail --silent --show-error --request PATCH \
+            response="$(curl --silent --show-error --request PATCH \
               --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               --header 'Content-Type: application/json' --data "$body" \
-              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$spf_id" \
-              | jq -e '.success == true' >/dev/null
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$spf_id")"
+            if [[ "$(jq -r '.success' <<<"$response")" != true ]]; then
+              jq -c '{errors,messages}' <<<"$response" >&2
+              exit 1
+            fi
           fi
 
           sender_list="$RUNNER_TEMP/oci-senders.json"
