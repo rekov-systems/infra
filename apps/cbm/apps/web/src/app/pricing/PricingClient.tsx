@@ -12,6 +12,7 @@ export default function PricingClient() {
   const { locale, t } = useLocale();
   const es = locale.startsWith("es");
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
   const [guestActive, setGuestActive] = useState(false);
@@ -20,14 +21,16 @@ export default function PricingClient() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
+    setProductsLoading(true);
     const returnedFromCheckout = new URLSearchParams(window.location.search).get("checkout") === "returned";
     const returnedOrderRef = new URLSearchParams(window.location.search).get("order") ?? "";
     if (returnedFromCheckout) setNotice(es ? "Estamos confirmando tu pago…" : "Confirming your payment…");
     fetch("/api/billing/products", { cache: "no-store" }).then(async (response) => {
-      if (!response.ok) return;
-      const data = await response.json();
+      if (!response.ok) throw new Error("PRODUCT_CATALOG_UNAVAILABLE");
+      return response.json() as Promise<{ products?: Product[] }>;
+    }).then((data) => {
       if (Array.isArray(data.products)) setProducts(data.products);
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => setProductsLoading(false));
     fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
       const data = await response.json() as { configured?: boolean; user?: Account | null; guestActive?: boolean };
       setAccount(data.user ?? null);
@@ -111,7 +114,7 @@ export default function PricingClient() {
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Sin anuncios" : "No ads"}</li><li>{es ? "Hasta 200 proyectos sincronizados" : "Up to 200 synced projects"}</li><li>{es ? "Planificación y optimización sin límite diario" : "No daily planning or optimization limit"}</li>
         </ul>
-        {webProduct ? (access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="mt-auto w-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-900 transition hover:border-slate-900">{es ? "Administrar plan" : "Manage plan"}</button> : account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Elegir Web Pro" : "Choose Web Pro")}</button> : <Link href="/login?buy=web_pro" className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Elegir Web Pro" : "Choose Web Pro"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-700">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
+        {webProduct ? (access?.webProActive ? <button type="button" disabled={busy} onClick={() => void manageSubscription()} className="mt-auto w-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-900 transition hover:border-slate-900">{es ? "Administrar plan" : "Manage plan"}</button> : account ? <button type="button" disabled={busy} onClick={() => void checkout(webProduct)} className="mt-auto w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Elegir Web Pro" : "Choose Web Pro")}</button> : <Link href="/login?buy=web_pro" className="mt-auto block w-full bg-slate-950 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-emerald-800">{es ? "Elegir Web Pro" : "Choose Web Pro"}</Link>) : productsLoading ? <p role="status" className="mt-auto pt-6 text-sm text-slate-500">{es ? "Consultando el plan…" : "Checking plan…"}</p> : <p role="alert" className="mt-auto pt-6 text-sm text-amber-700">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
 
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">
@@ -132,7 +135,7 @@ export default function PricingClient() {
           <span className="ml-auto text-sm font-semibold text-lime-300">{displayPrice(desktopProduct, 49900, units)}</span>
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-400">{es ? "Pago único. Sin renovación mensual." : "One-time payment. No monthly renewal."}</p>
-        {desktopProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(desktopProduct, units)} className="mt-auto w-full bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Comprar CBM Desktop" : "Buy CBM Desktop")}</button> : <Link href={`/login?buy=desktop&units=${units}`} className="mt-auto block w-full bg-lime-300 px-5 py-3 text-center text-sm font-semibold text-slate-950">{es ? "Comprar CBM Desktop" : "Buy CBM Desktop"}</Link>) : <p className="mt-auto pt-6 text-sm text-amber-200">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
+        {desktopProduct ? (account ? <button type="button" disabled={busy} onClick={() => void checkout(desktopProduct, units)} className="mt-auto w-full bg-lime-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-lime-200 disabled:cursor-wait disabled:opacity-60">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Comprar CBM Desktop" : "Buy CBM Desktop")}</button> : <Link href={`/login?buy=desktop&units=${units}`} className="mt-auto block w-full bg-lime-300 px-5 py-3 text-center text-sm font-semibold text-slate-950">{es ? "Comprar CBM Desktop" : "Buy CBM Desktop"}</Link>) : productsLoading ? <p role="status" className="mt-auto pt-6 text-sm text-lime-200">{es ? "Consultando el plan…" : "Checking plan…"}</p> : <p role="alert" className="mt-auto pt-6 text-sm text-amber-200">{es ? "No se pudo cargar este plan." : "This plan could not be loaded."}</p>}
       </article>
     </section>
 

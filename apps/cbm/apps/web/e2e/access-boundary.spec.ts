@@ -15,6 +15,21 @@ test("marketing home stays separate from the workspace and presents the plans", 
   await expect(page.getByText(/Instaladores para Windows y Linux|Installers for Windows and Linux/i)).toBeVisible();
 });
 
+test("pricing shows a loading state while the current products are fetched", async ({ page }) => {
+  await page.route("**/api/billing/products", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.fulfill({ json: { products: [
+      { id: "web-pro-test", name: "CBM Web Pro", price: 1499, currency: "USD", billingType: "recurring", billingPeriod: "every-month" },
+      { id: "desktop-test", name: "CBM Desktop", price: 49900, currency: "USD", billingType: "onetime", billingPeriod: "once" },
+    ] } });
+  });
+  await page.goto("/pricing");
+  await expect(page.getByRole("status").filter({ hasText: /Consultando el plan|Checking plan/i })).toHaveCount(2);
+  await expect(page.getByText(/No se pudo cargar este plan|This plan could not be loaded/i)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Elegir Web Pro|Choose Web Pro/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Comprar CBM Desktop|Buy CBM Desktop/i })).toBeVisible();
+});
+
 test("public marketing navigation renders without waiting for account status", async ({ page }) => {
   await page.route("**/api/auth", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
