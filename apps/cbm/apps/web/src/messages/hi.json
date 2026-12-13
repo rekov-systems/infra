@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "मालभाड़े का अनुमान उपलब्ध नहीं है: रखी गई हर वस्तु का इकाई वजन जोड़ें।",
   "warn.verify.loadingAccess": "पहले लोड की गई इकाई उसी गलियारे में बाद में लोड होने वाली इकाई का दरवाज़े से रास्ता रोकती है। लोडिंग क्रम जाँचें।",
   "warn.verify.doorOpening": "रखी गई दिशा घोषित दरवाज़े की खुली जगह से बड़ी है।",
-  "home.ctaFree": "मुफ़्त में आज़माएँ"
+  "home.ctaFree": "मुफ़्त में आज़माएँ",
+  "dashboard.heroTitle": "आपकी कार्गो लोडिंग योजनाएँ।",
+  "dashboard.heroGuestNote": "आपकी योजनाएँ इस डिवाइस पर सेव होती हैं। नई योजना बनाएँ या कोई टूल खोलें।",
+  "dashboard.heroAccountNote": "सेव किया गया प्रोजेक्ट खोलें या नया लोड तैयार करें।",
+  "dashboard.freeBrowser": "CBM Free · इस ब्राउज़र में",
+  "dashboard.newPlan": "नई योजना",
+  "dashboard.createFirstPlan": "मेरी पहली योजना बनाएँ",
+  "dashboard.summaryLocalNote": "डिवाइस पर सेव योजनाएँ",
+  "dashboard.summaryCloudNote": "आपके खाते से जुड़े प्रोजेक्ट",
+  "dashboard.summaryCloudGuestNote": "डिवाइसों के बीच प्रोजेक्ट सिंक करने के लिए साइन इन करें",
+  "dashboard.summarySharedNote": "वे लिंक जिन्हें आप प्रबंधित कर सकते हैं",
+  "dashboard.freeCloudLimit": "Free में 10 क्लाउड प्रोजेक्ट मिलते हैं। 200 तक सेव करने के लिए Web Pro लें।"
 }

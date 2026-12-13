@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Szacunek kosztu frachtu jest niedostępny: podaj wagę jednostkową każdego umieszczonego produktu.",
   "warn.verify.loadingAccess": "Jednostka załadowana wcześniej blokuje w tym samym pasie drogę od drzwi jednostce ładowanej później. Sprawdź kolejność załadunku.",
   "warn.verify.doorOpening": "Ułożona orientacja przekracza zadany prześwit drzwi.",
-  "home.ctaFree": "Wypróbuj bezpłatnie"
+  "home.ctaFree": "Wypróbuj bezpłatnie",
+  "dashboard.heroTitle": "Twoje plany załadunku.",
+  "dashboard.heroGuestNote": "Plany są zapisywane na tym urządzeniu. Utwórz nowy plan lub otwórz narzędzie.",
+  "dashboard.heroAccountNote": "Wróć do zapisanego projektu lub przygotuj nowy załadunek.",
+  "dashboard.freeBrowser": "CBM Free · w tej przeglądarce",
+  "dashboard.newPlan": "Nowy plan",
+  "dashboard.createFirstPlan": "Utwórz mój pierwszy plan",
+  "dashboard.summaryLocalNote": "Plany zapisane lokalnie",
+  "dashboard.summaryCloudNote": "Projekty powiązane z Twoim kontem",
+  "dashboard.summaryCloudGuestNote": "Zaloguj się, aby synchronizować projekty między urządzeniami",
+  "dashboard.summarySharedNote": "Linki, którymi możesz zarządzać",
+  "dashboard.freeCloudLimit": "Plan Free obejmuje 10 projektów w chmurze. Przejdź na Web Pro, aby zapisać do 200."
 }

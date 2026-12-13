@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "无法估算运费：请填写每件已装载货物的单位重量。",
   "warn.verify.loadingAccess": "先装入的货物挡住了同一通道内后续货物从装货门进入的路径。请检查装载顺序。",
   "warn.verify.doorOpening": "当前摆放方向超出设定的门净开口尺寸。",
-  "home.ctaFree": "免费试用"
+  "home.ctaFree": "免费试用",
+  "dashboard.heroTitle": "您的货物装载计划。",
+  "dashboard.heroGuestNote": "计划保存在此设备上。创建新计划或打开工具。",
+  "dashboard.heroAccountNote": "继续已保存的项目，或规划新的货物装载。",
+  "dashboard.freeBrowser": "CBM Free · 此浏览器",
+  "dashboard.newPlan": "新建计划",
+  "dashboard.createFirstPlan": "创建我的第一个计划",
+  "dashboard.summaryLocalNote": "保存在本地的计划",
+  "dashboard.summaryCloudNote": "与您账户关联的项目",
+  "dashboard.summaryCloudGuestNote": "登录后即可在不同设备间同步项目",
+  "dashboard.summarySharedNote": "您可以管理的链接",
+  "dashboard.freeCloudLimit": "Free 可保存 10 个云端项目。升级到 Web Pro 后最多可保存 200 个。"
 }

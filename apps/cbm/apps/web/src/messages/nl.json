@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Vrachtkostenschatting niet beschikbaar: voer het stukgewicht in van elk geplaatst artikel.",
   "warn.verify.loadingAccess": "Een eerder geladen eenheid blokkeert in dezelfde rij de route vanaf de laaddeur voor een later geladen eenheid. Controleer de laadvolgorde.",
   "warn.verify.doorOpening": "De geplaatste oriëntatie overschrijdt de opgegeven vrije deuropening.",
-  "home.ctaFree": "Gratis proberen"
+  "home.ctaFree": "Gratis proberen",
+  "dashboard.heroTitle": "Uw laadplannen.",
+  "dashboard.heroGuestNote": "Uw plannen worden op dit apparaat opgeslagen. Maak een nieuw plan of open een tool.",
+  "dashboard.heroAccountNote": "Ga verder met een opgeslagen project of plan een nieuwe lading.",
+  "dashboard.freeBrowser": "CBM Free · in deze browser",
+  "dashboard.newPlan": "Nieuw plan",
+  "dashboard.createFirstPlan": "Mijn eerste plan maken",
+  "dashboard.summaryLocalNote": "Lokaal opgeslagen plannen",
+  "dashboard.summaryCloudNote": "Projecten gekoppeld aan uw account",
+  "dashboard.summaryCloudGuestNote": "Log in om projecten tussen apparaten te synchroniseren",
+  "dashboard.summarySharedNote": "Links die u kunt beheren",
+  "dashboard.freeCloudLimit": "Free bevat 10 cloudprojecten. Stap over op Web Pro om er maximaal 200 op te slaan."
 }

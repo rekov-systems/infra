@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Оценка стоимости перевозки недоступна: укажите вес каждой размещённой единицы груза.",
   "warn.verify.loadingAccess": "Груз, загруженный раньше, перекрывает путь от двери грузу, который загружают позже в том же ряду. Проверьте порядок загрузки.",
   "warn.verify.doorOpening": "Размещённая ориентация превышает заданный проём двери.",
-  "home.ctaFree": "Попробовать бесплатно"
+  "home.ctaFree": "Попробовать бесплатно",
+  "dashboard.heroTitle": "Ваши планы загрузки.",
+  "dashboard.heroGuestNote": "Планы сохраняются на этом устройстве. Создайте новый план или откройте инструмент.",
+  "dashboard.heroAccountNote": "Продолжите работу с сохранённым проектом или спланируйте новую загрузку.",
+  "dashboard.freeBrowser": "CBM Free · в этом браузере",
+  "dashboard.newPlan": "Новый план",
+  "dashboard.createFirstPlan": "Создать мой первый план",
+  "dashboard.summaryLocalNote": "Планы сохранены на устройстве",
+  "dashboard.summaryCloudNote": "Проекты, связанные с вашим аккаунтом",
+  "dashboard.summaryCloudGuestNote": "Войдите, чтобы синхронизировать проекты между устройствами",
+  "dashboard.summarySharedNote": "Ссылки, которыми можно управлять",
+  "dashboard.freeCloudLimit": "В Free доступно 10 облачных проектов. Перейдите на Web Pro, чтобы сохранять до 200."
 }

@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Frachtkostenschätzung nicht verfügbar: Geben Sie das Stückgewicht aller platzierten Artikel ein.",
   "warn.verify.loadingAccess": "Eine zuvor geladene Einheit versperrt einer später geladenen Einheit im selben Gang den Weg von der Ladetür. Prüfen Sie die Ladereihenfolge.",
   "warn.verify.doorOpening": "Die platzierte Ausrichtung überschreitet die angegebene lichte Türöffnung.",
-  "home.ctaFree": "Kostenlos ausprobieren"
+  "home.ctaFree": "Kostenlos ausprobieren",
+  "dashboard.heroTitle": "Ihre Ladepläne.",
+  "dashboard.heroGuestNote": "Ihre Pläne werden auf diesem Gerät gespeichert. Erstellen Sie einen neuen Plan oder öffnen Sie ein Tool.",
+  "dashboard.heroAccountNote": "Setzen Sie ein gespeichertes Projekt fort oder planen Sie eine neue Ladung.",
+  "dashboard.freeBrowser": "CBM Free · in diesem Browser",
+  "dashboard.newPlan": "Neuer Plan",
+  "dashboard.createFirstPlan": "Meinen ersten Plan erstellen",
+  "dashboard.summaryLocalNote": "Lokal gespeicherte Pläne",
+  "dashboard.summaryCloudNote": "Mit Ihrem Konto verknüpfte Projekte",
+  "dashboard.summaryCloudGuestNote": "Melden Sie sich an, um Projekte geräteübergreifend zu synchronisieren",
+  "dashboard.summarySharedNote": "Links, die Sie verwalten können",
+  "dashboard.freeCloudLimit": "Free umfasst 10 Cloud-Projekte. Mit Web Pro können Sie bis zu 200 speichern."
 }

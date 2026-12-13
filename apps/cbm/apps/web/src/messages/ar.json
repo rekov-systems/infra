@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "تقدير تكلفة الشحن غير متاح: أدخل وزن الوحدة لكل قطعة تم وضعها.",
   "warn.verify.loadingAccess": "وحدة حُمّلت أولاً تعيق مسار وحدة تُحمّل لاحقاً من الباب في الممر نفسه. راجع ترتيب التحميل.",
   "warn.verify.doorOpening": "يتجاوز اتجاه وضع الحمولة فتحة الباب الصافية المحددة.",
-  "home.ctaFree": "جرّب مجانًا"
+  "home.ctaFree": "جرّب مجانًا",
+  "dashboard.heroTitle": "خطط تحميل الشحنات الخاصة بك.",
+  "dashboard.heroGuestNote": "تُحفظ خططك على هذا الجهاز. أنشئ خطة جديدة أو افتح إحدى الأدوات.",
+  "dashboard.heroAccountNote": "تابع مشروعًا محفوظًا أو خطط لشحنة جديدة.",
+  "dashboard.freeBrowser": "CBM Free · في هذا المتصفح",
+  "dashboard.newPlan": "خطة جديدة",
+  "dashboard.createFirstPlan": "أنشئ خطتي الأولى",
+  "dashboard.summaryLocalNote": "خطط محفوظة على الجهاز",
+  "dashboard.summaryCloudNote": "مشاريع مرتبطة بحسابك",
+  "dashboard.summaryCloudGuestNote": "سجّل الدخول لمزامنة المشاريع بين الأجهزة",
+  "dashboard.summarySharedNote": "روابط يمكنك إدارتها",
+  "dashboard.freeCloudLimit": "تتيح الخطة المجانية 10 مشاريع سحابية. انتقل إلى Web Pro لحفظ ما يصل إلى 200 مشروع."
 }

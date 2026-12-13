@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Freight estimate unavailable: add a unit weight for every placed item.",
   "warn.verify.loadingAccess": "An earlier-loaded item blocks a later item’s path from the loading door in the same lane. Review the loading sequence.",
   "warn.verify.doorOpening": "The placed orientation exceeds the declared clear door opening.",
-  "home.ctaFree": "Try it free"
+  "home.ctaFree": "Try it free",
+  "dashboard.heroTitle": "Your cargo plans.",
+  "dashboard.heroGuestNote": "Your plans are saved on this device. Start a new plan or open a tool.",
+  "dashboard.heroAccountNote": "Continue a saved project or plan a new load.",
+  "dashboard.freeBrowser": "CBM Free · this browser",
+  "dashboard.newPlan": "New plan",
+  "dashboard.createFirstPlan": "Create my first plan",
+  "dashboard.summaryLocalNote": "Plans saved locally",
+  "dashboard.summaryCloudNote": "Projects linked to your account",
+  "dashboard.summaryCloudGuestNote": "Sign in to sync projects across devices",
+  "dashboard.summarySharedNote": "Links you can manage",
+  "dashboard.freeCloudLimit": "Free allows 10 cloud projects. Upgrade to Web Pro to save up to 200."
 }

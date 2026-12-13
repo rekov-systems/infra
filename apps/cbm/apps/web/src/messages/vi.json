@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Chưa thể ước tính cước phí: hãy nhập khối lượng mỗi đơn vị cho tất cả mặt hàng đã xếp.",
   "warn.verify.loadingAccess": "Một kiện được xếp trước chặn lối từ cửa của kiện xếp sau trong cùng một lối đi. Hãy kiểm tra thứ tự xếp hàng.",
   "warn.verify.doorOpening": "Hướng đặt hàng vượt quá kích thước thông thủy của cửa đã khai báo.",
-  "home.ctaFree": "Dùng thử miễn phí"
+  "home.ctaFree": "Dùng thử miễn phí",
+  "dashboard.heroTitle": "Kế hoạch xếp hàng của bạn.",
+  "dashboard.heroGuestNote": "Kế hoạch được lưu trên thiết bị này. Tạo kế hoạch mới hoặc mở một công cụ.",
+  "dashboard.heroAccountNote": "Tiếp tục dự án đã lưu hoặc lập kế hoạch cho lô hàng mới.",
+  "dashboard.freeBrowser": "CBM Free · trên trình duyệt này",
+  "dashboard.newPlan": "Kế hoạch mới",
+  "dashboard.createFirstPlan": "Tạo kế hoạch đầu tiên",
+  "dashboard.summaryLocalNote": "Kế hoạch được lưu trên thiết bị",
+  "dashboard.summaryCloudNote": "Dự án được liên kết với tài khoản",
+  "dashboard.summaryCloudGuestNote": "Đăng nhập để đồng bộ dự án giữa các thiết bị",
+  "dashboard.summarySharedNote": "Liên kết bạn có thể quản lý",
+  "dashboard.freeCloudLimit": "Free cho phép lưu 10 dự án trên đám mây. Nâng cấp lên Web Pro để lưu tối đa 200 dự án."
 }

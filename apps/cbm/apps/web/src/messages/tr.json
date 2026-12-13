@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Navlun tahmini kullanılamıyor: yerleştirilen her ürünün birim ağırlığını girin.",
   "warn.verify.loadingAccess": "Önce yüklenen bir birim, aynı koridorda daha sonra yüklenecek birimin kapıdan geçiş yolunu kapatıyor. Yükleme sırasını gözden geçirin.",
   "warn.verify.doorOpening": "Yerleştirilen yön, belirtilen net kapı açıklığını aşıyor.",
-  "home.ctaFree": "Ücretsiz deneyin"
+  "home.ctaFree": "Ücretsiz deneyin",
+  "dashboard.heroTitle": "Yük planlarınız.",
+  "dashboard.heroGuestNote": "Planlarınız bu cihazda kaydedilir. Yeni bir plan oluşturun veya bir araç açın.",
+  "dashboard.heroAccountNote": "Kaydedilmiş bir projeye devam edin veya yeni bir yük planlayın.",
+  "dashboard.freeBrowser": "CBM Free · bu tarayıcıda",
+  "dashboard.newPlan": "Yeni plan",
+  "dashboard.createFirstPlan": "İlk planımı oluştur",
+  "dashboard.summaryLocalNote": "Cihaza kaydedilen planlar",
+  "dashboard.summaryCloudNote": "Hesabınıza bağlı projeler",
+  "dashboard.summaryCloudGuestNote": "Projeleri cihazlar arasında eşitlemek için oturum açın",
+  "dashboard.summarySharedNote": "Yönetebileceğiniz bağlantılar",
+  "dashboard.freeCloudLimit": "Free, bulutta 10 proje içerir. 200 projeye kadar kaydetmek için Web Pro’ya geçin."
 }

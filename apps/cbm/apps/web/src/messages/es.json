@@ -1066,5 +1066,16 @@
   "planner.freightWeightRequired": "Estimación de flete no disponible: añade el peso unitario de cada artículo colocado.",
   "warn.verify.loadingAccess": "Una unidad cargada antes bloquea el paso desde la puerta de otra unidad que se carga después en el mismo carril. Revisa la secuencia de carga.",
   "warn.verify.doorOpening": "La orientación colocada supera la abertura libre de puerta declarada.",
-  "home.ctaFree": "Probar gratis"
+  "home.ctaFree": "Probar gratis",
+  "dashboard.heroTitle": "Tus planes de carga.",
+  "dashboard.heroGuestNote": "Tus planes se guardan en este dispositivo. Crea uno nuevo o abre una herramienta.",
+  "dashboard.heroAccountNote": "Retoma un proyecto guardado o prepara una nueva carga.",
+  "dashboard.freeBrowser": "CBM Free · en este navegador",
+  "dashboard.newPlan": "Nuevo plan",
+  "dashboard.createFirstPlan": "Crear mi primer plan",
+  "dashboard.summaryLocalNote": "Planes guardados localmente",
+  "dashboard.summaryCloudNote": "Proyectos asociados a tu cuenta",
+  "dashboard.summaryCloudGuestNote": "Inicia sesión para sincronizar tus proyectos",
+  "dashboard.summarySharedNote": "Enlaces que puedes administrar",
+  "dashboard.freeCloudLimit": "El plan gratuito permite 10 proyectos en la nube. Pásate a Web Pro para guardar hasta 200."
 }
