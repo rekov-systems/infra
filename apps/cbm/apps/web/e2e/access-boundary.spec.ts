@@ -385,3 +385,18 @@ test("a guest can switch to sign in or account creation from the account area", 
   await expect(page.getByRole("heading", { name: /Crea tu cuenta\.|Create your account\./i })).toBeVisible();
   await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
 });
+
+test("a guest choosing a desktop license sees the account form, not the guest workspace prompt", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+
+  await page.goto("/account?buy=desktop&units=2");
+  await expect(page.getByText(/CBM Desktop · licencia permanente|CBM Desktop · permanent license/i)).toBeVisible();
+  await expect(page.getByText(/2 computadores · pago único|2 computers · one time/i)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Sesión de invitado activa|Guest session active/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Continuar a CBM|Continue to CBM/i })).toHaveCount(0);
+  await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Crear cuenta|Create account/i }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ya tengo cuenta|I already have an account/i })).toBeVisible();
+});
