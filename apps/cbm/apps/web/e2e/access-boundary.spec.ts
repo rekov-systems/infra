@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("marketing home stays separate from the workspace and presents the plans", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /De tu lista de carga a un plan claro|Turn a cargo list into a clear load plan/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Comprueba qué cabe antes de coordinar el cargue|Know what fits before loading day/i })).toBeVisible();
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Iniciar sesión|Sign in/i })).toBeVisible();
@@ -53,7 +53,7 @@ test("free access passes through the access screen and persists a guest session"
   await expect(page.getByText(/Sesión de invitado activa|Guest session active/i)).toBeVisible();
   await page.getByRole("button", { name: /Salir del modo invitado|Exit guest mode/i }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: /De tu lista de carga a un plan claro|Turn a cargo list into a clear load plan/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Comprueba qué cabe antes de coordinar el cargue|Know what fits before loading day/i })).toBeVisible();
 });
 
 test("private app routes require guest or account access", async ({ page }) => {
@@ -122,6 +122,10 @@ test("guest session opens a focused app navigation and keeps marketing out of th
   await page.goto("/guides");
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/disclaimer");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/legal/terms");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/es-blog/fcl-vs-lcl");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -274,8 +278,9 @@ test("password recovery is generic and returns the user to the signed-in app", a
   await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
 });
 
-test("a signed-in buyer stays in the app if checkout cannot start", async ({ page }) => {
+test("a buyer reviews the selection before checkout and stays in the app if checkout cannot start", async ({ page }) => {
   let authenticated = false;
+  let checkoutCalls = 0;
   await page.route("**/api/auth", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: { configured: true, user: authenticated ? { id: "buyer-test", email: "buyer@example.test" } : null, guestActive: false } });
@@ -289,7 +294,7 @@ test("a signed-in buyer stays in the app if checkout cannot start", async ({ pag
     desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
   } }));
   await page.route("**/api/billing/products", (route) => route.fulfill({ json: { products: [{ id: "desktop-test", billingType: "onetime", price: 49900, currency: "USD" }] } }));
-  await page.route("**/api/billing/checkout", (route) => route.fulfill({ status: 503, json: { error: "CHECKOUT_UNAVAILABLE" } }));
+  await page.route("**/api/billing/checkout", (route) => { checkoutCalls += 1; return route.fulfill({ status: 503, json: { error: "CHECKOUT_UNAVAILABLE" } }); });
 
   await page.goto("/");
   await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
@@ -299,11 +304,36 @@ test("a signed-in buyer stays in the app if checkout cannot start", async ({ pag
   await page.getByLabel(/Contraseña|Password/i).fill("correct-horse-battery-staple");
   await page.getByRole("button", { name: /Iniciar sesión|Sign in/i }).first().click();
 
+  await expect(page).toHaveURL(/\/account\?buy=desktop&units=1$/);
+  await expect(page.getByText(/CBM Desktop · licencia permanente|CBM Desktop · permanent license/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar al pago|Continue to payment/i })).toBeVisible();
+  expect(checkoutCalls).toBe(0);
+  await page.getByRole("button", { name: /Continuar al pago|Continue to payment/i }).click();
   await expect(page.getByText(/No se pudo abrir el pago seguro|Could not open secure checkout/i)).toBeVisible();
   const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+});
+
+test("a successful sign-in continues into the app if billing status is temporarily unavailable", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.route("**/api/auth", (route) => route.fulfill({ json: {
+    configured: true,
+    user: route.request().method() === "GET" ? null : { id: "signed-in-user", email: "person@example.test" },
+    guestActive: true,
+  } }));
+  await page.route("**/api/billing/access", (route) => route.fulfill({ status: 503, json: { error: "ACCESS_STATUS_UNAVAILABLE" } }));
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).click();
+  await page.getByLabel(/Correo electrónico|Email address/i).fill("person@example.test");
+  await page.getByLabel(/Contraseña|Password/i).fill("correct-horse-battery-staple");
+  await page.getByRole("button", { name: /Iniciar sesión|Sign in/i }).first().click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
 });
 
 test("an existing account reviews its selected plan before starting checkout", async ({ page }) => {

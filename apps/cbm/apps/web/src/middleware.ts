@@ -7,7 +7,16 @@ const APP_ROUTES = [
   "/dashboard", "/transport", "/tools", "/desktop", "/account",
 ];
 const ACCESS_ROUTES = ["/login"];
-const MARKETING_ROUTES = ["/", "/pricing", "/guides", "/articles", "/about-us", "/contact", "/sales", "/info", "/ai", "/logistics", "/languages", "/disclaimer"];
+// Public editorial routes also need to leave the workspace when a session is
+// active. Article sections are locale-specific legacy URLs generated from the
+// content catalog; keeping them here prevents them from bypassing the app shell.
+const MARKETING_ROUTES = [
+  "/", "/pricing", "/guides", "/articles", "/about-us", "/contact", "/sales",
+  "/info", "/ai", "/logistics", "/languages", "/disclaimer", "/legal",
+  "/ar-blog", "/ja-blog", "/nl-blog", "/pt-blog", "/it-blog", "/es-blog",
+  "/ru-blog", "/kr-blog", "/vi-blog", "/chinese-article", "/de-blog",
+  "/tr-blog", "/fr-blog", "/english-articles", "/hi-blog",
+];
 
 function isWithin(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);

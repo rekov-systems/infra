@@ -123,7 +123,9 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       if (!data.user) return;
       setUser(data.user);
       setEmail(data.user.email);
-      await refreshAccess();
+      // The account session is authoritative. A temporary billing API failure
+      // must not strand an authenticated user on the access screen.
+      await refreshAccess().catch(() => undefined);
       if (params.get("checkout") === "returned") {
         await reconcileCheckout(params.get("order") ?? "");
         return;
@@ -171,11 +173,11 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       setUser(result.user); setEmail(result.user.email); setPassword("");
       setGuestAccountMode("none");
       setVerifyingEmail(false); setResettingPassword(false); setVerificationCode("");
-      await refreshAccess();
       // Update the shared shell as soon as authentication succeeds. Checkout
       // can fail or be unavailable, but that must not leave a signed-in buyer
       // looking at the public marketing navigation.
       window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
+      await refreshAccess().catch(() => undefined);
       const returnParams = new URLSearchParams(window.location.search);
       if (returnParams.get("checkout") === "returned") {
         await reconcileCheckout(returnParams.get("order") ?? "");
@@ -184,11 +186,9 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       if (purchase) {
         const checkoutParams = new URLSearchParams({ buy: purchase });
         if (purchase === "desktop") checkoutParams.set("units", String(units));
-        // Keep a buyer in the application if the billing catalog or checkout
-        // is temporarily unavailable. The account page carries the selection
-        // forward and offers a retry from the signed-in state.
+        // Keep the purchase selection in the account so the buyer can review
+        // the current price and explicitly continue to the payment provider.
         router.replace(`/account?${checkoutParams.toString()}`);
-        await startCheckout(result.user, purchase, units);
       }
       else {
         const nextPath = new URLSearchParams(window.location.search).get("next");
