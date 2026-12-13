@@ -194,9 +194,11 @@ body {
 }
 
 .page-title {
-  font-size: 0.95rem;
-  font-weight: 650;
-  margin: 0 0 0.4rem;
+  font-size: clamp(1.5rem, 2.25vw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  margin: 0 0 0.55rem;
 }
 
 .cluster-row {
