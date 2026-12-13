@@ -94,6 +94,19 @@ test("private app routes require guest or account access", async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
 });
 
+test("shared plan links pass through access and use workspace navigation", async ({ page }) => {
+  await page.route("**/api/share/access-boundary-test", (route) => route.fulfill({ status: 404, json: { error: "NOT_FOUND" } }));
+  await page.goto("/planner/share/access-boundary-test");
+  await expect(page).toHaveURL(/\/login\?next=%2Fplanner%2Fshare%2Faccess-boundary-test$/);
+  await page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i }).click();
+  await expect(page).toHaveURL(/\/planner\/share\/access-boundary-test$/, { timeout: 30_000 });
+
+  const nav = page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i });
+  await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
 test("a forged guest cookie cannot open the app or use the planner API", async ({ page }) => {
   await page.context().addCookies([{ name: "cbm_guest", value: `123e4567-e89b-42d3-a456-426614174000.${Math.floor(Date.now() / 1000)}.${"0".repeat(64)}`, url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000", httpOnly: true }]);
   await page.goto("/planner");

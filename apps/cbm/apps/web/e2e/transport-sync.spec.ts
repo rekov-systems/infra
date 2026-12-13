@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  const guestStatus = await page.evaluate(async () => (await fetch("/api/guest-session", { method: "POST" })).status);
+  expect(guestStatus).toBe(200);
+});
+
 test("CBM calculator cargo survives quote save, reopen, 3D planning, and shared snapshot", async ({ page }) => {
   let sharedSnapshot: { plan?: { freight?: { quoteName?: string } }; lines?: Array<{ name?: string; quantity?: number }> } | null = null;
   let sharedPayload = "";

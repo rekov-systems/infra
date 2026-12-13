@@ -116,7 +116,6 @@ function Header({ accessState }: { accessState: AccessState }) {
 const PRODUCT_ROUTES = ["/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba", "/dashboard", "/transport", "/tools", "/desktop"];
 
 function isApplicationRoute(path: string) {
-  if (path === "/planner/share" || path.startsWith("/planner/share/")) return false;
   return path === "/account" || PRODUCT_ROUTES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 

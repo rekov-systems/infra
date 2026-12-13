@@ -57,8 +57,7 @@ export async function middleware(request: NextRequest) {
   // A stale guest cookie must never downgrade a valid account session.
   const accountSession = await hasValidAccountSession(request);
   const hasWorkspaceSession = guestSession || accountSession;
-  const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix))
-    && !isWithin(pathname, "/planner/share");
+  const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix));
   const accessRoute = ACCESS_ROUTES.some((prefix) => isWithin(pathname, prefix));
 
   if (pathname === "/register" || pathname === "/sign-in" || pathname === "/sign-up") {
