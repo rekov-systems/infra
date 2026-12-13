@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useLocale } from "@/components/shell/locale";
 import { PlanPreview } from "@/components/marketing/PlanPreview";
+import { InteractiveLoadDemo } from "@/components/marketing/InteractiveLoadDemo";
 
 const DEMO = {
   units: 45,
@@ -122,6 +123,8 @@ export default function HomePage() {
         </figure>
       </div>
     </section>
+
+    {hasAudienceCopy ? <InteractiveLoadDemo /> : null}
 
     {hasAudienceCopy ? <section className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 lg:px-12 lg:py-20" aria-labelledby="audience-heading">
       <div className="grid gap-6 border-b border-slate-200 pb-7 md:grid-cols-[.7fr_1.3fr] md:items-end">
