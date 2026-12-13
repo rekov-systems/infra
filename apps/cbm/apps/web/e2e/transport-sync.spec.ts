@@ -4,6 +4,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   const guestStatus = await page.evaluate(async () => (await fetch("/api/guest-session", { method: "POST" })).status);
   expect(guestStatus).toBe(200);
+  await page.route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
 });
 
 test("CBM calculator cargo survives quote save, reopen, 3D planning, and shared snapshot", async ({ page }) => {
