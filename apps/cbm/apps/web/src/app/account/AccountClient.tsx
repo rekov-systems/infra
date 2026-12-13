@@ -29,6 +29,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
   const [units, setUnits] = useState(1);
   const [products, setProducts] = useState<Product[]>([]);
   const [guestActive, setGuestActive] = useState(false);
+  const [sessionResolved, setSessionResolved] = useState(false);
   const [guestAccountMode, setGuestAccountMode] = useState<"none" | "login" | "register">("none");
   const started = useRef(false);
   const checkingReturn = useRef(false);
@@ -120,18 +121,27 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       const data = await response.json() as { user?: User | null; guestActive?: boolean };
       if (!active) return;
       setGuestActive(data.guestActive === true);
-      if (!data.user) return;
+      if (!data.user) {
+        setSessionResolved(true);
+        return;
+      }
       setUser(data.user);
       setEmail(data.user.email);
       // The account session is authoritative. A temporary billing API failure
       // must not strand an authenticated user on the access screen.
       await refreshAccess().catch(() => undefined);
+      if (!active) return;
+      setSessionResolved(true);
       if (params.get("checkout") === "returned") {
         await reconcileCheckout(params.get("order") ?? "");
         return;
       }
       if (!intendedPurchase && (params.get("register") === "1" || nextPath)) router.replace(safeNextPath(nextPath) ?? "/dashboard");
-    }).catch(() => { if (active) setNotice(es ? "No se pudo consultar la sesión." : "Could not load the current session."); });
+    }).catch(() => {
+      if (!active) return;
+      setSessionResolved(true);
+      setNotice(es ? "No se pudo consultar la sesión." : "Could not load the current session.");
+    });
     return () => { active = false; };
   // The purchase comes from the URL and is intentionally handled once per page load.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -272,6 +282,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
   return <main className="min-h-[75vh] bg-[#f4f6f3] px-4 py-8 sm:px-8 sm:py-14">
     <section className="mx-auto max-w-6xl">
       <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">CBM by Rekov <span className="mx-2 text-slate-300">/</span>{view === "access" ? (es ? "Acceso" : "Access") : (es ? "Cuenta" : "Account")}</p>
+    {!sessionResolved ? <div role="status" aria-live="polite" className="mt-6 border border-slate-200 bg-white px-5 py-8 text-sm text-slate-600 shadow-[0_18px_50px_-36px_rgba(15,23,42,.45)] sm:px-8">{es ? "Comprobando tu acceso…" : "Checking your access…"}</div> : <>
     <div className="mt-6 grid items-start gap-8 lg:grid-cols-[.9fr_1.1fr] lg:gap-14">
       <div className="min-w-0 lg:pt-4"><h1 className="max-w-xl text-3xl font-semibold leading-tight tracking-[-.03em] text-slate-950 sm:text-4xl">{user ? purchase ? (es ? "Confirma tu compra." : "Review your purchase.") : (es ? "Tu cuenta CBM." : "Your CBM account.") : purchase ? (es ? "Continúa con tu cuenta." : "Continue with your account.") : registering ? (es ? "Crea tu cuenta." : "Create your account.") : guestActive && guestAccountMode === "none" ? (es ? "Tu acceso a CBM Free." : "Your CBM Free access.") : (es ? "Entra a CBM." : "Sign in to CBM.")}</h1><p className="mt-4 max-w-lg text-base leading-7 text-slate-600">{purchase ? user ? (es ? "Revisa el plan y el valor. La compra quedará asociada a esta cuenta." : "Review the plan and price. Your purchase will be linked to this account.") : (es ? "Crea una cuenta o inicia sesión para continuar con la compra." : "Create an account or sign in to continue with your purchase.") : registering ? (es ? "Verifica tu correo para guardar proyectos y administrar tus compras." : "Verify your email to sync projects and manage purchases.") : guestActive && guestAccountMode === "none" ? (es ? "Tus proyectos de invitado están guardados en este navegador." : "Your guest projects are saved in this browser.") : (es ? "Inicia sesión para abrir tus proyectos. También puedes entrar como invitado, sin crear una cuenta." : "Sign in to open your projects, or continue as a guest without creating an account.")}</p>
         {purchase ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-xs font-semibold uppercase tracking-[.15em] text-emerald-800">{es ? "Tu selección" : "Your selection"}</p><p className="mt-2 font-semibold text-slate-950">{purchaseLabel}</p>{purchase === "desktop" ? <p className="mt-1 text-sm text-slate-600">{units} {es ? (units === 1 ? "computador · pago único" : "computadores · pago único") : (units === 1 ? "computer · one time" : "computers · one time")}</p> : null}{selectedPrice ? <p className="mt-3 text-xl font-semibold text-slate-950">{selectedPrice}<span className="ml-1 text-sm font-normal text-slate-500">{purchase === "web_pro" ? (es ? "/mes" : "/month") : es ? "pago único" : "one time"}</span></p> : null}</div> : guestActive && guestAccountMode === "none" ? <div className="mt-7 border-l-2 border-emerald-600 bg-white px-5 py-4"><p className="text-sm font-semibold text-slate-950">{es ? "Estás usando CBM gratis en este navegador." : "You are using CBM Free in this browser."}</p><button type="button" disabled={busy} onClick={() => void leaveGuestSession()} className="mt-3 text-sm font-semibold text-slate-600 underline underline-offset-4">{es ? "Salir del modo invitado" : "Exit guest mode"}</button></div> : null}
@@ -314,6 +325,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
         <article className="border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase tracking-wider text-emerald-800">CBM Desktop</p><p className="mt-2 text-sm text-slate-600">{es ? "Licencia permanente para un computador. Puedes comprar licencias adicionales por equipo." : "Permanent license for one computer. You can buy additional licenses per computer."}</p><a href="/account?buy=desktop&units=1" className="mt-4 inline-flex min-h-10 items-center border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-900 hover:border-slate-900">{es ? "Ver licencia Desktop" : "View Desktop license"}</a></article>
       </div>
     </section> : null}
+    </>}
     </section>
   </main>;
 }

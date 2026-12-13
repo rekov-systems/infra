@@ -56,6 +56,24 @@ test("free access passes through the access screen and persists a guest session"
   await expect(page.getByRole("heading", { name: /Comprueba qué cabe antes de coordinar el cargue|Know what fits before loading day/i })).toBeVisible();
 });
 
+test("account waits for the persisted guest session before showing account actions", async ({ page }) => {
+  await page.goto("/");
+  const created = await page.evaluate(async () => {
+    const response = await fetch("/api/guest-session", { method: "POST" });
+    return response.ok;
+  });
+  expect(created).toBe(true);
+  await page.route("**/api/auth", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fulfill({ json: { configured: true, user: null, guestActive: true } });
+  });
+  await page.goto("/account");
+  await expect(page.getByRole("status")).toContainText(/Comprobando tu acceso|Checking your access/i);
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
+  await expect(page.getByText(/Sesión de invitado activa|Guest session active/i)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ver Web Pro|View Web Pro/i })).toBeVisible();
+});
+
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
