@@ -55,40 +55,23 @@ jobs:
           chmod 600 "$RUNNER_TEMP/oci_key"
           ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
 
-      - name: Remove only reclaimable CBM planner build outputs
+      - name: Remove only reclaimable private CBM dependency layers
         run: |
           set -euo pipefail
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$OCI_IP" 'bash -s' <<'REMOTE'
           set -euo pipefail
           sudo docker buildx version
-          sudo docker context show
-          sudo docker buildx ls
           sudo df -h /
-          sudo du -h -d 1 /opt/rekov/cbm/staging/releases 2>/dev/null | sort -h | tail -n 30
-          sudo docker system df -v | sed -n '1,160p'
-          sudo docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
-          sudo docker image ls rekov/cbm --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}'
-          sudo docker ps -a --filter 'ancestor=rekov/cbm' --format '{{.Names}} {{.Image}} {{.Status}}'
           cache_report="$(sudo docker builder du --verbose)"
-          printf '%s\n' "$cache_report" | awk '
-            /ID:/ { id=$2; reclaimable=""; shared=""; size=""; description=""; type=""; last_used="" }
-            /Reclaimable:/ { reclaimable=$2 }
-            /Shared:/ { shared=$2 }
-            /Size:/ { size=$2 }
-            /Description:/ { description=substr($0, index($0, $2)) }
-            /Last used:/ { last_used=substr($0, index($0, $3)) }
-            /Type:/ { type=$2; printf "%s | reclaimable=%s shared=%s type=%s size=%s last_used=%s | %s\n", id, reclaimable, shared, type, size, last_used, description }
-          '
-          printf '%s\n' "$cache_report" | grep -F -B3 -A3 'pnpm --filter @cbm/web build' || true
           matching_caches="$(printf '%s\n' "$cache_report" | awk '
             /ID:/ { id=$2; reclaimable=""; shared=""; size=""; description=""; type="" }
             /Reclaimable:/ { reclaimable=$2 }
             /Shared:/ { shared=$2 }
             /Size:/ { size=$2 }
-            /Description:.*pnpm/ { description=substr($0, index($0, $2)) }
+            /Description:/ { description=substr($0, index($0, $2)) }
             /Type:/ {
               type=$2
-              if (description ~ /pnpm/ && reclaimable == "true" && shared == "false" && type == "regular")
+              if (description ~ /pnpm install --frozen-lockfile/ && reclaimable == "true" && shared == "false" && type == "regular")
                 printf "%s %s %s\n", id, size, description
             }
           ')"
@@ -97,47 +80,13 @@ jobs:
             exit 1
           fi
           printf 'Reclaimable, private CBM pnpm build cache records:\n%s\n' "$matching_caches"
-          # Prune the exact private cache IDs identified above. This avoids
-          # touching shared caches or another service's builder records.
+          # Prune only the exact inactive, private pnpm-install cache records
+          # identified above. Containers, images, volumes, other build caches,
+          # and application data are left untouched.
           while read -r cache_id cache_size cache_description; do
             [[ -n "$cache_id" ]] || continue
-            sudo docker buildx prune --all --force --verbose --filter "id=$cache_id"
+            sudo docker buildx prune --force --verbose --filter "id=$cache_id"
           done <<< "$matching_caches"
-
-          # Free old, unused OCI build cache if the selective CBM cache-ID
-          # filter is unsupported by the installed Buildx version. This only
-          # removes build cache older than 72 hours; running containers,
-          # images, volumes, and application data are not touched.
-          sudo docker builder prune --force --filter until=72h
-
-          # Remove only unreferenced image tags from CBM's own image namespace.
-          # Keep every image used by a container and all explicit rollback tags.
-          protected_image_ids="$(
-            while IFS= read -r container_id; do
-              [[ -n "$container_id" ]] || continue
-              sudo docker inspect --format '{{.Image}}' "$container_id"
-            done < <(sudo docker ps -aq --filter 'ancestor=rekov/cbm')
-          )"
-          while read -r image_tag image_id; do
-            [[ -n "$image_tag" && -n "$image_id" ]] || continue
-            [[ "$image_tag" == rekov/cbm:rollback-* ]] && continue
-            if grep -Fqx "$image_id" <<< "$protected_image_ids"; then
-              continue
-            fi
-            sudo docker image rm "$image_tag" || true
-          done < <(sudo docker image ls rekov/cbm --format '{{.Repository}}:{{.Tag}} {{.ID}}')
-
-          # The last staging rollback ran out of disk while copying its backup.
-          # Restore that known-good environment atomically before another rollout.
-          staging_root=/opt/rekov/cbm/staging
-          if sudo test -s "$staging_root/.env.previous"; then
-            sudo install -o root -g root -m 0600 "$staging_root/.env.previous" "$staging_root/.env.recovered"
-            sudo mv -f "$staging_root/.env.recovered" "$staging_root/.env"
-            sudo cmp -s "$staging_root/.env.previous" "$staging_root/.env"
-            echo 'Restored CBM staging environment from its rollback copy.'
-          else
-            echo 'No staging rollback environment copy found; leaving the current environment untouched.'
-          fi
           sudo df -h /
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
