@@ -87,6 +87,10 @@ jobs:
             [[ -n "$cache_id" ]] || continue
             sudo docker buildx prune --force --verbose --filter "id=$cache_id"
           done <<< "$matching_caches"
+          # The host has no active BuildKit records and no free disk space for
+          # the staged release. Reclaim only build cache unused for 24 hours;
+          # this does not remove containers, images, volumes, or networks.
+          sudo docker builder prune --force --filter until=24h
           sudo df -h /
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
