@@ -10,5 +10,5 @@ export async function cloudApi(path: string, init: RequestInit = {}) {
   if (!base || !token) throw new Error("CBM_CLOUD_API_NOT_CONFIGURED");
   const headers = new Headers(init.headers);
   headers.set("x-cbm-internal-key", token);
-  return fetch(`${base}${path}`, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  return fetch(`${base}${path}`, { ...init, headers, cache: "no-store", signal: init.signal ?? AbortSignal.timeout(10_000) });
 }

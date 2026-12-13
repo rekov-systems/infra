@@ -563,7 +563,7 @@ async function desktopDownload(request, env, platform) {
   if (!key) return json({ error: "UNSUPPORTED_PLATFORM" }, 400);
   const object = await env.OBJECTS.get(key);
   if (!object) return json({ error: "INSTALLER_NOT_PUBLISHED" }, 404);
-  return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType ?? "application/octet-stream", "content-disposition": `attachment; filename=\"${key.split("/").at(-1)}\"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType ?? "application/octet-stream", "content-length": String(object.size), "content-disposition": `attachment; filename=\"${key.split("/").at(-1)}\"`, "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
 }
 
 async function desktopDevices(request, env, method) {
