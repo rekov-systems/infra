@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rekov-site",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./.cloudflare-site"
+  },
+  "routes": [
+    {
+      "pattern": "rekov.co/*",
+      "zone_name": "rekov.co"
+    },
+    {
+      "pattern": "www.rekov.co/*",
+      "zone_name": "rekov.co"
+    }
+  ]
+}

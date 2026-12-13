@@ -32,12 +32,6 @@ jobs:
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
 
-      - uses: actions/checkout@v4
-        with:
-          repository: stiven-pm/rekov
-          ref: master
-          path: rekov-site
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22

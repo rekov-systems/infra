@@ -1,0 +1,11 @@
+{
+  "name": "rekov-site",
+  "private": true,
+  "scripts": {
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
+    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.1"
+  }
+}

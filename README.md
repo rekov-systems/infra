@@ -33,10 +33,9 @@ queda y se guardará un respaldo recuperable de lo que se retire.
 - El sitio se sirve como Worker de Cloudflare en `rekov.co` y `www.rekov.co`;
   ambos responden HTTP 200. Se asociaron las rutas y se crearon registros web
   proxied, conservando los MX/TXT existentes.
-- El checkout remoto `stiven-pm/rekov` ya no existe. El código local del sitio
-  está en `/home/yei/Documentos/Rekov Systems/rekov`; el Worker actual sigue
-  activo, pero la publicación automatizada de cambios futuros requiere restaurar
-  o actualizar la referencia al repositorio fuente.
+- El código completo del sitio corporativo está versionado en `rekov-site/`.
+  El workflow `Publish Rekov site to Cloudflare Workers` construye y publica
+  desde esa copia del repositorio; no depende de clonar un repositorio externo.
 - No se han conectado todavía los canales de WhatsApp, correo, redes sociales,
   proveedor de IA ni automatizaciones comerciales. Cada uno requiere credenciales
   y configuración de la cuenta respectiva.
