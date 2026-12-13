@@ -258,7 +258,7 @@ export default function TransportPage() {
     <main>
       <h1 className="page-title">{t("transport.title")}</h1>
       {accountSynced ? <p className="mt-2 text-sm text-emerald-700">{t("transport.accountSynced")}</p> : <p className="mt-2 text-sm text-slate-600">{t("transport.localOnly")}</p>}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         {MODES.map((item) => (
           <button
             key={item}

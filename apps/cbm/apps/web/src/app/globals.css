@@ -224,6 +224,15 @@ body {
   color: var(--muted);
 }
 
+.calculator-fit-cluster {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.calculator-fit-note {
+  flex-basis: 100%;
+}
+
 .lang {
   margin-left: auto;
   width: auto;

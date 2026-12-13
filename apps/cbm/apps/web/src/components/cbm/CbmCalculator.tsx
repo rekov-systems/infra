@@ -234,7 +234,7 @@ export function CbmCalculator() {
           <span className="stat">{formatNumber(locale, totals.volumeM3, 3)} m³</span>
           <span className="stat">{totals.weightKnown ? `${formatNumber(locale, totals.weightKg, 1)} kg` : t("calculator.notChecked")}</span>
         </div>
-        <div className="cluster">
+        <div className="cluster calculator-fit-cluster">
           <span className="cluster-name">{t("calculator.fit")}</span>
           <select aria-label={t("calculator.fitProfile")} value={fitProfileId} onChange={(event) => setFitProfileId(event.target.value)}>
             {equipment.map((row) => <option key={row.profileId} value={row.profileId}>{row.profileId}</option>)}
@@ -261,7 +261,7 @@ export function CbmCalculator() {
             onChange={(e) => setPieceH(e.target.value)}
           />
           {pieceFit !== null ? <><span className="stat">{t("calculator.fit")}: {pieceFit.inside ? t("calculator.fits") : t("calculator.no")}</span><span className="stat">{t("calculator.doorFit")}: {pieceFit.doorOpening === null ? t("calculator.notChecked") : pieceFit.doorOpening ? t("calculator.fits") : t("calculator.no")}</span></> : null}
-          <span className="text-xs text-slate-600">{t("calculator.fitEnvelopeNote")}</span>
+          <span className="calculator-fit-note text-xs text-slate-600">{t("calculator.fitEnvelopeNote")}</span>
         </div>
       </div>
 
