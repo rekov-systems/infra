@@ -95,7 +95,7 @@ export default function PricingClient() {
       <article className="flex min-h-[390px] flex-col bg-white p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{es ? "Para empezar" : "For getting started"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight text-slate-950">Web Free</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Herramientas web; cálculo básico ilimitado y límites diarios para planificación." : "Web tools; unlimited basic calculations and daily planning limits."}</p>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Para revisar un envío ocasional: calcula volúmenes y prueba una planificación antes de coordinar el cargue." : "For occasional shipments: calculate volume and try a load plan before dispatch."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">$0 <span className="text-sm font-normal text-slate-500">/{es ? "siempre" : "forever"}</span></p>
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Calculadoras sin límite" : "Unlimited calculators"}</li><li>{es ? "Planificación: hasta 5 al día" : "Planning: up to 5 per day"}</li><li>{es ? "Optimización avanzada: 1 al día" : "Advanced optimization: 1 per day"}</li><li>{es ? "Planes guardados en este navegador" : "Plans saved in this browser"}</li><li>{es ? "Anuncios incluidos" : "Ads included"}</li>
@@ -106,7 +106,7 @@ export default function PricingClient() {
       <article className="flex min-h-[390px] flex-col bg-[#f7f9f6] p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">{es ? "Web · renovación mensual" : "Web · monthly renewal"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight text-slate-950">Web Pro</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Acceso completo a CBM en la web, con sincronización de proyectos." : "Full access to CBM on the web, with project sync."}</p>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{es ? "Para quienes planifican envíos recurrentes y necesitan guardar y retomar proyectos desde la web." : "For teams planning recurring shipments that need to save and resume projects on the web."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight text-slate-950">{displayPrice(webProduct, 1499)} <span className="text-sm font-normal text-slate-500">/{es ? "mes" : "month"}</span></p>
         <ul className="mt-7 space-y-3 border-t border-slate-200 pt-5 text-sm text-slate-700">
           <li>{es ? "Sin anuncios" : "No ads"}</li><li>{es ? "Hasta 200 proyectos sincronizados" : "Up to 200 synced projects"}</li><li>{es ? "Planificación y optimización sin límite diario" : "No daily planning or optimization limit"}</li>
@@ -117,7 +117,7 @@ export default function PricingClient() {
       <article className="flex min-h-[390px] flex-col bg-slate-950 p-6 text-white sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-lime-300">{es ? "Escritorio · pago único" : "Desktop · one-time"}</p>
         <h2 className="mt-8 text-2xl font-semibold tracking-tight">CBM Desktop</h2>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Licencia permanente para 1 computador. Cada computador adicional requiere su propia licencia." : "A permanent license for one computer. Each additional computer needs its own license."}</p>
+        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-300">{es ? "Para dedicar un computador a la planificación de carga. Conservas una licencia permanente para ese equipo." : "For a dedicated cargo-planning computer. Keep a permanent license for that machine."}</p>
         <p className="mt-7 text-4xl font-semibold tracking-tight">{displayPrice(desktopProduct, 49900)} <span className="text-sm font-normal text-slate-400">/{es ? "por computador" : "per computer"}</span></p>
         <ul className="mt-6 space-y-3 border-t border-slate-800 pt-5 text-sm text-slate-200">
           <li>{es ? "Instaladores para Windows y Linux" : "Installers for Windows and Linux"}</li>

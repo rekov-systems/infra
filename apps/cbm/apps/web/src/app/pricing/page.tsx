@@ -1,6 +1,6 @@
 import PricingClient from "./PricingClient";
 
-export const metadata = { title: "Planes y precios | CBM by Rekov", description: "Compara Web Free, Web Pro y la licencia permanente de CBM Desktop por computador." };
+export const metadata = { title: "Planes para planificar carga | CBM by Rekov", description: "Empieza con cálculos y planificación web, amplía el uso diario con Web Pro o asigna una licencia permanente de CBM Desktop a cada computador." };
 
 export default function PricingPage() {
   return <PricingClient />;
