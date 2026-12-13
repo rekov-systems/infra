@@ -1,7 +1,6 @@
 "use client";
 
 import { getMessage, type MessageKey } from "@/lib/i18n";
-import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export const LOCALES = [
@@ -39,7 +38,6 @@ const LocaleContext = createContext<LocaleValue>({
 });
 
 export function LocaleProvider({ children, initialLocale = "es" }: { children: ReactNode; initialLocale?: string }) {
-  const pathname = usePathname();
   const validInitialLocale = LOCALES.some(([id]) => id === initialLocale) ? initialLocale : "es";
   const [locale, setLocaleState] = useState(validInitialLocale);
 
@@ -86,31 +84,7 @@ export function LocaleProvider({ children, initialLocale = "es" }: { children: R
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
-    // Next can replace its server-rendered title/description during a client
-    // navigation. Keep the selected in-app locale authoritative even if that
-    // metadata arrives after this effect has run.
-    const syncMetadata = () => {
-      const title = getMessage(locale, "site.title");
-      if (document.title !== title) document.title = title;
-      const descriptionText = getMessage(locale, "site.description");
-      const descriptions = document.querySelectorAll<HTMLMetaElement>('meta[name="description"]');
-      const description = descriptions[0];
-      if (description && description.content !== descriptionText) description.content = descriptionText;
-      // Client navigation can temporarily leave the previous metadata node
-      // beside the new one. Keep one canonical description for search engines.
-      descriptions.forEach((node, index) => { if (index > 0) node.remove(); });
-    };
-    syncMetadata();
-    const observer = new MutationObserver(syncMetadata);
-    observer.observe(document.head, {
-      attributes: true,
-      attributeFilter: ["content"],
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-    return () => observer.disconnect();
-  }, [locale, pathname]);
+  }, [locale]);
   const t = useCallback((key: MessageKey) => getMessage(locale, key), [locale]);
   const td = useCallback((key: string) => getMessage(locale, key), [locale]);
   const value = useMemo(() => ({ locale, setLocale, t, td }), [locale, setLocale, t, td]);
