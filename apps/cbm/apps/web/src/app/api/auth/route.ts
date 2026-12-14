@@ -15,9 +15,12 @@ function setSessionCookie(response: NextResponse, token: string, maxAge: number)
 export async function GET(request: Request) {
   const guestActive = await hasGuestSession(request);
   if (!accountStorageReady()) return NextResponse.json({ configured: false, user: null, guestActive }, { headers: { "cache-control": "no-store" } });
+  const token = getSessionToken(request);
+  // Anonymous and guest sessions have no account token to validate remotely.
+  // Avoid a round trip to the cloud API before rendering the access screen.
+  if (!token) return NextResponse.json({ configured: true, user: null, guestActive }, { headers: { "cache-control": "no-store" } });
   try {
-    const token = getSessionToken(request);
-    const upstream = await cloudApi("/v1/accounts/session", { headers: token ? { "x-cbm-session-token": token } : {} });
+    const upstream = await cloudApi("/v1/accounts/session", { headers: { "x-cbm-session-token": token } });
     const data = await upstream.json().catch(() => ({})) as { configured?: boolean; user?: { id: string; email: string } | null };
     return NextResponse.json({ ...data, guestActive }, { status: upstream.status, headers: { "cache-control": "no-store" } });
   } catch {
