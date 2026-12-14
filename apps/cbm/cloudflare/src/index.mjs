@@ -438,7 +438,14 @@ async function accountOrderStatus(request, env) {
   if (!ownerId || !/^[0-9a-f-]{36}$/i.test(orderRef)) return json({ error: "INVALID_ORDER_REFERENCE" }, 400);
   const order = await env.DB.prepare(`SELECT status, units, product_type AS productType FROM cbm_billing_orders WHERE order_ref = ? AND user_id = ? LIMIT 1`).bind(orderRef, ownerId).first();
   if (!order) return json({ error: "ORDER_NOT_FOUND" }, 404);
-  return json({ status: order.status, units: Number(order.units ?? 1), productType: order.productType }, 200, { "cache-control": "no-store" });
+  let entitlementActive = false;
+  if (order.status === "paid" && order.productType === "desktop") {
+    const licenses = await env.DB.prepare(`SELECT COALESCE(SUM(units), 0) AS units FROM cbm_billing_orders WHERE user_id = ? AND provider = 'kelviq' AND product_type = 'desktop' AND status = 'paid'`).bind(ownerId).first();
+    entitlementActive = Number(licenses?.units ?? 0) >= Number(order.units ?? 1);
+  } else if (order.status === "paid" && order.productType === "web_pro") {
+    entitlementActive = Boolean(await env.DB.prepare(`SELECT 1 FROM cbm_billing_subscriptions WHERE user_id = ? AND provider = 'kelviq' AND plan_identifier = ? AND status IN ('active', 'trialing', 'past_due') LIMIT 1`).bind(ownerId, env.KELVIQ_WEB_PLAN_IDENTIFIER ?? "").first());
+  }
+  return json({ status: order.status, units: Number(order.units ?? 1), productType: order.productType, entitlementActive }, 200, { "cache-control": "no-store" });
 }
 async function customerBillingPortal(request, env) {
   if (!internal(request, env)) return json({ error: "UNAUTHORIZED" }, 401);

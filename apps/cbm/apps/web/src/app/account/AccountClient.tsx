@@ -72,12 +72,14 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
     if (!orderRef || checkingReturn.current) return;
     checkingReturn.current = true;
     let terminal = false;
+    let paymentRecorded = false;
     setNotice(es ? "Estamos confirmando tu pago…" : "Confirming your payment…");
     try {
       for (let attempt = 0; attempt < 12; attempt += 1) {
         const response = await fetch("/api/billing/order-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderRef }), cache: "no-store" });
-        const order = response.ok ? await response.json() as { status?: string } : null;
-        if (order?.status === "paid") {
+        const order = response.ok ? await response.json() as { status?: string; entitlementActive?: boolean } : null;
+        if (order?.status === "paid") paymentRecorded = true;
+        if (order?.status === "paid" && order.entitlementActive === true) {
           terminal = true;
           await refreshAccess();
           setNotice(es ? "Pago confirmado. Tu cuenta ya tiene el acceso comprado." : "Payment confirmed. Your account now has the purchased access.");
@@ -93,7 +95,9 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
         if (attempt < 11) await new Promise((resolve) => window.setTimeout(resolve, 2500));
       }
       await refreshAccess();
-      setNotice(es ? "Tu pago aún se está confirmando. Vuelve a revisarlo en un momento." : "Your payment is still being confirmed. Check again in a moment.");
+      setNotice(paymentRecorded
+        ? (es ? "El pago se confirmó; el acceso aún se está actualizando. Vuelve a revisarlo en un momento." : "Payment is confirmed; access is still updating. Check again in a moment.")
+        : (es ? "Tu pago aún se está confirmando. Vuelve a revisarlo en un momento." : "Your payment is still being confirmed. Check again in a moment."));
     } catch {
       setNotice(es ? "No pudimos actualizar el pago ahora. Vuelve a consultar tu cuenta en unos segundos." : "We could not refresh the payment yet. Check this account again in a few seconds.");
     } finally {
