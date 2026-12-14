@@ -319,7 +319,8 @@ test("password recovery is generic and returns the user to the signed-in app", a
   await page.getByLabel("Código de recuperación").fill("123456");
   await page.getByLabel("Nueva contraseña").fill("long-recovered-password-2026");
   await page.getByRole("button", { name: "Cambiar contraseña" }).click();
-  await expect(page.getByRole("heading", { name: /Tu cuenta CBM|Your CBM account/i })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: /Tus planes de carga|Your cargo plans/i })).toBeVisible();
   expect(lastAction).toBe("reset_password");
   await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Cuenta|Account/i })).toBeVisible();
 });
