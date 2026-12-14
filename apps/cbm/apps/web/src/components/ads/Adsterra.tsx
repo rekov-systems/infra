@@ -14,9 +14,14 @@ const ADS: Record<Format, { width: number; height: number; key?: string; src?: s
   native: { width: 728, height: 300, src: "https://bauval.org/21/2938d81e9c859ac0e72d4216ca18db9e" },
 };
 type AdBreakpoint = { minWidth: number; format: Format };
-const HOME_FORMATS: AdBreakpoint[] = [{ minWidth: 640, format: "leaderboard" }, { minWidth: 0, format: "mobile" }];
+const HOME_FORMATS: AdBreakpoint[] = [{ minWidth: 970, format: "leaderboard" }, { minWidth: 468, format: "wide" }, { minWidth: 0, format: "mobile" }];
 const TOOL_FOOTER_FORMATS: AdBreakpoint[] = [{ minWidth: 768, format: "rectangle" }, { minWidth: 0, format: "mobile" }];
-const GUIDE_FORMATS: AdBreakpoint[] = [{ minWidth: 1600, format: "rail" }, { minWidth: 1280, format: "shortRail" }, { minWidth: 768, format: "native" }, { minWidth: 640, format: "wide" }, { minWidth: 0, format: "mobile" }];
+const GUIDE_FORMATS: AdBreakpoint[] = [{ minWidth: 768, format: "native" }, { minWidth: 468, format: "wide" }, { minWidth: 0, format: "mobile" }];
+const EDITORIAL_PREFIXES = ["/guides", "/articles", "/ar-blog", "/ja-blog", "/nl-blog", "/pt-blog", "/it-blog", "/es-blog", "/ru-blog", "/kr-blog", "/vi-blog", "/chinese-article", "/de-blog", "/tr-blog", "/fr-blog", "/english-articles", "/hi-blog"];
+
+export function isEditorialRoute(pathname: string) {
+  return EDITORIAL_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 function ResponsiveAd({ formats }: { formats: AdBreakpoint[] }) {
   const [format, setFormat] = useState<Format | null>(null);
@@ -65,6 +70,6 @@ export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" |
   }
   if (toolPage) return <aside aria-label="Publicidad" className="mx-auto my-7 flex max-w-6xl items-center justify-center overflow-hidden px-3"><ResponsiveAd formats={TOOL_FOOTER_FORMATS} /></aside>;
   if (pathname === "/") return null;
-  if (pathname === "/articles" || pathname === "/guides") return <aside aria-label="Publicidad" className="mx-auto my-8 flex max-w-6xl items-center justify-center overflow-hidden py-2"><ResponsiveAd formats={GUIDE_FORMATS} /></aside>;
+  if (isEditorialRoute(pathname)) return <aside aria-label="Publicidad" className="mx-auto my-8 flex max-w-6xl items-center justify-center overflow-hidden py-2"><ResponsiveAd formats={GUIDE_FORMATS} /></aside>;
   return null;
 }

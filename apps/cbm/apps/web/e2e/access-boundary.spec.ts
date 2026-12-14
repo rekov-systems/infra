@@ -253,6 +253,29 @@ test("Adsterra tags are served from a real publisher-origin document", async ({ 
   expect(invalidFrame.status()).toBe(404);
 });
 
+test("public guides receive a responsive free ad placement", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: { adsEnabled: true } }));
+  await page.goto("/guides");
+  const ad = page.locator('aside[aria-label="Publicidad"] iframe');
+  await expect(ad).toHaveAttribute("src", "/ad-frame/mobile.html");
+
+  await page.setViewportSize({ width: 640, height: 844 });
+  await expect(ad).toHaveAttribute("src", "/ad-frame/wide.html");
+
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(ad).toHaveAttribute("src", "/ad-frame/native.html");
+});
+
+test("account app suppresses free placements when its access response disables ads", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: { adsEnabled: false } }));
+  await page.goto("/planner");
+  await expect(page.getByRole("heading", { name: /Planificador de carga|Load planner/i })).toBeVisible();
+  await expect(page.locator('aside[aria-label="Publicidad"]')).toHaveCount(0);
+});
+
 test("a desktop purchase requires an account and never offers guest access", async ({ page }) => {
   await page.goto("/account?buy=desktop&units=3");
   await expect(page.getByText(/3 computadores · pago único|3 computers · one time/i)).toBeVisible();

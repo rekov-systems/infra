@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LOCALES, LocaleProvider, useLocale } from "./locale";
-import { FreeAdPlacements } from "@/components/ads/Adsterra";
+import { FreeAdPlacements, isEditorialRoute } from "@/components/ads/Adsterra";
 
 const APP_LINKS = [
   { href: "/planner", key: "nav.planner" },
@@ -139,11 +139,12 @@ function ShellContent({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applicationRoute = isApplicationRoute(path);
+  const editorialRoute = isEditorialRoute(path);
   return <div className="app-shell">
     <Header accessState={accessState} />
     {applicationRoute ? <FreeAdPlacements placement="top" /> : null}
     <div className="app-main">{children}</div>
-    {applicationRoute ? <FreeAdPlacements /> : null}
+    {applicationRoute || editorialRoute ? <FreeAdPlacements /> : null}
   </div>;
 }
 
