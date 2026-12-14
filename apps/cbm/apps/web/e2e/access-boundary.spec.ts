@@ -449,10 +449,58 @@ test("an existing account reviews its selected plan before starting checkout", a
 });
 
 test("returning from checkout without a session is sent to sign in", async ({ page }) => {
-  await page.goto("/pricing?checkout=returned&order=order-test");
+  await page.goto("/account?checkout=returned&order=order-test");
   await expect(page.getByText(/Inicia sesión con la cuenta usada en la compra|Sign in with the account used for your purchase/i)).toBeVisible();
-  const signIn = page.getByRole("status").getByRole("link", { name: /^Iniciar sesión$|^Sign in$/i });
-  await expect(signIn).toHaveAttribute("href", /\/login\?checkout=returned&order=order-test/);
+  await expect(page).toHaveURL(/\/login\?.*checkout=returned.*order=order-test/);
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).first()).toBeVisible();
+});
+
+test("a confirmed checkout refreshes Web Pro access before showing the account", async ({ page }) => {
+  let accessChecks = 0;
+  let orderChecks = 0;
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: { id: "paid-user", email: "paid@example.test" }, guestActive: true } }));
+  await page.route("**/api/billing/access", (route) => {
+    accessChecks += 1;
+    const active = accessChecks > 1;
+    return route.fulfill({ json: {
+      plan: active ? "web_pro" : "free", webProActive: active, currentPeriodEnd: null,
+      cloudProjects: 0, cloudProjectLimit: active ? 200 : 10,
+      desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: !active,
+    } });
+  });
+  await page.route("**/api/billing/order-status", (route) => {
+    orderChecks += 1;
+    return route.fulfill({ json: { status: "paid", productType: "web_pro", units: 1, entitlementActive: true } });
+  });
+
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.goto("/account?checkout=returned&order=paid-web-order");
+
+  await expect(page.locator("dl dd").filter({ hasText: "Web Pro" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Pago confirmado\. Tu cuenta ya tiene el acceso comprado|Payment confirmed\. Your account now has the purchased access/i })).toBeVisible();
+  await expect(page).toHaveURL(/\/account$/);
+  expect(orderChecks).toBe(1);
+  expect(accessChecks).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole("button", { name: /Administrar suscripción|Manage subscription/i })).toBeVisible();
+});
+
+test("a cancelled checkout explains that Free access stays unchanged", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: { id: "cancelled-user", email: "cancelled@example.test" }, guestActive: true } }));
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, currentPeriodEnd: null, cloudProjects: 0,
+    cloudProjectLimit: 10, desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+  await page.route("**/api/billing/order-status", (route) => route.fulfill({ json: { status: "pending", productType: "web_pro", units: 1, entitlementActive: false } }));
+
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.goto("/account?checkout=cancelled&order=cancelled-web-order");
+
+  await expect(page.getByRole("status").filter({ hasText: /No se confirmó el pago\. Tu plan sigue igual|Payment was not confirmed\. Your plan is unchanged/i })).toBeVisible();
+  await expect(page.locator("dl dd").filter({ hasText: "Web Free" })).toBeVisible();
+  await expect(page).toHaveURL(/\/account$/);
 });
 
 test("a guest can switch to sign in or account creation from the account area", async ({ page }) => {

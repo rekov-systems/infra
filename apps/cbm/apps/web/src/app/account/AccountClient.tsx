@@ -26,6 +26,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
   const [notice, setNotice] = useState("");
   const [purchase, setPurchase] = useState<Purchase>(null);
   const [checkoutOrderRef, setCheckoutOrderRef] = useState("");
+  const [checkoutWasCancelled, setCheckoutWasCancelled] = useState(false);
   const [units, setUnits] = useState(1);
   const [products, setProducts] = useState<Product[]>([]);
   const [guestActive, setGuestActive] = useState(false);
@@ -68,14 +69,15 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
     setAccess(await response.json() as Access);
   }
 
-  async function reconcileCheckout(orderRef: string) {
+  async function reconcileCheckout(orderRef: string, cancelled = checkoutWasCancelled) {
     if (!orderRef || checkingReturn.current) return;
     checkingReturn.current = true;
     let terminal = false;
     let paymentRecorded = false;
     setNotice(es ? "Estamos confirmando tu pago…" : "Confirming your payment…");
     try {
-      for (let attempt = 0; attempt < 12; attempt += 1) {
+      const maxAttempts = cancelled ? 1 : 12;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         const response = await fetch("/api/billing/order-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderRef }), cache: "no-store" });
         const order = response.ok ? await response.json() as { status?: string; entitlementActive?: boolean } : null;
         if (order?.status === "paid") paymentRecorded = true;
@@ -92,12 +94,19 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
           setNotice(es ? "Este pago está reembolsado o en revisión. Consulta el estado de tu cuenta." : "This payment was refunded or is under review. Check your account status.");
           return;
         }
-        if (attempt < 11) await new Promise((resolve) => window.setTimeout(resolve, 2500));
+        if (attempt + 1 < maxAttempts) await new Promise((resolve) => window.setTimeout(resolve, 2500));
       }
       await refreshAccess();
-      setNotice(paymentRecorded
-        ? (es ? "El pago se confirmó; el acceso aún se está actualizando. Vuelve a revisarlo en un momento." : "Payment is confirmed; access is still updating. Check again in a moment.")
-        : (es ? "Tu pago aún se está confirmando. Vuelve a revisarlo en un momento." : "Your payment is still being confirmed. Check again in a moment."));
+      if (cancelled && !paymentRecorded) {
+        terminal = true;
+        setNotice(es
+          ? "No se confirmó el pago. Tu plan sigue igual; puedes intentarlo de nuevo desde Cuenta."
+          : "Payment was not confirmed. Your plan is unchanged; you can try again from Account.");
+      } else {
+        setNotice(paymentRecorded
+          ? (es ? "El pago se confirmó; el acceso aún se está actualizando. Vuelve a revisarlo en un momento." : "Payment is confirmed; access is still updating. Check again in a moment.")
+          : (es ? "Tu pago aún se está confirmando. Vuelve a revisarlo en un momento." : "Your payment is still being confirmed. Check again in a moment."));
+      }
     } catch {
       setNotice(es ? "No pudimos actualizar el pago ahora. Vuelve a consultar tu cuenta en unos segundos." : "We could not refresh the payment yet. Check this account again in a few seconds.");
     } finally {
@@ -113,7 +122,10 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
     let active = true;
     const params = new URLSearchParams(window.location.search);
     if (params.get("session") === "refresh") setNotice(es ? "No pudimos validar tu sesión. Inicia sesión de nuevo." : "We could not validate your session. Please sign in again.");
-    setCheckoutOrderRef(params.get("checkout") === "returned" ? params.get("order") ?? "" : "");
+    const checkoutState = params.get("checkout");
+    const checkoutWasCancelled = checkoutState === "cancelled";
+    setCheckoutWasCancelled(checkoutWasCancelled);
+    setCheckoutOrderRef(checkoutState === "returned" || checkoutWasCancelled ? params.get("order") ?? "" : "");
     const intendedPurchase: Purchase = params.get("buy") === "web_pro" ? "web_pro" : params.get("buy") === "desktop" ? "desktop" : null;
     const installCount = Math.max(1, Math.min(100, Number(params.get("units") ?? "1") || 1));
     const nextPath = params.get("next");
@@ -136,8 +148,8 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       await refreshAccess().catch(() => undefined);
       if (!active) return;
       setSessionResolved(true);
-      if (params.get("checkout") === "returned") {
-        await reconcileCheckout(params.get("order") ?? "");
+      if (checkoutState === "returned" || checkoutWasCancelled) {
+        await reconcileCheckout(params.get("order") ?? "", checkoutWasCancelled);
         return;
       }
       if (!intendedPurchase && (params.get("register") === "1" || nextPath)) router.replace(safeNextPath(nextPath) ?? "/dashboard");
@@ -193,8 +205,8 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: true } }));
       await refreshAccess().catch(() => undefined);
       const returnParams = new URLSearchParams(window.location.search);
-      if (returnParams.get("checkout") === "returned") {
-        await reconcileCheckout(returnParams.get("order") ?? "");
+      if (returnParams.get("checkout") === "returned" || returnParams.get("checkout") === "cancelled") {
+        await reconcileCheckout(returnParams.get("order") ?? "", returnParams.get("checkout") === "cancelled");
         return;
       }
       if (purchase) {
@@ -305,7 +317,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
           <p className="mt-2 text-sm leading-6 text-slate-600">{es ? "Tus planes se guardan en este navegador. Crea una cuenta si quieres sincronizarlos y administrar compras." : "Your plans are saved in this browser. Create an account to sync them and manage purchases."}</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2"><Link href="/dashboard" className="inline-flex min-h-12 items-center justify-center bg-slate-950 px-5 py-3 text-sm font-semibold text-white">{es ? "Continuar a CBM" : "Continue to CBM"}</Link><button type="button" onClick={() => { setGuestAccountMode("login"); setRegistering(false); }} className="min-h-12 border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800">{es ? "Iniciar sesión" : "Sign in"}</button><button type="button" onClick={() => { setGuestAccountMode("register"); setRegistering(true); }} className="min-h-12 border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800 sm:col-span-2">{es ? "Crear cuenta" : "Create account"}</button></div>
         </> : <>
-          {!purchase && !guestActive && !verifyingEmail ? <div className="mb-6 border-b border-slate-200 pb-5"><button type="button" disabled={busy} onClick={() => void continueAsGuest()} className="min-h-12 w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Continuar gratis como invitado" : "Continue free as guest")}</button><p className="mt-2 text-center text-xs leading-5 text-slate-500">{es ? "Sin cuenta. Tus planes quedan guardados en este navegador." : "No account needed. Your plans stay in this browser."}</p><p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.12em] text-slate-400">{es ? "O entra con tu cuenta" : "Or sign in to your account"}</p></div> : null}
+          {!purchase && !checkoutOrderRef && !guestActive && !verifyingEmail ? <div className="mb-6 border-b border-slate-200 pb-5"><button type="button" disabled={busy} onClick={() => void continueAsGuest()} className="min-h-12 w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Continuar gratis como invitado" : "Continue free as guest")}</button><p className="mt-2 text-center text-xs leading-5 text-slate-500">{es ? "Sin cuenta. Tus planes quedan guardados en este navegador." : "No account needed. Your plans stay in this browser."}</p><p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.12em] text-slate-400">{es ? "O entra con tu cuenta" : "Or sign in to your account"}</p></div> : null}
           <div className="mb-6 border-b border-slate-200 pb-4"><h2 className="font-semibold text-slate-950">{purchase ? (registering ? (es ? "Crea una cuenta" : "Create an account") : (es ? "Inicia sesión" : "Sign in")) : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</h2><p className="mt-1 text-xs text-slate-500">{purchase ? (es ? "La compra quedará asociada a tu cuenta." : "Your purchase will be linked to your account.") : (es ? "Tus proyectos sincronizados y compras quedan en tu cuenta." : "Your synced projects and purchases stay with your account.")}</p></div>
           <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void authenticate(verifyingEmail ? "verify" : resettingPassword ? "reset_password" : registering ? "register" : "login"); }}>
             <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Correo electrónico" : "Email address"}<input className="h-12 w-full min-w-0 border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" type="email" autoComplete="email" placeholder="tu@empresa.com" required readOnly={verifyingEmail} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -317,7 +329,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
           {resettingPassword ? <button type="button" disabled={busy} onClick={() => { setResettingPassword(false); setVerificationCode(""); setPassword(""); setNotice(""); }} className="mt-3 text-sm font-semibold text-slate-600 underline underline-offset-4">{es ? "Volver a iniciar sesión" : "Back to sign in"}</button> : null}
           {guestActive && guestAccountMode !== "none" && !verifyingEmail ? <button type="button" onClick={() => setGuestAccountMode("none")} className="mt-4 min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-4">{es ? "Volver al acceso de invitado" : "Back to guest access"}</button> : null}
         </>}
-        {checkoutOrderRef && !user ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{es ? "Inicia sesión con el correo que usaste al comprar. Consultaremos el pago y activaremos el acceso en esta cuenta." : "Sign in with the email you used at checkout. We will check the payment and activate access on this account."}</p> : null}
+        {checkoutOrderRef && !user ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{checkoutWasCancelled ? (es ? "Si alcanzaste a completar el pago, inicia sesión con ese correo para revisar el estado. Si no, tu plan no cambia." : "If you completed payment, sign in with that email to check its status. Otherwise, your plan stays unchanged.") : (es ? "Inicia sesión con el correo que usaste al comprar. Consultaremos el pago y activaremos el acceso en esta cuenta." : "Sign in with the email you used at checkout. We will check the payment and activate access on this account.")}</p> : null}
         {notice ? <div role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700"><p>{notice}</p>{checkoutOrderRef && user && !checkingReturn.current ? <button type="button" onClick={() => void reconcileCheckout(checkoutOrderRef)} className="mt-2 block font-semibold text-emerald-900 underline underline-offset-4">{es ? "Volver a revisar mi compra" : "Check my purchase again"}</button> : null}</div> : null}
       </div>
     </div>
