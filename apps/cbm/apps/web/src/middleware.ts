@@ -56,6 +56,18 @@ export async function middleware(request: NextRequest) {
   const accountCookiePresent = Boolean(accountToken && /^[A-Za-z0-9_-]{40,50}$/.test(accountToken));
   // A stale guest cookie must never downgrade a valid account session.
   const accountSession = await hasValidAccountSession(request);
+  const clearStaleAccountCookie = (response: NextResponse) => {
+    if (accountCookiePresent && !accountSession) {
+      response.cookies.set(SESSION_COOKIE, "", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+      });
+    }
+    return response;
+  };
   const hasWorkspaceSession = guestSession || accountSession;
   const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix));
   const accessRoute = ACCESS_ROUTES.some((prefix) => isWithin(pathname, prefix));
@@ -64,12 +76,12 @@ export async function middleware(request: NextRequest) {
     const destination = new URL("/login", request.url);
     if (pathname !== "/sign-in") destination.searchParams.set("register", "1");
     request.nextUrl.searchParams.forEach((value, key) => destination.searchParams.set(key, value));
-    return NextResponse.redirect(destination);
+    return clearStaleAccountCookie(NextResponse.redirect(destination));
   }
 
   if (pathname === "/start") {
     const destination = hasWorkspaceSession ? "/dashboard" : "/login?next=%2Fplanner";
-    return NextResponse.redirect(new URL(destination, request.url));
+    return clearStaleAccountCookie(NextResponse.redirect(new URL(destination, request.url)));
   }
 
   if (appRoute && !hasWorkspaceSession) {
@@ -81,37 +93,30 @@ export async function middleware(request: NextRequest) {
       if (value) accessUrl.searchParams.set(key, value);
     }
     if (accountCookiePresent) accessUrl.searchParams.set("session", "refresh");
-    return NextResponse.redirect(accessUrl);
+    return clearStaleAccountCookie(NextResponse.redirect(accessUrl));
   }
 
   const purchaseFlow = request.nextUrl.searchParams.has("buy");
   if (hasWorkspaceSession && accessRoute && !purchaseFlow) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return clearStaleAccountCookie(NextResponse.redirect(new URL("/dashboard", request.url)));
   }
   if (accountSession && accessRoute && purchaseFlow) {
     const destination = new URL("/account", request.url);
     request.nextUrl.searchParams.forEach((value, key) => destination.searchParams.set(key, value));
-    return NextResponse.redirect(destination);
+    return clearStaleAccountCookie(NextResponse.redirect(destination));
   }
 
   if (accountCookiePresent && !accountSession && !guestSession && !appRoute && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
     const accessUrl = new URL("/login", request.url);
     accessUrl.searchParams.set("session", "refresh");
-    return NextResponse.redirect(accessUrl);
+    return clearStaleAccountCookie(NextResponse.redirect(accessUrl));
   }
 
   if (hasWorkspaceSession && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return clearStaleAccountCookie(NextResponse.redirect(new URL("/dashboard", request.url)));
   }
 
-  if (accountCookiePresent && !accountSession && !guestSession && appRoute) {
-    const accessUrl = new URL("/login", request.url);
-    accessUrl.searchParams.set("next", safeInternalPath(`${pathname}${search}`) ? `${pathname}${search}` : "/dashboard");
-    accessUrl.searchParams.set("session", "refresh");
-    return NextResponse.redirect(accessUrl);
-  }
-
-  return NextResponse.next();
+  return clearStaleAccountCookie(NextResponse.next());
 }
 
 export const config = {

@@ -118,6 +118,20 @@ test("a forged guest cookie cannot open the app or use the planner API", async (
   expect(status).toBe(401);
 });
 
+test("an expired account session is cleared so the visitor can return to marketing", async ({ page }) => {
+  await page.context().addCookies([{ name: "cbm_session", value: "A".repeat(43), url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000", httpOnly: true }]);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login\?session=refresh$/);
+  await expect(page.getByText(/No pudimos validar tu sesión|We could not validate your session/i)).toBeVisible();
+  expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "cbm_session" }),
+  ]));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Comprueba qué cabe antes de coordinar el cargue|Know what fits before loading day/i })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Precios|Pricing/i })).toBeVisible();
+});
+
 test("packing and usage APIs cannot create or use an anonymous workspace session", async ({ page }) => {
   await page.goto("/");
   const responses = await page.evaluate(async () => {
