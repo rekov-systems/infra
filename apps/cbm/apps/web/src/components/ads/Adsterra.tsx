@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
 type Format = "leaderboard" | "rectangle" | "mobile" | "wide" | "rail" | "shortRail" | "native";
@@ -23,18 +23,24 @@ export function isEditorialRoute(pathname: string) {
   return EDITORIAL_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function ResponsiveAd({ formats }: { formats: AdBreakpoint[] }) {
+function ResponsiveAd({ formats, onFill }: { formats: AdBreakpoint[]; onFill: (filled: boolean) => void }) {
   const [format, setFormat] = useState<Format | null>(null);
+  const formatRef = useRef<Format | null>(null);
   useEffect(() => {
-    const update = () => setFormat(formats.find((item) => window.innerWidth >= item.minWidth)?.format ?? formats[formats.length - 1].format);
+    const update = () => {
+      const nextFormat = formats.find((item) => window.innerWidth >= item.minWidth)?.format ?? formats[formats.length - 1].format;
+      if (formatRef.current !== nextFormat) onFill(false);
+      formatRef.current = nextFormat;
+      setFormat(nextFormat);
+    };
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [formats]);
-  return format ? <AdFrame format={format} /> : null;
+  }, [formats, onFill]);
+  return format ? <AdFrame key={format} format={format} onFill={onFill} /> : null;
 }
 
-function AdFrame({ format }: { format: Format }) {
+function AdFrame({ format, onFill }: { format: Format; onFill: (filled: boolean) => void }) {
   const ad = ADS[format];
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -43,12 +49,13 @@ function AdFrame({ format }: { format: Format }) {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame?.contentWindow || event.data?.type !== "cbm-ad-state") return;
       setReady(event.data.filled === true);
+      onFill(event.data.filled === true);
     };
     // The isolated provider document reports its result after up to 20 s.
-    const timeout = window.setTimeout(() => setReady(false), 22_000);
+    const timeout = window.setTimeout(() => { setReady(false); onFill(false); }, 22_000);
     window.addEventListener("message", onMessage);
     return () => { window.clearTimeout(timeout); window.removeEventListener("message", onMessage); };
-  }, [format]);
+  }, [format, onFill]);
   // Serve the tag from a real same-origin document. Adsterra reads the page
   // hostname while initializing, which an about:srcdoc document does not have.
   return <iframe ref={frameRef} title="Publicidad" loading="eager" referrerPolicy="strict-origin-when-cross-origin" src={`/ad-frame/${format}.html`} width={ad.width} height={ad.height} className={ready ? "block max-w-full border-0" : "hidden"} />;
@@ -57,19 +64,23 @@ function AdFrame({ format }: { format: Format }) {
 export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {
   const pathname = usePathname();
   const [enabled, setEnabled] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const reportFill = useCallback((next: boolean) => setFilled(next), []);
   useEffect(() => {
+    setFilled(false);
     let live = true;
     fetch("/api/billing/access", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((access) => { if (live) setEnabled(access?.adsEnabled === true); }).catch(() => { if (live) setEnabled(false); });
     return () => { live = false; };
   }, [pathname]);
   if (!enabled) return null;
+  const ad = (formats: AdBreakpoint[], className: string) => <aside aria-label="Publicidad" className={`${className}${filled ? "" : " hidden"}`}><ResponsiveAd key={pathname} formats={formats} onFill={reportFill} /></aside>;
   const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/dashboard", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (placement === "top") {
     if (!toolPage) return null;
-    return <aside aria-label="Publicidad" className="mx-auto flex max-w-6xl items-center justify-center overflow-hidden bg-white px-3"><ResponsiveAd formats={HOME_FORMATS} /></aside>;
+    return ad(HOME_FORMATS, "mx-auto flex max-w-6xl items-center justify-center overflow-hidden bg-white px-3");
   }
-  if (toolPage) return <aside aria-label="Publicidad" className="mx-auto my-7 flex max-w-6xl items-center justify-center overflow-hidden px-3"><ResponsiveAd formats={TOOL_FOOTER_FORMATS} /></aside>;
+  if (toolPage) return ad(TOOL_FOOTER_FORMATS, "mx-auto my-7 flex max-w-6xl items-center justify-center overflow-hidden px-3");
   if (pathname === "/") return null;
-  if (isEditorialRoute(pathname)) return <aside aria-label="Publicidad" className="mx-auto my-8 flex max-w-6xl items-center justify-center overflow-hidden py-2"><ResponsiveAd formats={GUIDE_FORMATS} /></aside>;
+  if (isEditorialRoute(pathname)) return ad(GUIDE_FORMATS, "mx-auto my-8 flex max-w-6xl items-center justify-center overflow-hidden py-2");
   return null;
 }
