@@ -141,7 +141,7 @@ export default function HomePage() {
           <p className="mt-4 text-sm leading-6 text-slate-600">{item.problem}</p>
           <p className="mt-4 text-sm font-semibold leading-6 text-slate-900">{es ? "Cómo ayuda CBM" : "How CBM helps"}</p>
           <p className="mt-1 text-sm leading-6 text-slate-600">{item.solution}</p>
-          <ul className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-xs font-medium leading-5 text-slate-700">
+          <ul className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm font-medium leading-5 text-slate-700">
             {item.features.map((feature) => <li key={feature} className="flex gap-2"><span aria-hidden="true" className="text-emerald-700">↗</span>{feature}</li>)}
           </ul>
         </article>)}
