@@ -12,8 +12,10 @@ test("marketing home stays separate from the workspace and presents the plans", 
   await expect(page.getByText(/Sin cuenta para empezar; los planes quedan guardados en este navegador|Start without an account; plans stay saved in this browser/i)).toBeVisible();
   await expect(page.getByText("Web · Free", { exact: true })).toBeVisible();
   await expect(page.getByText("Web · Pro", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Desktop · (Pago único|One-time payment)/i)).toBeVisible();
-  await expect(page.getByText(/5 planificaciones y 1 optimización avanzada al día|5 plans and 1 advanced optimization per day/i)).toBeVisible();
+  // Spanish uses the localized category name; English retains the product label.
+  await expect(page.getByText(/(Escritorio · Pago único|Desktop · One-time payment)/i)).toBeVisible();
+  await expect(page.getByText(/Hasta 5 planificaciones al día|Up to 5 plans per day/i)).toBeVisible();
+  await expect(page.getByText(/1 optimización avanzada al día|1 advanced optimization per day/i)).toBeVisible();
   await expect(page.getByText(/Hasta 200 proyectos sincronizados|Up to 200 synced projects/i)).toBeVisible();
   await expect(page.getByText(/Instaladores para Windows y Linux|Installers for Windows and Linux/i)).toBeVisible();
 });

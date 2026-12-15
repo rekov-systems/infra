@@ -35,7 +35,7 @@ export function PlanPreview() {
         <p className="mt-5 text-3xl font-semibold tracking-tight text-slate-950">$0</p>
         <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">{t("marketing.free.description")}</p>
         <ul className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm leading-5 text-slate-600">
-          <li>{t("marketing.free.planning")}</li><li>{t("marketing.free.calculators")}</li><li>{t("marketing.free.ads")}</li>
+          <li>{t("marketing.free.planning")}</li><li>{t("marketing.free.optimization")}</li><li>{t("marketing.free.calculators")}</li><li>{t("marketing.free.ads")}</li>
         </ul>
         <Link href="/login?next=%2Fplanner" className="mt-auto inline-block pt-5 text-sm font-semibold text-emerald-800">{t("home.ctaFree")}</Link>
       </article>
