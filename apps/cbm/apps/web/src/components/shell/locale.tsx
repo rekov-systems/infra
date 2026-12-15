@@ -1,6 +1,7 @@
 "use client";
 
 import { getMessage, type MessageKey } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export const LOCALES = [
@@ -38,6 +39,7 @@ const LocaleContext = createContext<LocaleValue>({
 });
 
 export function LocaleProvider({ children, initialLocale = "es" }: { children: ReactNode; initialLocale?: string }) {
+  const pathname = usePathname();
   const validInitialLocale = LOCALES.some(([id]) => id === initialLocale) ? initialLocale : "es";
   const [locale, setLocaleState] = useState(validInitialLocale);
 
@@ -84,7 +86,45 @@ export function LocaleProvider({ children, initialLocale = "es" }: { children: R
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
-  }, [locale]);
+    // These routes define their own server-rendered titles. Other routes use
+    // the shared site title and should follow the selected interface locale.
+    const hasRouteTitle = ["/login", "/pricing", "/desktop"].includes(pathname);
+    if (hasRouteTitle) return;
+    // The App Router can reconcile server head tags after hydration. Keep the
+    // shared title and description in sync with that head and remove duplicate
+    // generic description tags if a locale navigation briefly creates them.
+    const applyMetadata = () => {
+      const title = getMessage(locale, "site.title");
+      const titleTags = document.head.querySelectorAll("title");
+      if (!titleTags.length) {
+        const element = document.createElement("title");
+        element.textContent = title;
+        document.head.append(element);
+      } else {
+        titleTags.forEach((element) => {
+          if (element.textContent !== title) element.textContent = title;
+        });
+      }
+
+      const descriptions = document.head.querySelectorAll<HTMLMetaElement>('meta[name="description"]');
+      const description = getMessage(locale, "site.description");
+      if (!descriptions.length) {
+        const element = document.createElement("meta");
+        element.name = "description";
+        element.content = description;
+        document.head.append(element);
+      } else {
+        descriptions.forEach((element, index) => {
+          if (index > 0) element.remove();
+          else if (element.content !== description) element.content = description;
+        });
+      }
+    };
+    applyMetadata();
+    const observer = new MutationObserver(applyMetadata);
+    observer.observe(document.head, { childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
+  }, [locale, pathname]);
   const t = useCallback((key: MessageKey) => getMessage(locale, key), [locale]);
   const td = useCallback((key: string) => getMessage(locale, key), [locale]);
   const value = useMemo(() => ({ locale, setLocale, t, td }), [locale, setLocale, t, td]);

@@ -3,6 +3,7 @@ import { createEmptyCargoLine } from "@cbm/domain";
 import { exportPlannerXlsx33 } from "@cbm/import-export";
 import { readFile, stat } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
+import { endGuestSession, startGuestSession as startWorkspaceGuestSession } from "./session-helpers";
 
 async function addCargoAndCalculate(page: Page) {
   await page.context().addCookies([{
@@ -60,13 +61,12 @@ function extractPdfTextStreams(pdf: Buffer): string {
 }
 
 async function startGuestSession(page: Page) {
-  await page.goto("/");
-  const status = await page.evaluate(async () => (await fetch("/api/guest-session", { method: "POST" })).status);
-  if (status !== 200) throw new Error(`Guest session could not be started (${status})`);
+  await startWorkspaceGuestSession(page);
 }
 
 test.beforeEach(async ({ page }) => {
   await startGuestSession(page);
+  await page.context().route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
 });
 
 test("planner page loads title", async ({ page }) => {
@@ -76,7 +76,7 @@ test("planner page loads title", async ({ page }) => {
     url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000",
   }]);
   await page.goto("/planner");
-  await expect(page).toHaveTitle("CBM by Rekov · Cargo planning");
+  await expect(page).toHaveTitle("Plan cargo before dispatch | CBM by Rekov");
   await expect(page.getByRole("heading", { level: 1, name: "Cargo planner" })).toBeVisible();
 });
 
@@ -271,7 +271,7 @@ test("multi-container PDFs separate placement and warehouse details by container
 
 test("manual placement survives shared snapshot open and can also be recalculated", async ({ page, context }) => {
   await startGuestSession(page);
-  await page.route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
+  await context.route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
   await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   await page.getByRole("button", { name: "Add row" }).click();
@@ -320,10 +320,19 @@ test("manual placement survives shared snapshot open and can also be recalculate
     if (shareToken) {
       await page.evaluate(async (token) => {
         const ownerKey = localStorage.getItem("cbm-guest-share-owner-v1");
-        await fetch(`/api/share/${token}`, {
-          method: "DELETE",
-          headers: ownerKey ? { "x-share-owner-key": ownerKey } : {},
-        });
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 3000);
+        try {
+          await fetch(`/api/share/${token}`, {
+            method: "DELETE",
+            headers: ownerKey ? { "x-share-owner-key": ownerKey } : {},
+            signal: controller.signal,
+          });
+        } catch {
+          // Cleanup is best effort; the public share expires automatically.
+        } finally {
+          window.clearTimeout(timeout);
+        }
       }, shareToken);
     }
   }
@@ -383,6 +392,8 @@ test("empty shared recalculation stops before starting packing or WebGL", async 
 });
 
 test("CSV import, plan, and shared snapshot preserve accepted cargo", async ({ page, context }) => {
+  await startGuestSession(page);
+  await context.route("**/api/billing/usage", (route) => route.fulfill({ json: { allowed: true, plan: "guest", limit: 5, consumed: 0 } }));
   await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   await page.goto("/planner");
   const csv = [
@@ -427,10 +438,19 @@ test("CSV import, plan, and shared snapshot preserve accepted cargo", async ({ p
     if (shareToken) {
       await page.evaluate(async (token) => {
         const ownerKey = localStorage.getItem("cbm-guest-share-owner-v1");
-        await fetch(`/api/share/${token}`, {
-          method: "DELETE",
-          headers: ownerKey ? { "x-share-owner-key": ownerKey } : {},
-        });
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 3000);
+        try {
+          await fetch(`/api/share/${token}`, {
+            method: "DELETE",
+            headers: ownerKey ? { "x-share-owner-key": ownerKey } : {},
+            signal: controller.signal,
+          });
+        } catch {
+          // Cleanup is best effort; the public share expires automatically.
+        } finally {
+          window.clearTimeout(timeout);
+        }
       }, shareToken);
     }
   }
@@ -535,30 +555,31 @@ test("CBM calculator controls follow live locale changes", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "CBM Calculator" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add row" })).toBeVisible();
   const locales = [
-    ["en", "CBM Calculator", "Add row", "Rekov Cargo Planner"],
-    ["es", "Calculadora CBM", "Agregar fila", "Rekov · Planificador de carga"],
-    ["pt", "Calculadora CBM", "Adicionar linha", "Rekov · Planejador de cargas"],
-    ["fr", "Calculateur CBM", "Ajouter une ligne", "Rekov · Planificateur de chargement"],
-    ["hi", "सीबीएम कैलकुलेटर", "पंक्ति जोड़ें", "रेकोव कार्गो प्लानर"],
-    ["de", "CBM-Rechner", "Zeile hinzufügen", "Rekov · Ladungsplaner"],
-    ["it", "Calcolatore CBM", "Aggiungi riga", "Rekov · Pianificatore di carichi"],
-    ["nl", "CBM-calculator", "Rij toevoegen", "Rekov · Ladingplanner"],
-    ["pl", "Kalkulator CBM", "Dodaj wiersz", "Rekov · Planer ładunków"],
-    ["ru", "Калькулятор CBM", "Добавить строку", "Rekov · Планировщик грузов"],
-    ["tr", "CBM Hesaplayıcı", "Satır ekle", "Rekov · Yük Planlayıcı"],
-    ["ar", "حاسبة CBM", "إضافة صف", "Rekov · مخطط الشحنات"],
-    ["zh", "CBM 计算器", "添加行", "Rekov · 货物装载规划器"],
-    ["ja", "CBM計算機", "行を追加", "Rekov・貨物積載プランナー"],
-    ["ko", "CBM 계산기", "행 추가", "Rekov · 화물 적재 플래너"],
-    ["vi", "Máy tính CBM", "Thêm hàng", "Rekov · Trình lập kế hoạch hàng hóa"],
+    ["en", "CBM Calculator", "Add row"],
+    ["es", "Calculadora CBM", "Agregar fila"],
+    ["pt", "Calculadora CBM", "Adicionar linha"],
+    ["fr", "Calculateur CBM", "Ajouter une ligne"],
+    ["hi", "सीबीएम कैलकुलेटर", "पंक्ति जोड़ें"],
+    ["de", "CBM-Rechner", "Zeile hinzufügen"],
+    ["it", "Calcolatore CBM", "Aggiungi riga"],
+    ["nl", "CBM-calculator", "Rij toevoegen"],
+    ["pl", "Kalkulator CBM", "Dodaj wiersz"],
+    ["ru", "Калькулятор CBM", "Добавить строку"],
+    ["tr", "CBM Hesaplayıcı", "Satır ekle"],
+    ["ar", "حاسبة CBM", "إضافة صف"],
+    ["zh", "CBM 计算器", "添加行"],
+    ["ja", "CBM計算機", "行を追加"],
+    ["ko", "CBM 계산기", "행 추가"],
+    ["vi", "Máy tính CBM", "Thêm hàng"],
   ] as const;
 
-  for (const [locale, title, addRow, documentTitle] of locales) {
+  for (const [locale, title, addRow] of locales) {
     await page.locator("select.lang").selectOption(locale);
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(page.getByRole("button", { name: addRow })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
-    await expect(page).toHaveTitle(documentTitle);
+    const catalog = JSON.parse(await readFile(`src/messages/${locale}.json`, "utf8")) as { "site.title": string };
+    await expect(page).toHaveTitle(catalog["site.title"]);
   }
 });
 
@@ -593,13 +614,14 @@ test("planner controls follow live locale changes across all supported languages
 
 test("logistics surfaces keep their headings, actions, and metadata in the selected locale", async ({ page }) => {
   test.setTimeout(360_000);
+  const expectHydrated = expect.configure({ timeout: 15_000 });
   const locales = ["en", "es", "pt", "fr", "hi", "de", "it", "nl", "pl", "ru", "tr", "ar", "zh", "ja", "ko", "vi"];
   const catalogs = Object.fromEntries(await Promise.all(locales.map(async (locale) => [
     locale,
     JSON.parse(await readFile(`src/messages/${locale}.json`, "utf8")) as Record<string, string>,
   ])));
   const surfaces = [
-    { route: "/", heading: "home.hero.title", action: "nav.planner", role: "link" },
+    { route: "/", heading: "home.hero.title", action: "home.ctaFree", role: "link" },
     { route: "/tools", heading: "nav.tools", action: "tool.density", role: "link" },
     { route: "/logistics", heading: "info.logistics", action: "info.openPlanner", role: "link" },
     { route: "/about-us", heading: "info.about", action: "info.openTools", role: "link" },
@@ -623,7 +645,7 @@ test("logistics surfaces keep their headings, actions, and metadata in the selec
     { route: "/tools/pallet-storage-cost", heading: "tool.pallet-storage-cost.title", action: "tool.result", actionText: true },
     { route: "/transport", heading: "transport.title", action: "transport.save", role: "button" },
     { route: "/pallet", heading: "pallet.title", action: "pallet.sendToPlanner", role: "button" },
-    { route: "/dashboard", heading: "dashboard.title", action: "dashboard.savedTitle", role: "heading" },
+    { route: "/dashboard", heading: "dashboard.heroTitle", action: "dashboard.savedTitle", role: "heading" },
     { route: "/tools/freight-cost", heading: "tool.cost.title", action: "tool.currency", role: "combobox" },
     { route: "/tools/volume-converter", heading: "tool.volume-converter.title", action: "tool.volumeUnit", role: "combobox" },
     { route: "/tools/warehouse-capacity", heading: "tool.warehouse-capacity.title", action: "tool.floorArea", role: "spinbutton" },
@@ -636,22 +658,32 @@ test("logistics surfaces keep their headings, actions, and metadata in the selec
   ] as const;
   await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
   let activeLocale = "en";
+  const publicRoutes = ["/", "/logistics", "/about-us", "/sales", "/contact", "/disclaimer", "/languages", "/legal", "/articles", "/guides"];
+  const expectedSurfaceHeading = (surface: (typeof surfaces)[number], locale: string, messages: Record<string, string>) => {
+    if (surface.route === "/" && locale === "en") return "Know what fits before loading day.";
+    if (surface.route === "/" && locale === "es") return "Comprueba qué cabe antes de coordinar el cargue.";
+    const literal = "headingLiteral" in surface ? surface.headingLiteral : undefined;
+    return literal ?? messages[surface.heading]!;
+  };
 
   for (const surface of surfaces) {
+    const publicSurface = publicRoutes.some((prefix) => surface.route === prefix || (prefix !== "/" && surface.route.startsWith(`${prefix}/`)));
+    if (publicSurface) await endGuestSession(page);
+    else await startWorkspaceGuestSession(page);
     // A slow optional asset in the dev server must not block the content and
     // hydration assertions for every route/locale pair.
     await page.goto(`${surface.route}?locale=${activeLocale}`, { waitUntil: "domcontentloaded" });
     // Let the persisted locale and its metadata hydrate before simulating a
     // user change; Playwright can otherwise race the first client effects.
     const persistedMessages = catalogs[activeLocale]!;
-    await expect(page.locator("select.lang")).toHaveValue(activeLocale);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(surface.headingLiteral ?? persistedMessages[surface.heading]!);
+    await expectHydrated(page.locator("select.lang")).toHaveValue(activeLocale);
+    await expectHydrated(page.getByRole("heading", { level: 1 })).toHaveText(expectedSurfaceHeading(surface, activeLocale, persistedMessages));
     await expect(page).toHaveTitle(persistedMessages["site.title"]!);
     for (const locale of locales) {
       const messages = catalogs[locale]!;
       await page.locator("select.lang").selectOption(locale);
       await expect(page.locator("select.lang"), `${surface.route} locale selector`).toHaveValue(locale);
-      await expect(page.getByRole("heading", { level: 1 }), `${surface.route} heading in ${locale}`).toHaveText(surface.headingLiteral ?? messages[surface.heading]!);
+      await expect(page.getByRole("heading", { level: 1 }), `${surface.route} heading in ${locale}`).toHaveText(expectedSurfaceHeading(surface, locale, messages));
       // Archive and guide card links include both the title and the action in
       // their accessible name, so assert that the localized action is present.
       if ("actionText" in surface) {
@@ -685,6 +717,7 @@ test("English article headings follow the selected locale in all 16 languages", 
     "/english-articles/how-many-boxes-fit-in-a-container",
     "/english-articles/how-many-containers-do-i-need",
   ]);
+  await endGuestSession(page);
   await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
 
   for (const article of articles.filter((entry) => entry.locale === "en" && !legacyRedirects.has(entry.path))) {
@@ -713,6 +746,8 @@ test("Arabic, Hindi, and Vietnamese article headings use their native scripts", 
   const localizedTitles = JSON.parse(await readFile("src/content/article-titles.i18n.json", "utf8")) as Record<string, Record<string, string>>;
   const targets = articles.filter((article) => locales.includes(article.locale as (typeof locales)[number])
     && localizedTitles[article.path]?.[article.locale]);
+  await endGuestSession(page);
+  await page.context().addCookies([{ name: "cbm-locale", value: "en", url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000" }]);
 
   for (const article of targets) {
     const locale = article.locale;

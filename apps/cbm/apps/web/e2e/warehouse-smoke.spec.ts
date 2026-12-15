@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { startGuestSession } from "./session-helpers";
 
 test("warehouse capacity does not certify payload when assigned stock has unknown weight", async ({ page }) => {
+  await startGuestSession(page);
   await page.context().addCookies([{ name: "cbm-locale", value: "en", url: "http://localhost:3000" }]);
   await page.goto("/tools/warehouse-capacity");
 

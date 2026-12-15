@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { endGuestSession, startGuestSession } from "./session-helpers";
 
 const locales = ["en", "es", "pt", "fr", "hi", "de", "it", "nl", "pl", "ru", "tr", "ar", "zh", "ja", "ko", "vi"];
+
+test.beforeEach(async ({ page }) => startGuestSession(page));
 
 function messages(locale: string): Record<string, string> {
   return JSON.parse(readFileSync(resolve(process.cwd(), "src/messages", `${locale}.json`), "utf8")) as Record<string, string>;
@@ -36,20 +39,24 @@ test("planner language selector translates the active controls and document meta
 test("primary and tools navigation translate in every locale", async ({ page }) => {
   await page.goto("/planner?locale=en");
   const language = page.locator("select").first();
-  const navKeys = [
-    "nav.calculator", "nav.planner", "nav.class", "nav.pallet", "nav.co2",
-    "nav.fba", "nav.dashboard", "nav.quotes", "nav.guides",
+  const appNavKeys = ["nav.planner", "nav.dashboard", "nav.quotes"];
+  const toolNavKeys = [
+    "nav.calculator", "nav.class", "nav.pallet", "nav.co2", "nav.fba", "nav.allTools",
   ];
 
   for (const locale of locales) {
     await language.selectOption(locale);
     const catalog = messages(locale);
     const nav = page.getByRole("navigation", { name: catalog["nav.primary"] });
-    for (const key of navKeys) {
+    for (const key of appNavKeys) {
       await expect(nav.getByRole("link", { name: catalog[key], exact: true }), `${locale}: ${key}`).toBeVisible();
     }
-    await nav.getByText(catalog["nav.tools"], { exact: true }).click();
-    await expect(nav.getByRole("link", { name: catalog["nav.allTools"], exact: true })).toBeVisible();
+    const toolsMenu = nav.locator("details.nav-menu");
+    await toolsMenu.locator("summary").click();
+    for (const key of toolNavKeys) {
+      await expect(toolsMenu.getByRole("link", { name: catalog[key], exact: true }), `${locale}: ${key}`).toBeVisible();
+    }
+    await expect(nav.getByRole("link", { name: catalog["nav.guides"], exact: true })).toHaveCount(0);
     await nav.getByText(catalog["nav.tools"], { exact: true }).click();
   }
 });
@@ -100,6 +107,7 @@ test("pallet presets stay translated in planner rules and the mixed pallet tool"
 });
 
 test("article archive titles match the selected locale", async ({ page }) => {
+  await endGuestSession(page);
   test.setTimeout(180_000);
   page.setDefaultNavigationTimeout(90_000);
   const articles = JSON.parse(readFileSync("src/content/articles.json", "utf8")) as Array<{

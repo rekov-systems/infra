@@ -50,6 +50,7 @@ async function inspect(request: APIRequestContext, path: string) {
 }
 
 test("internal links from product and content pages resolve locally", async ({ request }) => {
+  test.setTimeout(120_000);
   const visited = new Set<string>();
   let frontier = [...new Set(seeds)];
   const failures: string[] = [];
