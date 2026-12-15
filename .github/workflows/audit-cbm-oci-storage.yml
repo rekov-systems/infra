@@ -1,0 +1,47 @@
+name: Audit CBM OCI storage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+      - name: Connect read-only to the OCI host
+        run: |
+          set -euo pipefail
+          export AWS_ACCESS_KEY_ID="${R2_STORAGE_ACCESS_KEY_ID:?}"
+          export AWS_SECRET_ACCESS_KEY="${R2_STORAGE_SECRET_ACCESS_KEY:?}"
+          export AWS_REGION="${R2_STORAGE_REGION:?}"
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          host="$(terraform -chdir=terraform output -raw oci_pos_public_ip)"
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes "ubuntu@$host" 'set -eu; echo "--- filesystem ---"; df -h /; df -i /; echo "--- Docker usage by image and cache ---"; docker system df -v; echo "--- image tags and sizes ---"; docker image ls --no-trunc --format "{{.Repository}}:{{.Tag}} {{.Size}} {{.ID}}" | sort; echo "--- containers ---"; docker ps -a --format "{{.Names}} {{.Status}} {{.Image}}"; echo "--- storage directories ---"; sudo du -xhd1 /var/lib/docker /var/lib/containerd /opt/rekov 2>/dev/null | sort -h'
+          rm -f "$RUNNER_TEMP/oci_key"
