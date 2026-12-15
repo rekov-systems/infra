@@ -254,11 +254,15 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
 
   async function leaveGuestSession() {
     setBusy(true);
+    setNotice("");
     try {
-      await fetch("/api/guest-session", { method: "DELETE", headers: { "content-type": "application/json" } });
+      const response = await fetch("/api/guest-session", { method: "DELETE", headers: { "content-type": "application/json" } });
+      if (!response.ok) throw new Error(es ? "No se pudo cerrar el acceso de invitado. Inténtalo de nuevo." : "We could not end guest access. Please try again.");
       setGuestActive(false);
       window.dispatchEvent(new CustomEvent("cbm:guest-session"));
       window.location.assign("/");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : (es ? "No se pudo cerrar el acceso de invitado. Inténtalo de nuevo." : "We could not end guest access. Please try again."));
     } finally { setBusy(false); }
   }
 

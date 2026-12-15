@@ -136,6 +136,25 @@ test("sign-in state stays visible and reports an error when sign out cannot reac
   await expect(page.getByRole("status")).toContainText(/No se pudo cerrar la sesión|We could not sign you out/i);
 });
 
+test("guest access stays active and reports an error when ending the session fails", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Probar gratis|Try it free/i }).first().click();
+  await page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i }).click();
+  await expect(page).toHaveURL(/\/planner$/, { timeout: 30_000 });
+  await page.route("**/api/auth", (route) => route.fulfill({ json: { configured: true, user: null, guestActive: true } }));
+  await page.route("**/api/guest-session", (route) => route.request().method() === "DELETE"
+    ? route.fulfill({ status: 503, json: { error: "GUEST_SESSION_UNAVAILABLE" } })
+    : route.continue());
+
+  await page.goto("/account");
+  await expect(page.getByText(/Sesión de invitado activa|Guest session active/i)).toBeVisible();
+  await page.getByRole("button", { name: /Salir del modo invitado|Exit guest mode/i }).click();
+
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByText(/Sesión de invitado activa|Guest session active/i)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(/No se pudo cerrar el acceso de invitado|We could not end guest access/i);
+});
+
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
