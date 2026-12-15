@@ -43,6 +43,27 @@ prune_inactive_cbm_images() {
     echo "Removing unused CBM release image tag $tag"
     docker image rm "$tag"
   done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk '$1 ~ /^rekov\/cbm:/')
+
+  # Older docker-load releases can lose their repository tag while leaving
+  # the full image behind. Identify only CBM's unique runtime fingerprint and
+  # delete only images that no container (running or stopped) references.
+  local working_dir command healthcheck referenced_id referenced
+  local referenced_ids=()
+  mapfile -t referenced_ids < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+  while read -r image_id; do
+    [[ -n "$image_id" ]] || continue
+    working_dir="$(docker image inspect --format '{{.Config.WorkingDir}}' "$image_id")"
+    command="$(docker image inspect --format '{{.Config.Cmd}}' "$image_id")"
+    healthcheck="$(docker image inspect --format '{{.Config.Healthcheck.Test}}' "$image_id")"
+    [[ "$working_dir" == /app && "$command" == '[node apps/web/server.js]' && "$healthcheck" == *'/api/config'* ]] || continue
+    referenced=false
+    for referenced_id in "${referenced_ids[@]}"; do
+      if [[ "$image_id" == "$referenced_id" ]]; then referenced=true; break; fi
+    done
+    [[ "$referenced" == true ]] && continue
+    echo "Removing unreferenced CBM runtime image $image_id"
+    docker image rm "$image_id"
+  done < <(docker image ls -q --filter dangling=true | sort -u)
 }
 
 df -h / || true
