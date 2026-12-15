@@ -16,6 +16,11 @@ test("marketing home stays separate from the workspace and presents the plans", 
 });
 
 test("pricing shows a loading state while the current products are fetched", async ({ page }) => {
+  let authRequests = 0;
+  await page.route("**/api/auth", (route) => {
+    authRequests += 1;
+    return route.fulfill({ json: { configured: true, user: null, guestActive: false } });
+  });
   await page.route("**/api/billing/products", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     await route.fulfill({ json: { products: [
@@ -28,10 +33,15 @@ test("pricing shows a loading state while the current products are fetched", asy
   await expect(page.getByText(/No se pudo cargar este plan|This plan could not be loaded/i)).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Elegir Web Pro|Choose Web Pro/i })).toBeVisible();
   await expect(page.getByRole("link", { name: /Comprar CBM Desktop|Buy CBM Desktop/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Elegir Web Pro|Choose Web Pro/i })).toHaveAttribute("href", "/login?buy=web_pro");
+  await expect(page.getByRole("link", { name: /Comprar CBM Desktop|Buy CBM Desktop/i })).toHaveAttribute("href", "/login?buy=desktop&units=1");
+  expect(authRequests).toBe(0);
 });
 
-test("public marketing navigation renders without waiting for account status", async ({ page }) => {
+test("public marketing navigation does not request client session state", async ({ page }) => {
+  let authRequests = 0;
   await page.route("**/api/auth", async (route) => {
+    authRequests += 1;
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.fulfill({ json: { configured: true, user: null, guestActive: false } });
   });
@@ -40,6 +50,7 @@ test("public marketing navigation renders without waiting for account status", a
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toBeVisible({ timeout: 750 });
   await expect(nav.getByRole("link", { name: /Iniciar sesión|Sign in/i })).toBeVisible({ timeout: 750 });
   await expect(nav.getByRole("link", { name: /Planificador|Planner/i })).toHaveCount(0);
+  expect(authRequests).toBe(0);
 });
 
 test("free access passes through the access screen and persists a guest session", async ({ page }) => {
@@ -450,7 +461,7 @@ test("an existing account reviews its selected plan before starting checkout", a
 
 test("returning from checkout without a session is sent to sign in", async ({ page }) => {
   await page.goto("/account?checkout=returned&order=order-test");
-  await expect(page.getByText(/Inicia sesión con el correo usado en la compra|Sign in with the email used for your purchase/i)).toBeVisible();
+  await expect(page.getByText(/Inicia sesión con el correo que usaste al comprar|Sign in with the email you used at checkout/i)).toBeVisible();
   await expect(page).toHaveURL(/\/login\?.*checkout=returned.*order=order-test/);
   await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).first()).toBeVisible();

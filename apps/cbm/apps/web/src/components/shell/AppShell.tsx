@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { LOCALES, LocaleProvider, useLocale } from "./locale";
 import { FreeAdPlacements, isEditorialRoute } from "@/components/ads/Adsterra";
 
@@ -33,8 +32,6 @@ const TOOL_LINKS = [
   { href: "/tools/warehouse-storage-cost", key: "tool.warehouse-storage-cost.title" },
   { href: "/tools/pallet-storage-cost", key: "tool.pallet-storage-cost.title" },
 ];
-
-type AccessState = "checking" | "anonymous" | "guest" | "account";
 
 function activeLink(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
@@ -67,7 +64,7 @@ function MarketingLinks({ mobile = false }: { mobile?: boolean }) {
   </details>;
 }
 
-function AppLinks({ mobile = false, accessState }: { mobile?: boolean; accessState: AccessState }) {
+function AppLinks({ mobile = false }: { mobile?: boolean }) {
   const path = usePathname();
   const { td, t } = useLocale();
   const links = <>
@@ -88,11 +85,11 @@ function AppLinks({ mobile = false, accessState }: { mobile?: boolean; accessSta
   </details>;
 }
 
-function Header({ accessState }: { accessState: AccessState }) {
+function Header() {
   const path = usePathname();
   const { t } = useLocale();
   const accessPage = path === "/login" || path === "/register";
-  const applicationRoute = isApplicationRoute(path) || ((accessState === "account" || accessState === "guest") && path === "/account");
+  const applicationRoute = isApplicationRoute(path);
   if (accessPage) return <header className="topbar access-topbar">
     <Brand />
     <LanguagePicker />
@@ -100,9 +97,9 @@ function Header({ accessState }: { accessState: AccessState }) {
 
   if (applicationRoute) return <header className="topbar app-topbar">
     <Brand href="/dashboard" />
-    <AppLinks accessState={accessState} />
+    <AppLinks />
     <LanguagePicker />
-    <AppLinks mobile accessState={accessState} />
+    <AppLinks mobile />
   </header>;
 
   return <header className="topbar marketing-topbar">
@@ -121,27 +118,10 @@ function isApplicationRoute(path: string) {
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const [accessState, setAccessState] = useState<AccessState>(() => isApplicationRoute(path) ? "guest" : "anonymous");
-
-  useEffect(() => {
-    let live = true;
-    const refresh = () => {
-      void fetch("/api/auth", { cache: "no-store" }).then((response) => response.json()).then((result: { user?: unknown; guestActive?: boolean }) => {
-        if (!live) return;
-        setAccessState(result.user ? "account" : result.guestActive ? "guest" : "anonymous");
-      }).catch(() => { if (live) setAccessState("anonymous"); });
-    };
-    refresh();
-    window.addEventListener("cbm:auth-change", refresh);
-    window.addEventListener("cbm:guest-session", refresh);
-    window.addEventListener("cbm:billing-change", refresh);
-    return () => { live = false; window.removeEventListener("cbm:auth-change", refresh); window.removeEventListener("cbm:guest-session", refresh); window.removeEventListener("cbm:billing-change", refresh); };
-  }, []);
-
   const applicationRoute = isApplicationRoute(path);
   const editorialRoute = isEditorialRoute(path);
   return <div className="app-shell">
-    <Header accessState={accessState} />
+    <Header />
     {applicationRoute ? <FreeAdPlacements placement="top" /> : null}
     <div className="app-main">{children}</div>
     {applicationRoute || editorialRoute ? <FreeAdPlacements /> : null}
