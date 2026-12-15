@@ -597,6 +597,8 @@ test("a guest can switch to sign in or account creation from the account area", 
   await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: /Sesión de invitado activa|Guest session active/i })).toBeVisible();
+  await expect(page.getByText(/Estás usando CBM gratis en este navegador|You are using CBM Free in this browser/i)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Salir del modo invitado|Exit guest mode/i })).toBeVisible();
   await page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).click();
   await expect(page.getByRole("heading", { name: /Entra a CBM\.|Sign in to CBM\./i })).toBeVisible();
   await expect(page.getByLabel(/Correo electrónico|Email address/i)).toBeVisible();
