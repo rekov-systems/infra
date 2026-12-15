@@ -450,7 +450,7 @@ test("an existing account reviews its selected plan before starting checkout", a
 
 test("returning from checkout without a session is sent to sign in", async ({ page }) => {
   await page.goto("/account?checkout=returned&order=order-test");
-  await expect(page.getByText(/Inicia sesión con la cuenta usada en la compra|Sign in with the account used for your purchase/i)).toBeVisible();
+  await expect(page.getByText(/Inicia sesión con el correo usado en la compra|Sign in with the email used for your purchase/i)).toBeVisible();
   await expect(page).toHaveURL(/\/login\?.*checkout=returned.*order=order-test/);
   await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Iniciar sesión$|^Sign in$/i }).first()).toBeVisible();
