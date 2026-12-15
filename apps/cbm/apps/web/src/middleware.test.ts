@@ -55,4 +55,51 @@ describe("CBM session route boundaries", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("https://cbm.test/login?next=%2Fplanner");
   });
+
+  it("clears a session only after the account service confirms that it is invalid", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ configured: true, user: null })));
+
+    const response = await middleware(request("/planner", ACCOUNT_COOKIE));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://cbm.test/login?next=%2Fplanner&session=refresh");
+    expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  it("preserves the account cookie when session validation is temporarily unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("temporarily unavailable", { status: 503 })));
+
+    const appResponse = await middleware(request("/planner?source=account", ACCOUNT_COOKIE));
+    expect(appResponse.status).toBe(307);
+    expect(appResponse.headers.get("location")).toBe("https://cbm.test/login?session=unavailable&next=%2Fplanner%3Fsource%3Daccount");
+    expect(appResponse.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+
+    const marketingResponse = await middleware(request("/pricing", ACCOUNT_COOKIE));
+    expect(marketingResponse.status).toBe(307);
+    expect(marketingResponse.headers.get("location")).toBe("https://cbm.test/login?session=unavailable");
+    expect(marketingResponse.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+
+    const startResponse = await middleware(request("/start", ACCOUNT_COOKIE));
+    expect(startResponse.status).toBe(307);
+    expect(startResponse.headers.get("location")).toBe("https://cbm.test/login?session=unavailable&next=%2Fplanner");
+    expect(startResponse.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+
+    const registerResponse = await middleware(request("/register?buy=desktop", ACCOUNT_COOKIE));
+    expect(registerResponse.status).toBe(307);
+    expect(registerResponse.headers.get("location")).toBe("https://cbm.test/login?session=unavailable&register=1&buy=desktop");
+    expect(registerResponse.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+  });
+
+  it("keeps the access page available to retry a temporarily unavailable session check", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("temporarily unavailable", { status: 503 })));
+
+    const firstResponse = await middleware(request("/login?buy=desktop&units=2", ACCOUNT_COOKIE));
+    expect(firstResponse.status).toBe(307);
+    expect(firstResponse.headers.get("location")).toBe("https://cbm.test/login?session=unavailable&buy=desktop&units=2");
+    expect(firstResponse.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+
+    const response = await middleware(request("/login?session=unavailable&buy=desktop&units=2", ACCOUNT_COOKIE));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("set-cookie") ?? "").not.toContain("Max-Age=0");
+  });
 });

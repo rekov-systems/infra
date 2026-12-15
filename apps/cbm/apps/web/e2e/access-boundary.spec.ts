@@ -187,18 +187,37 @@ test("a forged guest cookie cannot open the app or use the planner API", async (
   expect(status).toBe(401);
 });
 
-test("an expired account session is cleared so the visitor can return to marketing", async ({ page }) => {
+test("an unverifiable account session is preserved until the account service can respond", async ({ page }) => {
   await page.context().addCookies([{ name: "cbm_session", value: "A".repeat(43), url: process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000", httpOnly: true }]);
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login\?session=refresh$/);
-  await expect(page.getByText(/No pudimos validar tu sesión|We could not validate your session/i)).toBeVisible();
-  expect(await page.context().cookies()).not.toEqual(expect.arrayContaining([
-    expect.objectContaining({ name: "cbm_session" }),
+  await expect(page).toHaveURL(/\/login\?session=unavailable$/);
+  await expect(page.getByText(/No podemos validar tu sesión en este momento|cannot validate your session right now/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Volver a intentar|Try again/i })).toBeVisible();
+  expect(await page.context().cookies()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "cbm_session", value: "A".repeat(43) }),
   ]));
 
+  await page.context().clearCookies();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Comprueba qué cabe antes de coordinar el cargue|Know what fits before loading day/i })).toBeVisible();
   await expect(page.getByRole("navigation", { name: /Navegación principal|Primary navigation/i }).getByRole("link", { name: /Precios|Pricing/i })).toBeVisible();
+});
+
+test("a temporarily unavailable account check keeps the sign-in retry state and hides guest downgrade", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ status: 503, json: { error: "ACCOUNT_STORAGE_UNAVAILABLE" } }));
+  await page.goto("/login?session=unavailable&next=%2Fplanner");
+
+  await expect(page.getByText(/no podemos validar tu sesión en este momento|cannot validate your session right now/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Volver a intentar|Try again/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toHaveCount(0);
+});
+
+test("a visitor with no account session can still start Free when account services are unavailable", async ({ page }) => {
+  await page.route("**/api/auth", (route) => route.fulfill({ status: 503, json: { error: "ACCOUNT_STORAGE_UNAVAILABLE" } }));
+  await page.goto("/login?next=%2Fplanner");
+
+  await expect(page.getByText(/puedes intentarlo de nuevo o continuar gratis como invitado|try again or continue free as a guest/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Continuar gratis como invitado|Continue free as guest/i })).toBeVisible();
 });
 
 test("packing and usage APIs cannot create or use an anonymous workspace session", async ({ page }) => {

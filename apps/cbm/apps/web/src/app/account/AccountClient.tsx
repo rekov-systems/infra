@@ -31,6 +31,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
   const [products, setProducts] = useState<Product[]>([]);
   const [guestActive, setGuestActive] = useState(false);
   const [sessionResolved, setSessionResolved] = useState(false);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
   const [guestAccountMode, setGuestAccountMode] = useState<"none" | "login" | "register">("none");
   const started = useRef(false);
   const checkingReturn = useRef(false);
@@ -121,7 +122,11 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("session") === "refresh") setNotice(es ? "No pudimos validar tu sesión. Inicia sesión de nuevo." : "We could not validate your session. Please sign in again.");
+    if (params.get("session") === "refresh") setNotice(es ? "Tu sesión venció. Inicia sesión de nuevo." : "Your session expired. Please sign in again.");
+    if (params.get("session") === "unavailable") {
+      setSessionUnavailable(true);
+      setNotice(es ? "No podemos validar tu sesión en este momento. Inténtalo de nuevo en unos segundos; no cerramos tu sesión." : "We cannot validate your session right now. Try again in a few seconds; your session has not been cleared.");
+    }
     const checkoutState = params.get("checkout");
     const checkoutWasCancelled = checkoutState === "cancelled";
     setCheckoutWasCancelled(checkoutWasCancelled);
@@ -134,9 +139,13 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
       if (Array.isArray(catalog?.products)) setProducts(catalog.products as Product[]);
     }).catch(() => undefined);
     void fetch("/api/auth", { cache: "no-store" }).then(async (response) => {
-      const data = await response.json() as { user?: User | null; guestActive?: boolean };
+      if (!response.ok) throw new Error("SESSION_CHECK_UNAVAILABLE");
+      const data = await response.json() as { configured?: boolean; user?: User | null; guestActive?: boolean };
       if (!active) return;
+      if (params.get("session") === "unavailable" && data.configured !== true) throw new Error("SESSION_CHECK_UNAVAILABLE");
       setGuestActive(data.guestActive === true);
+      setSessionUnavailable(false);
+      if (params.get("session") === "unavailable") setNotice("");
       if (!data.user) {
         setSessionResolved(true);
         return;
@@ -156,7 +165,11 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
     }).catch(() => {
       if (!active) return;
       setSessionResolved(true);
-      setNotice(es ? "No se pudo consultar la sesión." : "Could not load the current session.");
+      const accountSessionUncertain = params.get("session") === "unavailable";
+      setSessionUnavailable(accountSessionUncertain);
+      setNotice(accountSessionUncertain
+        ? es ? "No podemos validar tu sesión en este momento. Inténtalo de nuevo en unos segundos; no cerramos tu sesión." : "We cannot validate your session right now. Try again in a few seconds; your session has not been cleared."
+        : es ? "No se pudo consultar la cuenta. Puedes intentarlo de nuevo o continuar gratis como invitado." : "We could not check the account service. Try again or continue free as a guest.");
     });
     return () => { active = false; };
   // The purchase comes from the URL and is intentionally handled once per page load.
@@ -338,7 +351,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
           <p className="mt-2 text-sm leading-6 text-slate-600">{es ? "Tus planes se guardan en este navegador. Crea una cuenta si quieres sincronizarlos y administrar compras." : "Your plans are saved in this browser. Create an account to sync them and manage purchases."}</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2"><Link href="/dashboard" className="inline-flex min-h-12 items-center justify-center bg-slate-950 px-5 py-3 text-sm font-semibold text-white">{es ? "Continuar a CBM" : "Continue to CBM"}</Link><button type="button" onClick={() => { setGuestAccountMode("login"); setRegistering(false); }} className="min-h-12 border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800">{es ? "Iniciar sesión" : "Sign in"}</button><button type="button" onClick={() => { setGuestAccountMode("register"); setRegistering(true); }} className="min-h-12 border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800 sm:col-span-2">{es ? "Crear cuenta" : "Create account"}</button></div>
         </> : <>
-          {!purchase && !checkoutOrderRef && !guestActive && !verifyingEmail ? <div className="mb-6 border-b border-slate-200 pb-5"><button type="button" disabled={busy} onClick={() => void continueAsGuest()} className="min-h-12 w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Continuar gratis como invitado" : "Continue free as guest")}</button><p className="mt-2 text-center text-xs leading-5 text-slate-500">{es ? "Sin cuenta. Tus planes quedan guardados en este navegador." : "No account needed. Your plans stay in this browser."}</p><p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.12em] text-slate-400">{es ? "O entra con tu cuenta" : "Or sign in to your account"}</p></div> : null}
+          {!sessionUnavailable && !purchase && !checkoutOrderRef && !guestActive && !verifyingEmail ? <div className="mb-6 border-b border-slate-200 pb-5"><button type="button" disabled={busy} onClick={() => void continueAsGuest()} className="min-h-12 w-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50">{busy ? (es ? "Un momento…" : "Please wait…") : (es ? "Continuar gratis como invitado" : "Continue free as guest")}</button><p className="mt-2 text-center text-xs leading-5 text-slate-500">{es ? "Sin cuenta. Tus planes quedan guardados en este navegador." : "No account needed. Your plans stay in this browser."}</p><p className="mt-4 text-center text-xs font-semibold uppercase tracking-[.12em] text-slate-400">{es ? "O entra con tu cuenta" : "Or sign in to your account"}</p></div> : null}
           <div className="mb-6 border-b border-slate-200 pb-4"><h2 className="font-semibold text-slate-950">{purchase ? (registering ? (es ? "Crea una cuenta" : "Create an account") : (es ? "Inicia sesión" : "Sign in")) : registering ? (es ? "Crear cuenta" : "Create account") : (es ? "Iniciar sesión" : "Sign in")}</h2><p className="mt-1 text-xs text-slate-500">{purchase ? (es ? "La compra quedará asociada a tu cuenta." : "Your purchase will be linked to your account.") : (es ? "Tus proyectos sincronizados y compras quedan en tu cuenta." : "Your synced projects and purchases stay with your account.")}</p></div>
           <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); void authenticate(verifyingEmail ? "verify" : resettingPassword ? "reset_password" : registering ? "register" : "login"); }}>
             <label className="grid gap-2 text-sm font-medium text-slate-800">{es ? "Correo electrónico" : "Email address"}<input className="h-12 w-full min-w-0 border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15" type="email" autoComplete="email" placeholder="tu@empresa.com" required readOnly={verifyingEmail} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -351,7 +364,7 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
           {guestActive && guestAccountMode !== "none" && !verifyingEmail ? <button type="button" onClick={() => setGuestAccountMode("none")} className="mt-4 min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-4">{es ? "Volver al acceso de invitado" : "Back to guest access"}</button> : null}
         </>}
         {checkoutOrderRef && !user ? <p role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700">{checkoutWasCancelled ? (es ? "Si alcanzaste a completar el pago, inicia sesión con ese correo para revisar el estado. Si no, tu plan no cambia." : "If you completed payment, sign in with that email to check its status. Otherwise, your plan stays unchanged.") : (es ? "Inicia sesión con el correo que usaste al comprar. Consultaremos el pago y activaremos el acceso en esta cuenta." : "Sign in with the email you used at checkout. We will check the payment and activate access on this account.")}</p> : null}
-        {notice ? <div role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700"><p>{notice}</p>{checkoutOrderRef && user && !checkingReturn.current ? <button type="button" onClick={() => void reconcileCheckout(checkoutOrderRef)} className="mt-2 block font-semibold text-emerald-900 underline underline-offset-4">{es ? "Volver a revisar mi compra" : "Check my purchase again"}</button> : null}</div> : null}
+        {notice ? <div role="status" className="mt-4 border-l-2 border-emerald-700 pl-3 text-sm text-slate-700"><p>{notice}</p>{sessionUnavailable ? <button type="button" onClick={() => window.location.reload()} className="mt-2 block font-semibold text-emerald-900 underline underline-offset-4">{es ? "Volver a intentar" : "Try again"}</button> : null}{checkoutOrderRef && user && !checkingReturn.current ? <button type="button" onClick={() => void reconcileCheckout(checkoutOrderRef)} className="mt-2 block font-semibold text-emerald-900 underline underline-offset-4">{es ? "Volver a revisar mi compra" : "Check my purchase again"}</button> : null}</div> : null}
       </div>
     </div>
     {view === "account" && !purchase && !user && !guestActive ? <div className="mt-8 flex flex-wrap gap-4 border-t border-slate-200 pt-5 text-sm"><Link href="/pricing" className="font-semibold text-emerald-800 underline underline-offset-4">{es ? "Ver planes" : "View plans"}</Link></div> : null}

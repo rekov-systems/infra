@@ -6,7 +6,7 @@ const APP_ROUTES = [
   "/cbm-calculator", "/planner", "/freight-class", "/pallet", "/co2", "/fba",
   "/dashboard", "/transport", "/tools", "/desktop", "/account",
 ];
-const ACCESS_ROUTES = ["/login"];
+const ACCESS_ROUTES = ["/login", "/register", "/sign-in", "/sign-up"];
 // Public editorial routes also need to leave the workspace when a session is
 // active. Article sections are locale-specific legacy URLs generated from the
 // content catalog; keeping them here prevents them from bypassing the app shell.
@@ -28,22 +28,28 @@ function safeInternalPath(path: string) {
   catch { return false; }
 }
 
-async function hasValidAccountSession(request: NextRequest) {
+type AccountSessionStatus = "valid" | "invalid" | "unavailable";
+
+async function getAccountSessionStatus(request: NextRequest): Promise<AccountSessionStatus> {
   const token = request.cookies.get(SESSION_COOKIE)?.value ?? "";
+  if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) return "invalid";
   const baseUrl = process.env.CBM_CLOUD_API_URL?.replace(/\/$/, "");
   const internalKey = process.env.CBM_CLOUD_API_TOKEN;
-  if (!/^[A-Za-z0-9_-]{40,50}$/.test(token) || !baseUrl || !internalKey) return false;
+  if (!baseUrl || !internalKey) return "unavailable";
   try {
     const response = await fetch(`${baseUrl}/v1/accounts/session`, {
       headers: { "x-cbm-internal-key": internalKey, "x-cbm-session-token": token },
       cache: "no-store",
       signal: AbortSignal.timeout(2500),
     });
-    if (!response.ok) return false;
+    // The Worker uses HTTP 200 with user:null for an expired/revoked session.
+    // Any transport, configuration, or service error is temporary uncertainty,
+    // not proof that the browser's credential should be deleted.
+    if (!response.ok) return "unavailable";
     const data = await response.json() as { user?: { id?: string } | null };
-    return Boolean(data.user?.id);
+    return data.user?.id ? "valid" : "invalid";
   } catch {
-    return false;
+    return "unavailable";
   }
 }
 
@@ -55,9 +61,10 @@ export async function middleware(request: NextRequest) {
   const accountToken = request.cookies.get(SESSION_COOKIE)?.value;
   const accountCookiePresent = Boolean(accountToken && /^[A-Za-z0-9_-]{40,50}$/.test(accountToken));
   // A stale guest cookie must never downgrade a valid account session.
-  const accountSession = await hasValidAccountSession(request);
+  const accountSessionStatus = await getAccountSessionStatus(request);
+  const accountSession = accountSessionStatus === "valid";
   const clearStaleAccountCookie = (response: NextResponse) => {
-    if (accountCookiePresent && !accountSession) {
+    if (accountCookiePresent && accountSessionStatus === "invalid") {
       response.cookies.set(SESSION_COOKIE, "", {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
@@ -71,6 +78,28 @@ export async function middleware(request: NextRequest) {
   const hasWorkspaceSession = guestSession || accountSession;
   const appRoute = APP_ROUTES.some((prefix) => isWithin(pathname, prefix));
   const accessRoute = ACCESS_ROUTES.some((prefix) => isWithin(pathname, prefix));
+
+  // Do not destroy a potentially valid session because the account service
+  // timed out. Put the visitor on the retry/sign-in screen and keep the cookie.
+  if (accountCookiePresent && accountSessionStatus === "unavailable") {
+    const legacyStartRoute = pathname === "/start";
+    const shouldGate = appRoute || legacyStartRoute || MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix));
+    const alreadyOnRetryScreen = accessRoute && request.nextUrl.searchParams.get("session") === "unavailable";
+    if (shouldGate || (accessRoute && !alreadyOnRetryScreen)) {
+      const accessUrl = new URL("/login", request.url);
+      accessUrl.searchParams.set("session", "unavailable");
+      if (pathname === "/register" || pathname === "/sign-up") accessUrl.searchParams.set("register", "1");
+      if (appRoute || legacyStartRoute) {
+        const intendedPath = `${pathname}${search}`;
+        accessUrl.searchParams.set("next", legacyStartRoute ? "/planner" : safeInternalPath(intendedPath) ? intendedPath : "/dashboard");
+      }
+      for (const key of ["next", "buy", "units", "checkout", "order", "register"]) {
+        const value = request.nextUrl.searchParams.get(key);
+        if (value) accessUrl.searchParams.set(key, value);
+      }
+      return NextResponse.redirect(accessUrl);
+    }
+  }
 
   if (pathname === "/register" || pathname === "/sign-in" || pathname === "/sign-up") {
     const destination = new URL("/login", request.url);
@@ -106,7 +135,7 @@ export async function middleware(request: NextRequest) {
     return clearStaleAccountCookie(NextResponse.redirect(destination));
   }
 
-  if (accountCookiePresent && !accountSession && !guestSession && !appRoute && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
+  if (accountCookiePresent && accountSessionStatus === "invalid" && !guestSession && !appRoute && MARKETING_ROUTES.some((prefix) => isWithin(pathname, prefix))) {
     const accessUrl = new URL("/login", request.url);
     accessUrl.searchParams.set("session", "refresh");
     return clearStaleAccountCookie(NextResponse.redirect(accessUrl));
@@ -116,6 +145,7 @@ export async function middleware(request: NextRequest) {
     return clearStaleAccountCookie(NextResponse.redirect(new URL("/dashboard", request.url)));
   }
 
+  if (accountCookiePresent && accountSessionStatus === "unavailable") return NextResponse.next();
   return clearStaleAccountCookie(NextResponse.next());
 }
 
