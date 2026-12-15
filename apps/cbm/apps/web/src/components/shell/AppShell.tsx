@@ -49,9 +49,9 @@ function Brand({ href = "/" }: { href?: string }) {
 }
 
 function MarketingLinks({ mobile = false }: { mobile?: boolean }) {
-  const { t, td, locale } = useLocale();
+  const { t, td } = useLocale();
   const links = <>
-    <Link href="/#workflow" className="nav-link primary-nav-link">{locale.startsWith("es") ? "Producto" : "Product"}</Link>
+    <Link href="/#workflow" className="nav-link primary-nav-link">{td("marketing.nav.product")}</Link>
     <Link href="/guides" className="nav-link primary-nav-link">{td("nav.guides")}</Link>
     <Link href="/pricing" className="nav-link primary-nav-link">{td("info.pricing")}</Link>
     <Link href="/login" className="nav-link primary-nav-link marketing-signin">{t("account.login")}</Link>

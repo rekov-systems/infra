@@ -112,7 +112,7 @@ export default function HomePage() {
       </div>
       <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5">
         <p className="max-w-2xl text-sm leading-6 text-slate-600">{t("home.workflow.freight")}</p>
-        <Link href="/pricing" className="text-sm font-semibold text-emerald-900 underline decoration-emerald-300 underline-offset-4 hover:decoration-emerald-800">{locale.startsWith("es") ? "Comparar opciones" : "Compare plans"}</Link>
+        <Link href="/pricing" className="text-sm font-semibold text-emerald-900 underline decoration-emerald-300 underline-offset-4 hover:decoration-emerald-800">{t("marketing.plans.compare")}</Link>
       </div>
     </section>
 
