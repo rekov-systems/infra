@@ -24,7 +24,15 @@ proxy_target="rekov-cbm-web:3000"
 prune_inactive_cbm_images() {
   local tag image_id active_id active
   local active_ids=()
-  mapfile -t active_ids < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+  # Stopped CBM containers retain old image layers. CBM state is external to
+  # containers, so remove only stopped containers with these exact service names.
+  while read -r container_id container_name; do
+    container_name="${container_name#/}"
+    [[ -n "$container_id" && "$container_name" =~ ^rekov-cbm-(web|mail-relay)(-staging|-production)?$ ]] || continue
+    echo "Removing stopped CBM container $container_name"
+    docker rm "$container_id" >/dev/null
+  done < <(docker ps -aq --filter status=exited | xargs -r docker inspect --format '{{.Id}} {{.Name}}')
+  mapfile -t active_ids < <(docker ps -q | xargs -r docker inspect --format '{{.Image}}' | sort -u)
   while read -r tag image_id; do
     [[ "$tag" == rekov/cbm:rollback-* || "$tag" == "rekov/cbm:$release_id" ]] && continue
     active=false
@@ -37,6 +45,8 @@ prune_inactive_cbm_images() {
   done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | awk '$1 ~ /^rekov\/cbm:/')
 }
 
+df -h / || true
+docker system df || true
 prune_inactive_cbm_images
 install -d -o root -g root -m 0750 "$root/releases"
 rm -rf "$release"
