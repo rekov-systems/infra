@@ -226,11 +226,15 @@ export function AccountClient({ view = "account" }: { view?: "access" | "account
 
   async function logout() {
     setBusy(true);
+    setNotice("");
     try {
-      await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+      const response = await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+      if (!response.ok) throw new Error(es ? "No se pudo cerrar la sesión. Inténtalo de nuevo." : "We could not sign you out. Please try again.");
       setUser(null); setAccess(null); setGuestActive(false); setGuestAccountMode("none"); setNotice(es ? "Sesión cerrada." : "Signed out.");
       window.dispatchEvent(new CustomEvent("cbm:auth-change", { detail: { signedIn: false } }));
       window.location.assign("/");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : (es ? "No se pudo cerrar la sesión. Inténtalo de nuevo." : "We could not sign you out. Please try again."));
     } finally { setBusy(false); }
   }
 

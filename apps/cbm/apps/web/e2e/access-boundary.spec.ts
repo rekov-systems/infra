@@ -117,6 +117,25 @@ test("authenticated account copy reflects the active session", async ({ page }) 
   await expect(page.getByText("También puedes entrar como invitado, sin crear una cuenta.")).toHaveCount(0);
 });
 
+test("sign-in state stays visible and reports an error when sign out cannot reach the account service", async ({ page }) => {
+  await page.route("**/api/auth", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { configured: true, user: { id: "logout-failure-test", email: "buyer@example.com" }, guestActive: false } });
+    return route.fulfill({ status: 503, json: { error: "ACCOUNT_STORAGE_UNAVAILABLE" } });
+  });
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, currentPeriodEnd: null, cloudProjects: 0,
+    cloudProjectLimit: 10, desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+
+  await page.goto("/login");
+  await expect(page.getByText("buyer@example.com")).toBeVisible();
+  await page.getByRole("button", { name: /Cerrar sesión|Sign out/i }).click();
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText("buyer@example.com")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(/No se pudo cerrar la sesión|We could not sign you out/i);
+});
+
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
