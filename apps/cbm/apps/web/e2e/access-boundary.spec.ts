@@ -7,6 +7,9 @@ test("marketing home stays separate from the workspace and presents the plans", 
   await expect(nav.getByRole("link", { name: /Precios|Pricing/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Iniciar sesión|Sign in/i })).toBeVisible();
   await expect(nav.getByRole("link", { name: /Planificador|Planner|Calculadora|Calculator/i })).toHaveCount(0);
+  await expect(page.locator("main input, main select, main textarea, main button")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Ajusta la carga y mira cómo cambia el acomodo|Change the cargo and see the arrangement update/i })).toHaveCount(0);
+  await expect(page.getByText(/Sin cuenta para empezar; los planes quedan guardados en este navegador|Start without an account; plans stay saved in this browser/i)).toBeVisible();
   await expect(page.getByText("Web · Free", { exact: true })).toBeVisible();
   await expect(page.getByText("Web · Pro", { exact: true })).toBeVisible();
   await expect(page.getByText(/Desktop · (Pago único|One-time payment)/i)).toBeVisible();
