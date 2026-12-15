@@ -146,7 +146,7 @@ export default function HomePage() {
       <p className="mt-6 max-w-4xl text-xs leading-5 text-slate-500">{es ? "CBM permite revisar dimensiones, acomodo y restricciones que configures. La vista geométrica no sustituye la inspección del embalaje, la sujeción de la carga ni la verificación física del equipo." : "CBM helps review dimensions, placement and configured constraints. A geometric plan does not replace packaging, cargo-securing or equipment inspections."}</p>
     </section> : null}
 
-    <section className="mx-auto max-w-[1440px] px-5 py-16 sm:px-8 lg:px-12 lg:py-20" aria-labelledby="workflow-heading">
+    <section id="workflow" className="mx-auto max-w-[1440px] scroll-mt-20 px-5 py-16 sm:px-8 lg:px-12 lg:py-20" aria-labelledby="workflow-heading">
       <div className="grid gap-6 border-b border-slate-200 pb-7 md:grid-cols-[.7fr_1.3fr] md:items-end">
         <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-800">{t("home.workflow.eyebrow")}</p>
         <h2 id="workflow-heading" className="max-w-3xl text-3xl font-semibold leading-tight tracking-[-.035em] text-[#111a2a] sm:text-4xl">{t("home.workflow.title")}</h2>
