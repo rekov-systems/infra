@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { hasActiveAdPermission } from "./ad-permission";
 
 type Format = "leaderboard" | "rectangle" | "mobile" | "wide" | "rail" | "shortRail" | "native";
 const ADS: Record<Format, { width: number; height: number; key?: string; src?: string }> = {
@@ -63,16 +64,19 @@ function AdFrame({ format, onFill }: { format: Format; onFill: (filled: boolean)
 
 export function FreeAdPlacements({ placement = "bottom" }: { placement?: "top" | "bottom" }) {
   const pathname = usePathname();
-  const [enabled, setEnabled] = useState(false);
+  const [adPermission, setAdPermission] = useState<{ pathname: string; enabled: boolean } | null>(null);
   const [filled, setFilled] = useState(false);
   const reportFill = useCallback((next: boolean) => setFilled(next), []);
   useEffect(() => {
     setFilled(false);
+    setAdPermission(null);
     let live = true;
-    fetch("/api/billing/access", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((access) => { if (live) setEnabled(access?.adsEnabled === true); }).catch(() => { if (live) setEnabled(false); });
+    fetch("/api/billing/access", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((access) => { if (live) setAdPermission({ pathname, enabled: access?.adsEnabled === true }); }).catch(() => { if (live) setAdPermission({ pathname, enabled: false }); });
     return () => { live = false; };
   }, [pathname]);
-  if (!enabled) return null;
+  // Access can change after checkout. Never reuse a previous route's Free
+  // entitlement while the new route's server status is still being checked.
+  if (!hasActiveAdPermission(adPermission, pathname)) return null;
   const ad = (formats: AdBreakpoint[], className: string) => <aside aria-label="Publicidad" className={`${className}${filled ? "" : " hidden"}`}><ResponsiveAd key={pathname} formats={formats} onFill={reportFill} /></aside>;
   const toolPage = ["/planner", "/cbm-calculator", "/co2", "/fba", "/freight-class", "/pallet", "/dashboard", "/transport", "/tools"].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (placement === "top") {
