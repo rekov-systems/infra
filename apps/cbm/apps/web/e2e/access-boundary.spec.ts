@@ -100,6 +100,23 @@ test("account waits for the persisted guest session before showing account actio
   await expect(page.getByRole("link", { name: /Ver Web Pro|View Web Pro/i })).toBeVisible();
 });
 
+test("authenticated account copy reflects the active session", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => fetch("/api/guest-session", { method: "POST" }));
+  await page.route("**/api/auth", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { configured: true, user: { id: "account-copy-test", email: "buyer@example.com" }, guestActive: false } })
+    : route.continue());
+  await page.route("**/api/billing/access", (route) => route.fulfill({ json: {
+    plan: "free", webProActive: false, currentPeriodEnd: null, cloudProjects: 0,
+    cloudProjectLimit: 10, desktopInstallations: 0, desktopDevicesUsed: 0, adsEnabled: true,
+  } }));
+
+  await page.goto("/account");
+  await expect(page.getByText("Administra tus proyectos, compras y equipos desde aquí.")).toBeVisible();
+  await expect(page.getByText("Inicia sesión para abrir tus proyectos.")).toHaveCount(0);
+  await expect(page.getByText("También puedes entrar como invitado, sin crear una cuenta.")).toHaveCount(0);
+});
+
 test("private app routes require guest or account access", async ({ page }) => {
   await page.goto("/planner");
   await expect(page).toHaveURL(/\/login\?next=%2Fplanner$/);
