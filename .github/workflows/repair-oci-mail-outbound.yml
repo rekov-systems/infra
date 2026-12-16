@@ -396,6 +396,17 @@ jobs:
           oci iam user get --user-id "$OCI_USER" --output json > "$user"
           echo 'Configured API identity (selected non-secret fields):'
           jq '.data | {id,name,description,identityDomainId:(."identity-domain-id"),lifecycleState:(."lifecycle-state"),capabilities}' "$user"
+          identity_url="$(jq -r '(.data | if type == "array" then .[0] else (.items // [])[0] end) | ."home-region-url" // .url' "$domains" | sed 's/:443\/*$//')"
+          if [[ -n "$identity_url" && "$identity_url" != null ]]; then
+            OCI_USER_NAME="$(jq -er '.data.name' "$user")"
+            echo "::add-mask::$OCI_USER_NAME"
+            scim="$RUNNER_TEMP/oci-domain-users.json"
+            filter="userName eq \"$OCI_USER_NAME\""
+            oci identity-domains users list --endpoint "$identity_url/admin/v1/" --filter "$filter" --output json > "$scim"
+            echo 'Identity-domain match summary (username and credentials are not printed):'
+            OCI_USER_NAME="$OCI_USER_NAME" jq '[.. | objects | select(.userName? != null and .userName == env.OCI_USER_NAME) | {id,active,schemas,fields:(keys)}]' "$scim"
+            rm -f "$scim"
+          fi
           rm -f "$domains" "$user"
 
       - name: Remove temporary credentials
