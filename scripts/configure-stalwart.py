@@ -166,7 +166,10 @@ def ensure_submission_listener(password):
     else:
         request([[
             "x:NetworkListener/set",
-            {"create": {"rekovSubmission587": config}},
+            {"create": {"rekovSubmission587": {
+                **config,
+                "name": "Rekov SMTP Submission 587",
+            }}},
             "create-submission-listener",
         ]], RECOVERY_USER, password)
         print("Created the SMTP submission listener on port 587.")
