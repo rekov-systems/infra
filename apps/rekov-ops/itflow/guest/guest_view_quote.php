@@ -156,6 +156,7 @@ $paper = [
                 <?php if (!empty($company['phone_display'])) { ?> o llama al <?= escapeHtml($company['phone_display']) ?><?php } ?>.
             </div>
         <?php } ?>
+        <div class="small text-secondary px-1 mt-2">¿Necesitas presentar una petición, queja o reclamo? <a href="/guest/consumer_request.php">Radica tu solicitud y consulta su seguimiento</a>.</div>
 
     </div>
 </div>

@@ -15,7 +15,7 @@ $checks = [
     'server checks quote status, expiry, future date and that the deadline moves forward' => str_contains($handler, "in_array(\$row['quote_status'], ['Sent', 'Viewed'], true)") && str_contains($handler, 'quoteExpired($row)') && str_contains($handler, '$new_expiry_raw <= date(\'Y-m-d\')') && str_contains($handler, '$new_expiry_raw <= $row[\'quote_expire\']'),
     'server update is conditional and records an audit trail' => str_contains($handler, "quote_status IN ('Sent','Viewed')") && str_contains($handler, "logAudit('Quote', 'Extend'") && str_contains($handler, 'billingLog(\'quote\''),
     'customer can be told explicitly that no automatic notice was sent' => str_contains($i18n, 'El cliente no recibe un aviso automático.'),
-    'documentation records locking and isolated expiry extension' => str_contains($docs, 'no mantiene una cadena estructurada entre la oferta original y su copia'),
+    'documentation records locking, isolated expiry extension and quote revision lineage' => str_contains($docs, 'Una cotización vencida permite extender solo su fecha de vigencia') && str_contains($docs, 'Las copias para el mismo cliente conservan una relación de revisión navegable'),
 ];
 $failed = array_keys(array_filter($checks, static fn(bool $passed): bool => !$passed));
 if ($failed) {

@@ -109,6 +109,11 @@
                                 </p>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a href="/agent/consumer_requests.php" class="nav-link <?php if (basename($_SERVER["PHP_SELF"]) == "consumer_requests.php") { echo "active"; } ?>">
+                                <i class="nav-icon fas fa-comment-dots"></i><p>Peticiones y reclamos</p>
+                            </a>
+                        </li>
                         <?php if (moduleOn('dispatch')) { ?>
                             <li class="nav-item">
                                 <a href="/agent/dispatch.php" class="nav-link <?php if (basename($_SERVER["PHP_SELF"]) == "dispatch.php") { echo "active"; } ?>">

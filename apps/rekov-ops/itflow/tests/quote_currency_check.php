@@ -31,7 +31,7 @@ $checks = [
     'copying a quote preserves its original currency' => str_contains($handler, 'quote_currency_code = \'$quote_currency_code\', quote_note'),
     'sent and accepted offers are locked in the agent screen and edit endpoint' => str_contains($quote_page, "\$can_edit && \$status === 'Draft'") && str_contains($quotes_page, "\$row_status === 'Draft'") && str_contains($edit_modal, "\$form_row['quote_status'] ?? ''") && str_contains($handler, "\$row['quote_status'] !== 'Draft'"),
     'the UI warns that choosing a different currency never converts line amounts' => str_contains($form, 'Changing currency does not convert amounts. Check every line before sending.'),
-    'Spanish copy and operational limitation are documented' => str_contains($labels, 'Cambiar la moneda no convierte los importes.') && str_contains($docs, 'Cambiar la moneda no convierte precios ni tipos de cambio') && str_contains($docs, 'no mantiene una cadena estructurada entre la oferta original y su copia'),
+    'Spanish copy and current operational limits are documented' => str_contains($labels, 'Cambiar la moneda no convierte los importes.') && str_contains($docs, 'Cambiar la moneda no convierte precios ni tipos de cambio') && str_contains($docs, 'Las copias para el mismo cliente conservan una relación de revisión navegable'),
 ];
 $failed = array_keys(array_filter($checks, static fn(bool $passed): bool => !$passed));
 if ($failed) {

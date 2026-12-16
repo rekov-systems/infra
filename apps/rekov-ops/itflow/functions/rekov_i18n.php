@@ -58,7 +58,7 @@ function rekovT(string $label): string
         'Remove the saved key' => 'Eliminar la clave guardada',
         'Credential decryption password' => 'Contraseña para descifrar credenciales',
         'Region' => 'Región',
-        'Ticket' => 'Ticket', 'Tickets' => 'Tickets', 'New Ticket' => 'Nuevo ticket',
+        'Ticket' => 'Ticket', 'Tickets' => 'Tickets', 'New Ticket' => 'Nuevo ticket', 'Consumer request' => 'Solicitud de cliente',
         'Search tickets' => 'Buscar tickets', 'Projects' => 'Proyectos', 'Project' => 'Proyecto',
         'Tasks' => 'Tareas', 'Task' => 'Tarea', 'Services' => 'Servicios', 'Service' => 'Servicio',
         'Products' => 'Productos', 'Product' => 'Producto', 'Assets' => 'Activos', 'Asset' => 'Activo',

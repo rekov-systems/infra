@@ -31,7 +31,7 @@ function notificationTypeModules() {
         ],
         'module_financial' => ['Expense', 'Expense Created'],
         'module_support' => [
-            'Ticket', 'Ticket SLA', 'Pending Tickets', 'Feedback', 'Recurring Ticket', 'Project', 'Booking Reminder',
+            'Ticket', 'Ticket SLA', 'Pending Tickets', 'Feedback', 'Recurring Ticket', 'Project', 'Booking Reminder', 'Consumer request',
             'Domain Expiring', 'Certificate Expiring', 'Asset Warranty Expiring', 'UPS Battery Due', 'Asset Date Due', 'Service Review',
             // Shared links - they open Shared Links (agent/shares.php), which is Support's
             'Shared link opened', 'Shared link locked', 'Login sent back', 'Share Viewed',
@@ -80,6 +80,7 @@ function notificationTypeStyle($type) {
         [['invoice', 'recurring sent', 'recurring generated'], 'file-invoice-dollar', 'primary'],
         [['expense'], 'receipt', 'secondary'],
         [['ticket'], 'life-ring', 'primary'],
+        [['consumer request'], 'comment-dots', 'info'],
         [['project'], 'project-diagram', 'primary'],
         [['service'], 'clipboard-check', 'info'],
         [['mail'], 'envelope', 'danger'],
