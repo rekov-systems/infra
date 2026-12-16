@@ -35,14 +35,15 @@ $message = trim((string) ($_POST['message'] ?? ''));
 if (!in_array($kind, $allowed_kinds, true) || $name === '' || mb_strlen($name) > 200
     || !filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 254 || mb_strlen($phone) > 40
     || mb_strlen($related) > 120 || $subject === '' || mb_strlen($subject) > 200
-    || $message === '' || mb_strlen($message) > 10000 || empty($_POST['privacy_consent'])) {
-    flashAlert('Revisa el tipo de solicitud, tus datos de contacto, el asunto, la descripción y la autorización de tratamiento.', 'error');
+    || $message === '' || mb_strlen($message) > 10000) {
+    flashAlert('Revisa el tipo de solicitud, tus datos de contacto, el asunto y la descripción.', 'error');
     redirect('/guest/consumer_request.php');
 }
 
 $tracking_key = bin2hex(random_bytes(32));
 $tracking_hash = hash('sha256', $tracking_key);
-$version = 'consumer-request-privacy-2026-12';
+$version = 'PQR-privacy-2026-12.2';
+$notice_acknowledged = !empty($_POST['privacy_notice_acknowledged']) ? 1 : 0;
 $name_sql = escapeSql($name);
 $email_sql = escapeSql(mb_strtolower($email));
 $phone_sql = $phone !== '' ? "'" . escapeSql($phone) . "'" : 'NULL';
@@ -54,11 +55,13 @@ $hash_sql = escapeSql($tracking_hash);
 $version_sql = escapeSql($version);
 
 mysqli_begin_transaction($mysqli);
+$acknowledged_at_sql = $notice_acknowledged ? 'NOW()' : 'NULL';
 $inserted = mysqli_query($mysqli, "INSERT INTO consumer_requests SET consumer_request_reference = 'PENDING',
     consumer_request_kind = '$kind_sql', consumer_request_name = '$name_sql', consumer_request_email = '$email_sql',
     consumer_request_phone = $phone_sql, consumer_request_related_reference = $related_sql, consumer_request_subject = '$subject_sql',
     consumer_request_message = '$message_sql', consumer_request_tracking_hash = '$hash_sql',
-    consumer_request_privacy_version = '$version_sql', consumer_request_privacy_accepted_at = NOW()");
+    consumer_request_privacy_version = '$version_sql', consumer_request_privacy_notice_acknowledged = $notice_acknowledged,
+    consumer_request_privacy_notice_acknowledged_at = $acknowledged_at_sql");
 $request_id = $inserted ? intval(mysqli_insert_id($mysqli)) : 0;
 $reference = $request_id ? sprintf('PQR-%s-%07d', date('Y'), $request_id) : '';
 $reference_sql = escapeSql($reference);

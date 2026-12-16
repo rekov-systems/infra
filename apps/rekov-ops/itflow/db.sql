@@ -5990,9 +5990,16 @@ CREATE TABLE `consumer_requests` (
   `consumer_request_subject` varchar(200) NOT NULL,
   `consumer_request_message` text NOT NULL,
   `consumer_request_status` varchar(24) NOT NULL DEFAULT 'received',
+  `consumer_request_legal_route` varchar(32) NOT NULL DEFAULT 'unclassified',
+  `consumer_request_response_due_on` date DEFAULT NULL,
+  `consumer_request_extension_due_on` date DEFAULT NULL,
+  `consumer_request_extension_reason` varchar(2000) DEFAULT NULL,
+  `consumer_request_extension_notified_at` datetime DEFAULT NULL,
+  `consumer_request_resolved_at` datetime DEFAULT NULL,
   `consumer_request_tracking_hash` char(64) NOT NULL,
   `consumer_request_privacy_version` varchar(32) NOT NULL,
-  `consumer_request_privacy_accepted_at` datetime NOT NULL,
+  `consumer_request_privacy_notice_acknowledged` tinyint(1) NOT NULL DEFAULT 0,
+  `consumer_request_privacy_notice_acknowledged_at` datetime DEFAULT NULL,
   `consumer_request_received_at` datetime NOT NULL DEFAULT current_timestamp(),
   `consumer_request_updated_at` datetime DEFAULT NULL ON UPDATE current_timestamp(),
   `consumer_request_client_id` int(11) NOT NULL DEFAULT 0,
@@ -6000,6 +6007,7 @@ CREATE TABLE `consumer_requests` (
   UNIQUE KEY `consumer_request_reference` (`consumer_request_reference`),
   UNIQUE KEY `consumer_request_tracking_hash` (`consumer_request_tracking_hash`),
   KEY `consumer_request_status_received` (`consumer_request_status`,`consumer_request_received_at`),
+  KEY `consumer_request_due_status` (`consumer_request_status`,`consumer_request_response_due_on`),
   KEY `consumer_request_email_received` (`consumer_request_email`,`consumer_request_received_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
