@@ -50,14 +50,14 @@ jobs:
             --data-urlencode 'type=TXT' --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$records"
           [[ "$(jq -r '.success' "$records")" == true ]]
-          mapfile -t spf_records < <(jq -r '.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and (.content | startswith("v=spf1"))) | .id' "$records")
+          mapfile -t spf_records < <(jq -r '.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and ((.content | ltrimstr("\"") | startswith("v=spf1")))) | .id' "$records")
           [[ "${#spf_records[@]}" == 1 ]] || {
-            count="$(jq '[.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and (.content | startswith("v=spf1")))] | length' "$records")"
+            count="$(jq '[.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and ((.content | ltrimstr("\"") | startswith("v=spf1"))))] | length' "$records")"
             echo "Expected exactly one root SPF record; found $count among $(jq '[.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co."))] | length' "$records") root TXT records. Refusing to change DNS." >&2
             exit 1
           }
           spf_id="${spf_records[0]}"
-          spf_content="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$records")"
+          spf_content="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content | ltrimstr("\"") | rtrimstr("\"")' "$records")"
           if [[ "$spf_content" != *"include:rp.oracleemaildelivery.com"* ]]; then
             updated_spf="$(python3 - "$spf_content" <<'PY'
           import sys
