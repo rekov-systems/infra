@@ -1,5 +1,32 @@
 <?php
 
+/** Normalize a non-negative commercial/fiscal amount without binary floating-point rounding. */
+function externalFiscalNormalizeAmount($value) {
+    $value = str_replace(',', '.', trim((string) $value));
+    if (!preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', $value)) {
+        return null;
+    }
+    [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
+    $whole = ltrim($whole, '0');
+    return ($whole === '' ? '0' : $whole) . '.' . str_pad($fraction, 2, '0');
+}
+
+/** Compare normalized decimal amounts exactly; both inputs must fit DECIMAL(15,2). */
+function externalFiscalAmountGreaterThan($left, $right) {
+    $left = externalFiscalNormalizeAmount($left);
+    $right = externalFiscalNormalizeAmount($right);
+    if ($left === null || $right === null) {
+        return false;
+    }
+    [$left_whole, $left_fraction] = explode('.', $left, 2);
+    [$right_whole, $right_fraction] = explode('.', $right, 2);
+    $whole_comparison = strlen($left_whole) <=> strlen($right_whole);
+    if ($whole_comparison === 0) {
+        $whole_comparison = strcmp($left_whole, $right_whole) <=> 0;
+    }
+    return $whole_comparison > 0 || ($whole_comparison === 0 && strcmp($left_fraction, $right_fraction) > 0);
+}
+
 /** Fiscal documents entered manually after issue in an external provider. */
 function externalFiscalDocumentsForInvoice($invoice_id) {
     global $mysqli;

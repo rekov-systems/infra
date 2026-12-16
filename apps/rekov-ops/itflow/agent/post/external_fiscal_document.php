@@ -41,11 +41,12 @@ if (isset($_POST['save_external_fiscal_document'])) {
     $amounts = [];
     foreach (['subtotal', 'discount_amount', 'tax_amount', 'withholding_amount', 'total_amount', 'outstanding_amount'] as $field) {
         $raw = str_replace(',', '.', trim((string) ($_POST[$field] ?? '')));
-        if ($raw === '' || !is_numeric($raw) || !is_finite((float) $raw) || (float) $raw < 0 || (float) $raw > 9999999999999.99) {
-            flashAlert('Revisa los valores monetarios; deben ser numéricos y no negativos.', 'error');
+        $amount = externalFiscalNormalizeAmount($raw);
+        if ($amount === null) {
+            flashAlert('Revisa los valores monetarios; usa hasta 13 dígitos enteros y 2 decimales, sin separadores de miles.', 'error');
             redirect("invoice.php?invoice_id=$invoice_id");
         }
-        $amounts[$field] = number_format((float) $raw, 2, '.', '');
+        $amounts[$field] = $amount;
     }
     $valid_date = static function ($date) {
         $parsed = DateTime::createFromFormat('!Y-m-d', $date);
@@ -59,7 +60,7 @@ if (isset($_POST['save_external_fiscal_document'])) {
     elseif ($provider === '' || mb_strlen($provider) > 160 || $number === '' || mb_strlen($number) > 80 || mb_strlen($prefix) > 40 || mb_strlen($cufe) > 160) $error = 'Completa el proveedor y número fiscal, y verifica sus longitudes.';
     elseif (!preg_match('/^[A-Z]{3}$/', $currency)) $error = 'Indica una moneda ISO 4217 de tres letras, por ejemplo COP o USD.';
     elseif (!$valid_date($issue_date) || ($due_date !== '' && !$valid_date($due_date))) $error = 'Las fechas no tienen un formato válido.';
-    elseif ((float) $amounts['outstanding_amount'] > (float) $amounts['total_amount']) $error = 'El saldo pendiente no puede superar el total registrado.';
+    elseif (externalFiscalAmountGreaterThan($amounts['outstanding_amount'], $amounts['total_amount'])) $error = 'El saldo pendiente no puede superar el total registrado.';
     elseif ($kind === 'invoice' && $related_id > 0) $error = 'Solo las notas crédito o débito pueden relacionarse con una factura externa.';
     elseif ($kind !== 'invoice' && !$related_id) $error = 'Vincula la nota crédito o débito con la factura externa relacionada.';
     elseif ($related_id > 0 && $document_id > 0 && $related_id === $document_id) $error = 'Un documento no puede relacionarse consigo mismo.';
