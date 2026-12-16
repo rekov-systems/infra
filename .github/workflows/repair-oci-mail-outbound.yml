@@ -242,6 +242,7 @@ jobs:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
           set -euo pipefail
+          trap 'status=$?; echo "Mail relay configuration failed at line ${LINENO} (exit ${status})." >&2; exit "$status"' ERR
           : "${STALWART_ADMIN_PASSWORD:?Missing Stalwart administrator password}"
           umask 077
           auth="$RUNNER_TEMP/stalwart-auth.conf"
@@ -271,15 +272,21 @@ jobs:
           curl --fail --silent --show-error --config "$auth" \
             -H 'Content-Type: application/json' --data "$payload" https://mail.rekov.co/jmap/ \
             > "$RUNNER_TEMP/route-set.json"
-          jq -e '.methodResponses[] | select(.[0] == "x:MtaRoute/set") | (.[1].notCreated == null or (.[1].notCreated|length == 0)) and (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
-            "$RUNNER_TEMP/route-set.json" >/dev/null
+          if ! jq -e '.methodResponses[] | select(.[0] == "x:MtaRoute/set") | (.[1].notCreated == null or (.[1].notCreated|length == 0)) and (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
+            "$RUNNER_TEMP/route-set.json" >/dev/null; then
+            jq -c '.methodResponses[] | select(.[0] == "x:MtaRoute/set") | {notCreated:.[1].notCreated,notUpdated:.[1].notUpdated}' "$RUNNER_TEMP/route-set.json" >&2
+            exit 1
+          fi
 
           strategy="$(jq -cn --arg local_route "'local'" --arg relay_route "'oci-relay'" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaOutboundStrategy/set",{update:{singleton:{route:{match:{"0":{if:"is_local_domain(rcpt_domain)",then:$local_route}},else:$relay_route}}}},"strategy"]]}')"
           curl --fail --silent --show-error --config "$auth" \
             -H 'Content-Type: application/json' --data "$strategy" https://mail.rekov.co/jmap/ \
             > "$RUNNER_TEMP/strategy-set.json"
-          jq -e '.methodResponses[] | select(.[0] == "x:MtaOutboundStrategy/set") | (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
-            "$RUNNER_TEMP/strategy-set.json" >/dev/null
+          if ! jq -e '.methodResponses[] | select(.[0] == "x:MtaOutboundStrategy/set") | (.[1].notUpdated == null or (.[1].notUpdated|length == 0))' \
+            "$RUNNER_TEMP/strategy-set.json" >/dev/null; then
+            jq -c '.methodResponses[] | select(.[0] == "x:MtaOutboundStrategy/set") | {notUpdated:.[1].notUpdated}' "$RUNNER_TEMP/strategy-set.json" >&2
+            exit 1
+          fi
 
           timeout 10 openssl s_client -starttls smtp \
             -connect smtp.email.sa-bogota-1.oci.oraclecloud.com:587 \
