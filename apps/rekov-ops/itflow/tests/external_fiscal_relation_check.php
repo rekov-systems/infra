@@ -3,6 +3,7 @@
 $handler = file_get_contents(dirname(__DIR__) . '/agent/post/external_fiscal_document.php');
 $modal = file_get_contents(dirname(__DIR__) . '/agent/modals/invoice/external_fiscal_document.php');
 $lookup = file_get_contents(dirname(__DIR__) . '/functions/external_fiscal_documents.php');
+$invoice_view = file_get_contents(dirname(__DIR__) . '/agent/invoice.php');
 $assert = static function (bool $ok, string $message): void {
     if (!$ok) {
         fwrite(STDERR, "FAIL: $message\n");
@@ -23,13 +24,14 @@ $assert(
     'credit and debit notes can only reference an external invoice'
 );
 $assert(
-    is_string($handler) && str_contains($handler, 'AND client_id = $client_id LIMIT 1'),
-    'related external invoices must belong to the same client'
+    is_string($handler) && str_contains($handler, 'AND invoice_id = $invoice_id AND client_id = $client_id LIMIT 1'),
+    'related external invoices must belong to the same commercial operation and client'
 );
 $assert(
     is_string($lookup) && str_contains($lookup, "document_kind = 'invoice'")
-        && is_string($modal) && str_contains($modal, 'if ($related_id === $document_id) continue;'),
-    'the note selector offers only invoices and omits the current document'
+        && is_string($modal) && str_contains($modal, 'externalFiscalDocumentsForInvoice($invoice_id)')
+        && str_contains($modal, 'if ($related_id === $document_id) continue;'),
+    'the note selector offers only invoices from this operation and omits the current document'
 );
 
 echo "4 external fiscal relationship checks passed.\n";

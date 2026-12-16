@@ -16,7 +16,7 @@ if ($document_id) {
     if (!$document) exit(json_encode(['error' => 'No se encontró el documento externo.']));
 }
 $files = externalFiscalFilesForClient($client_id);
-$related_documents = externalFiscalDocumentsForClient($client_id);
+$related_documents = externalFiscalDocumentsForInvoice($invoice_id);
 
 ob_start();
 ?>

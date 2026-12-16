@@ -64,9 +64,9 @@ if (isset($_POST['save_external_fiscal_document'])) {
     elseif ($related_id > 0 && $document_id > 0 && $related_id === $document_id) $error = 'Un documento no puede relacionarse consigo mismo.';
 
     if ($error === '' && $related_id) {
-        $related_query = mysqli_query($mysqli, "SELECT external_fiscal_document_id, document_kind FROM external_fiscal_documents WHERE external_fiscal_document_id = $related_id AND client_id = $client_id LIMIT 1");
+        $related_query = mysqli_query($mysqli, "SELECT external_fiscal_document_id, document_kind FROM external_fiscal_documents WHERE external_fiscal_document_id = $related_id AND invoice_id = $invoice_id AND client_id = $client_id LIMIT 1");
         $related = $related_query ? mysqli_fetch_assoc($related_query) : null;
-        if (!$related || $related['document_kind'] !== 'invoice') $error = 'El documento relacionado debe ser una factura externa del mismo cliente.';
+        if (!$related || $related['document_kind'] !== 'invoice') $error = 'El documento relacionado debe ser una factura externa de la misma operación y cliente.';
     }
 
     $file_fields = [
