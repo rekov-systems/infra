@@ -2133,7 +2133,8 @@ function quoteMadeFrom($quote_id) {
  * out, declined only while it waits - the first answer through wins. Then
  * it goes in the quote's history, the agents are told, the quote_accept or
  * quote_decline custom action runs and the quote notification address
- * hears. $by, for the portal: name (who answered), note (what they said).
+ * hears. $by may contain name (who answered), note (what they said), and
+ * source (for example, client portal or public link).
  * ['ok' => bool, 'error' => why not, for the client].
  */
 function billingQuoteAnswer($quote_id, $accept, array $by = []) {
@@ -2163,12 +2164,13 @@ function billingQuoteAnswer($quote_id, $accept, array $by = []) {
     $number = billingNumber('quote', $quote);
     $name = trim((string) ($by['name'] ?? ''));
     $note = trim((string) ($by['note'] ?? ''));
-    billingLog('quote', $quote_id, $word, $name !== '' ? "$word by $name in the client portal" . ($note !== '' ? "\nNote: $note" : '') : "$word by the client");
-    appNotify("Quote $word", escapeSql("Quote $number has been " . strtolower($word) . " by {$quote['client_name']}" . ($name !== '' ? " ($name, in the client portal)" : '')),
+    $source = trim((string) ($by['source'] ?? 'client portal')) ?: 'client portal';
+    billingLog('quote', $quote_id, $word, $name !== '' ? "$word by $name via $source" . ($note !== '' ? "\nNote: $note" : '') : "$word by the client via $source");
+    appNotify("Quote $word", escapeSql("Quote $number has been " . strtolower($word) . " by {$quote['client_name']}" . ($name !== '' ? " ($name, via $source)" : " via $source")),
         "/agent/quote.php?quote_id=$quote_id", intval($quote['client_id']));
     triggerCustomAction($accept ? 'quote_accept' : 'quote_decline', $quote_id);
     if ($name !== '') {
-        logAudit("Quote", $accept ? "Accept" : "Decline", escapeSql("$name " . strtolower($word) . " quote $number in the client portal"), intval($quote['client_id']), $quote_id);
+        logAudit("Quote", $accept ? "Accept" : "Decline", escapeSql("$name " . strtolower($word) . " quote $number via $source"), intval($quote['client_id']), $quote_id);
     }
 
     // Our team hears, at the quote notification address - functions/billing_email.php

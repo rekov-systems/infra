@@ -27,7 +27,19 @@ if (isset($_POST['quote_id'], $_POST['url_key']) && (isset($_POST['accept_quote'
 
     if ($quote_key !== '' && hash_equals($quote_key, $url_key)) {
 
-        $answer = billingQuoteAnswer($quote_id, $accept);
+        $respondent_name = trim(mb_substr((string) ($_POST['respondent_name'] ?? ''), 0, 200));
+        $respondent_note = trim(mb_substr((string) ($_POST['respondent_note'] ?? ''), 0, 2000));
+        if ($accept && ($respondent_name === '' || empty($_POST['authorised']))) {
+            flashAlert($respondent_name === '' ? 'Indica tu nombre para registrar la aceptación.' : 'Confirma que tienes autorización para aceptar esta cotización.', 'error');
+            redirect();
+        }
+
+        $answer_note = $respondent_note;
+        if ($accept) {
+            $consent = 'La persona confirmó que está autorizada para responder por el cliente y que acepta el alcance, precio y condiciones de la cotización.';
+            $answer_note = $consent . ($respondent_note !== '' ? "\nNota: $respondent_note" : '');
+        }
+        $answer = billingQuoteAnswer($quote_id, $accept, ['name' => $respondent_name, 'note' => $answer_note, 'source' => 'enlace público']);
 
         if (!$answer['ok']) {
             flashAlert($answer['error'], 'error');

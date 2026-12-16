@@ -88,11 +88,23 @@ $paper = [
                     <form class="d-grid gap-2 mb-3" action="guest_post.php" method="post">
                         <input type="hidden" name="quote_id" value="<?= $quote_id ?>">
                         <input type="hidden" name="url_key" value="<?= escapeHtml($url_key) ?>">
+                        <div class="mb-1">
+                            <label class="form-label" for="quoteResponseName">Tu nombre <strong class="text-danger">*</strong></label>
+                            <input class="form-control" id="quoteResponseName" name="respondent_name" maxlength="200" autocomplete="name" required>
+                        </div>
+                        <div class="form-check mb-1">
+                            <input class="form-check-input" type="checkbox" id="quoteResponseAuthorised" name="authorised" value="1" required>
+                            <label class="form-check-label" for="quoteResponseAuthorised">Confirmo que estoy autorizado para responder por <?= escapeHtml($quote['client_name']) ?> y que acepto el alcance, precio y condiciones descritos en esta cotización.</label>
+                        </div>
+                        <div class="mb-1">
+                            <label class="form-label" for="quoteResponseNote">Nota para el equipo (opcional)</label>
+                            <textarea class="form-control" id="quoteResponseNote" name="respondent_note" rows="2" maxlength="2000"></textarea>
+                        </div>
                         <button type="submit" name="accept_quote" value="1" class="btn btn-success btn-lg confirm-link"
                             data-confirm-title="¿Aceptar <?= escapeHtml($number) ?>?" data-confirm-text="<?= $totals['recurring'] ? 'El valor es ' . escapeHtml(quoteAmountText($totals['groups'], $currency)) . '. ' : '' ?>Notificaremos al equipo para coordinar el inicio." data-confirm-button="Aceptar">
                             <i class="fas fa-thumbs-up me-2"></i>Aceptar
                         </button>
-                        <button type="submit" name="decline_quote" value="1" class="btn btn-outline-danger confirm-link"
+                        <button type="submit" name="decline_quote" value="1" formnovalidate class="btn btn-outline-danger confirm-link"
                             data-confirm-title="¿Rechazar <?= escapeHtml($number) ?>?" data-confirm-text="Notificaremos al equipo. Si necesitas un cambio, responde al correo para preparar una nueva cotización." data-confirm-button="Rechazar">
                             <i class="fas fa-thumbs-down me-2"></i>Rechazar
                         </button>
