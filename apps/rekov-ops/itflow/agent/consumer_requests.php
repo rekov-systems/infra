@@ -6,16 +6,23 @@ $status_labels = ['received' => 'Recibida', 'in_progress' => 'En gestión', 'ans
 $kind_labels = ['petition' => 'Petición', 'complaint' => 'Queja', 'claim' => 'Reclamo', 'warranty' => 'Garantía o servicio', 'withdrawal' => 'Retracto o devolución', 'privacy' => 'Protección de datos personales', 'other' => 'Otra consulta'];
 $route_labels = [
     'unclassified' => 'Pendiente de clasificación',
-    'consumer_claim_1480' => 'Reclamación directa de consumo · Ley 1480, art. 58',
+    'consumer_claim_1480' => 'Respuesta a reclamación de consumo · Ley 1480, art. 58',
     'data_query_1581' => 'Consulta de datos personales · Ley 1581, art. 14',
     'data_claim_1581' => 'Reclamo de datos personales · Ley 1581, art. 15',
     'manual' => 'Otro plazo revisado por el responsable',
+];
+$refund_labels = [
+    'pending_review' => 'Pendiente de revisión',
+    'not_applicable' => 'No aplica (motivo registrado)',
+    'pending' => 'Devolución pendiente',
+    'paid' => 'Devolución realizada',
 ];
 $filter = (string) ($_GET['status'] ?? 'open');
 $where = $filter === 'all' ? '1=1' : ($filter === 'closed' ? "consumer_request_status = 'closed'" : "consumer_request_status <> 'closed'");
 $requests = mysqli_query($mysqli, "SELECT consumer_request_id, consumer_request_reference, consumer_request_kind, consumer_request_name,
     consumer_request_email, consumer_request_subject, consumer_request_status, consumer_request_received_at,
-    consumer_request_client_id, consumer_request_response_due_on, consumer_request_extension_due_on, client_name
+    consumer_request_client_id, consumer_request_response_due_on, consumer_request_extension_due_on,
+    consumer_request_refund_status, consumer_request_refund_due_on, client_name
     FROM consumer_requests LEFT JOIN clients ON client_id = consumer_request_client_id
     WHERE $where " . clientScopeSql('consumer_request_client_id') . " ORDER BY consumer_request_received_at DESC LIMIT 200");
 $selected_id = intval($_GET['id'] ?? 0);
@@ -52,7 +59,7 @@ if (lookupUserPermission('module_client') >= 1) {
             <tr class="<?= $selected_id === intval($row['consumer_request_id']) ? 'table-active' : '' ?>">
                 <td><a class="fw-semibold" href="?status=<?= escapeHtml(rawurlencode($filter)) ?>&amp;id=<?= intval($row['consumer_request_id']) ?>"><?= escapeHtml($row['consumer_request_reference']) ?></a><div class="small text-secondary"><?= escapeHtml($kind_labels[$row['consumer_request_kind']] ?? 'Otra consulta') ?></div></td>
                 <td><?= escapeHtml($row['consumer_request_name']) ?><div class="small text-secondary"><?= escapeHtml($row['consumer_request_email']) ?></div></td>
-                <td><?= escapeHtml($row['consumer_request_subject']) ?></td><td><?= escapeHtml($status_labels[$row['consumer_request_status']] ?? $row['consumer_request_status']) ?></td><td class="text-nowrap"><?php $due = $row['consumer_request_extension_due_on'] ?: $row['consumer_request_response_due_on']; if ($due) { ?><span class="<?= $due < date('Y-m-d') && !in_array($row['consumer_request_status'], ['answered', 'closed'], true) ? 'text-danger fw-semibold' : '' ?>"><?= escapeHtml(formatDate($due)) ?><?= $due < date('Y-m-d') && !in_array($row['consumer_request_status'], ['answered', 'closed'], true) ? ' · vencida' : '' ?></span><?php } else { ?><span class="text-secondary">Sin clasificar</span><?php } ?></td><td class="text-nowrap"><?= escapeHtml(formatDateTime($row['consumer_request_received_at'])) ?></td>
+                <td><?= escapeHtml($row['consumer_request_subject']) ?></td><td><?= escapeHtml($status_labels[$row['consumer_request_status']] ?? $row['consumer_request_status']) ?></td><td class="text-nowrap"><?php $due = $row['consumer_request_extension_due_on'] ?: $row['consumer_request_response_due_on']; if ($due) { $response_overdue = $due < date('Y-m-d') && !in_array($row['consumer_request_status'], ['answered', 'closed'], true); ?><div class="<?= $response_overdue ? 'text-danger fw-semibold' : '' ?>">Respuesta: <?= escapeHtml(formatDate($due)) ?><?= $response_overdue ? ' · vencida' : '' ?></div><?php } else { ?><div class="text-secondary">Respuesta: sin clasificar</div><?php } if ($row['consumer_request_kind'] === 'withdrawal' && $row['consumer_request_refund_status'] === 'pending' && !empty($row['consumer_request_refund_due_on'])) { $refund_overdue = $row['consumer_request_refund_due_on'] < date('Y-m-d'); ?><div class="<?= $refund_overdue ? 'text-danger fw-semibold' : 'text-secondary' ?>">Devolución: <?= escapeHtml(formatDate($row['consumer_request_refund_due_on'])) ?><?= $refund_overdue ? ' · vencida' : '' ?></div><?php } ?></td><td class="text-nowrap"><?= escapeHtml(formatDateTime($row['consumer_request_received_at'])) ?></td>
             </tr>
         <?php } if (!$has_requests) { ?><tr><td colspan="6" class="text-center py-4 text-secondary">No hay solicitudes en esta vista.</td></tr><?php } ?>
         </tbody></table></div></div></div>
@@ -82,6 +89,21 @@ if (lookupUserPermission('module_client') >= 1) {
                                 <label class="form-label" for="request_extension_due_on">Nueva fecha límite</label><input class="form-control mb-2" type="date" id="request_extension_due_on" name="extension_due_on">
                                 <label class="form-label" for="request_extension_reason">Motivo informado</label><textarea class="form-control mb-2" id="request_extension_reason" name="extension_reason" rows="2" maxlength="2000"></textarea>
                                 <div class="form-text">Solo para consultas o reclamos de datos personales, si se informa al titular antes del vencimiento. Verifica el máximo legal aplicable y el calendario de días hábiles. La notificación aparecerá en el enlace de seguimiento; no envía correo.</div>
+                            </fieldset>
+                        <?php } ?>
+                        <?php if ($selected['consumer_request_kind'] === 'withdrawal') { ?>
+                            <fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto px-1 fs-6">Seguimiento de devolución</legend>
+                                <div class="form-text mb-3">Registra este flujo solo después de revisar si el retracto aplica y si se cumplieron sus condiciones. Cuando aplica en comercio electrónico, la Ley 2439 de 2024 establece un máximo de 15 días calendario para devolver el dinero una vez ejercido el derecho y cumplidas las obligaciones del consumidor. ITFlow no determina aplicabilidad ni calcula el plazo.</div>
+                                <label class="form-label" for="refund_status">Estado de revisión</label><select class="form-select mb-3" id="refund_status" name="refund_status" required><?php foreach ($refund_labels as $key => $label) { ?><option value="<?= escapeHtml($key) ?>" <?= ($selected['consumer_request_refund_status'] ?? 'pending_review') === $key ? 'selected' : '' ?>><?= escapeHtml($label) ?></option><?php } ?></select>
+                                <div class="row g-2">
+                                    <div class="col-sm-6"><label class="form-label" for="refund_amount">Monto</label><input class="form-control" type="number" min="0.01" step="0.01" id="refund_amount" name="refund_amount" value="<?= escapeHtml((string) ($selected['consumer_request_refund_amount'] ?? '')) ?>"></div>
+                                    <div class="col-sm-6"><label class="form-label" for="refund_currency">Moneda</label><input class="form-control text-uppercase" type="text" maxlength="3" pattern="[A-Za-z]{3}" id="refund_currency" name="refund_currency" value="<?= escapeHtml($selected['consumer_request_refund_currency'] ?? 'COP') ?>" placeholder="COP / USD"></div>
+                                    <div class="col-sm-6"><label class="form-label" for="refund_due_on">Fecha límite revisada</label><input class="form-control" type="date" id="refund_due_on" name="refund_due_on" value="<?= escapeHtml($selected['consumer_request_refund_due_on'] ?? '') ?>"></div>
+                                    <div class="col-sm-6"><label class="form-label" for="refund_fulfilled_on">Fecha de devolución</label><input class="form-control" type="date" id="refund_fulfilled_on" name="refund_fulfilled_on" value="<?= escapeHtml($selected['consumer_request_refund_fulfilled_on'] ?? '') ?>"></div>
+                                    <div class="col-sm-6"><label class="form-label" for="refund_method">Medio de devolución</label><input class="form-control" type="text" maxlength="64" id="refund_method" name="refund_method" value="<?= escapeHtml($selected['consumer_request_refund_method'] ?? '') ?>"></div>
+                                    <div class="col-sm-6"><label class="form-label" for="refund_reference">Referencia interna del pago</label><input class="form-control" type="text" maxlength="120" id="refund_reference" name="refund_reference" value="<?= escapeHtml($selected['consumer_request_refund_reference'] ?? '') ?>"></div>
+                                    <div class="col-12"><label class="form-label" for="refund_review_reason">Motivo de revisión / no aplicación</label><textarea class="form-control" id="refund_review_reason" name="refund_review_reason" rows="2" maxlength="2000"><?= escapeHtml($selected['consumer_request_refund_review_reason'] ?? '') ?></textarea></div>
+                                </div>
                             </fieldset>
                         <?php } ?>
                         <label class="form-label" for="request_response">Respuesta para el solicitante</label><textarea class="form-control mb-3" id="request_response" name="response" rows="4" maxlength="10000" placeholder="Lo que escribas aquí aparecerá en el enlace privado de seguimiento."></textarea>
