@@ -73,8 +73,10 @@ if (!str_contains($form, 'vendor_invoice_obligation === \'not_obligated\'')) $fa
 if (!str_contains($handler, "enforceUserPermission('module_financial', 2)")) $failed[] = 'fiscal classification changes require financial permission';
 
 if (!isColombiaDivipolaMunicipalityCode('05001') || isColombiaDivipolaMunicipalityCode('99999')) $failed[] = 'vendor municipality uses the official DANE code catalog';
+if (vendorFiscalProfileError([...$valid, 'dian_municipality_code' => '00000'], '00000') !== null) $failed[] = 'unchanged historical supplier code can still be edited without loss';
+if (!str_contains($form, 'Search by code, municipality, or department.') || !str_contains($form, 'colombiaDivipolaMunicipalities()')) $failed[] = 'supplier form provides a searchable DANE municipality catalog';
 if ($failed) {
     fwrite(STDERR, implode("\n", $failed) . "\n");
     exit(1);
 }
-echo count($cases) + 7 . " supplier fiscal profile assertions passed.\n";
+echo count($cases) + 9 . " supplier fiscal profile assertions passed.\n";

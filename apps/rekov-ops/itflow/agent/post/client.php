@@ -124,12 +124,18 @@ if (isset($_POST['edit_client'])) {
 
     require_once 'client_model.php';
 
-    $tax_identity_error = clientTaxIdentityError($_POST);
+    $client_id = intval($_POST['client_id'] ?? 0);
+    enforceClientAccess($client_id);
+    $existing_identity_query = mysqli_query($mysqli, "SELECT client_dian_municipality_code FROM clients WHERE client_id = $client_id LIMIT 1");
+    $existing_identity = $existing_identity_query ? (mysqli_fetch_assoc($existing_identity_query) ?: []) : [];
+    $previous_municipality_code = trim((string) ($existing_identity['client_dian_municipality_code'] ?? ''));
+
+    $tax_identity_error = clientTaxIdentityError($_POST, $previous_municipality_code);
     if ($tax_identity_error) {
         flashAlert(escapeHtml(rekovT($tax_identity_error)), 'error');
         redirect();
     }
-    $tax_identity = clientTaxIdentity($_POST);
+    $tax_identity = clientTaxIdentity($_POST, $previous_municipality_code);
     $dian_document_type = escapeSql($tax_identity['dian_document_type']);
     $tax_id_jurisdiction = escapeSql($tax_identity['tax_id_jurisdiction']);
     $tax_id_type = escapeSql($tax_identity['tax_id_type']);
@@ -138,10 +144,6 @@ if (isset($_POST['edit_client'])) {
     $trade_name = escapeSql(mb_substr(trim(strip_tags((string) ($_POST['trade_name'] ?? ''))), 0, 255));
     $dian_organization_type = escapeSql($tax_identity['dian_organization_type']);
     $dian_municipality_code = escapeSql($tax_identity['dian_municipality_code']);
-
-    $client_id = intval($_POST['client_id']);
-
-    enforceClientAccess();
 
     // Its tax as it was, for what the form leaves out
     $tax_set_sql = '';

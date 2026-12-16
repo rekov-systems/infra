@@ -200,8 +200,14 @@ ob_start();
                             <input class="form-control" name="tax_id_check_digit" inputmode="numeric" pattern="[0-9]" maxlength="1" value="<?= escapeHtml($row['client_tax_id_check_digit'] ?? '') ?>">
                         </div>
                         <div class="col-md-3 mb-3" data-colombia-tax-fields>
+                            <?php $clientMunicipalityCode = trim((string) ($row['client_dian_municipality_code'] ?? '')); ?>
                             <label class="form-label"><?= escapeHtml(rekovT('Código municipio DANE')) ?></label>
-                            <input class="form-control" name="dian_municipality_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Ej. 05001" value="<?= escapeHtml($row['client_dian_municipality_code'] ?? '') ?>">
+                            <select class="form-select select2" name="dian_municipality_code" data-placeholder="<?= escapeHtml(rekovT('Select municipality')) ?>">
+                                <option value=""><?= escapeHtml(rekovT('Select municipality')) ?></option>
+                                <?php if ($clientMunicipalityCode !== '' && !isColombiaDivipolaMunicipalityCode($clientMunicipalityCode)) { ?><option value="<?= escapeHtml($clientMunicipalityCode) ?>" selected><?= escapeHtml($clientMunicipalityCode . ' — ' . rekovT('Existing code is outside the current DANE catalog.')) ?></option><?php } ?>
+                                <?php foreach (colombiaDivipolaMunicipalities() as $code => $municipality) { ?><option value="<?= escapeHtml($code) ?>" <?= $clientMunicipalityCode === $code ? 'selected' : '' ?>><?= escapeHtml($code . ' — ' . $municipality['name'] . ' — ' . $municipality['department_name']) ?></option><?php } ?>
+                            </select>
+                            <div class="form-text"><?= escapeHtml(rekovT('Search by code, municipality, or department.')) ?></div>
                         </div>
                     </div>
                     <div class="form-text mb-3">Registra los datos tal como aparecen en los documentos del cliente. El dígito de verificación del NIT se transcribe del RUT; ITFlow no lo calcula ni consulta la DIAN.</div>

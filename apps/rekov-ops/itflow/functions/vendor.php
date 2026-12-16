@@ -173,7 +173,7 @@ function vendorRow($vendor_id) {
 }
 
 /** Fiscal profile fields are deliberately separate from a supplier's support/contact details. */
-function vendorFiscalProfileError(array $post) {
+function vendorFiscalProfileError(array $post, string $previousMunicipalityCode = '') {
     $status = (string) ($post['invoice_obligation'] ?? 'unknown');
     if (!in_array($status, ['unknown', 'obligated', 'not_obligated', 'not_applicable'], true)) {
         return 'Choose a valid supplier invoicing status.';
@@ -208,7 +208,7 @@ function vendorFiscalProfileError(array $post) {
     if ($municipality !== '' && !preg_match('/^[0-9]{5}$/', $municipality)) {
         return 'The DANE municipality code must contain five digits.';
     }
-    if ($municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality)) {
+    if ($municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality) && $municipality !== $previousMunicipalityCode) {
         return 'Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.';
     }
     $ciiu = strtoupper(trim((string) ($post['economic_activity_ciiu'] ?? '')));

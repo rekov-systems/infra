@@ -253,7 +253,7 @@ if (isset($_POST['edit_vendor'])) {
     $row = vendorForRequest($_POST['vendor_id'] ?? 0, 2);
     $vendor_id = intval($row['vendor_id']);
 
-    $fiscal_error = vendorFiscalProfileError($_POST);
+    $fiscal_error = vendorFiscalProfileError($_POST, trim((string) ($row['vendor_dian_municipality_code'] ?? '')));
     if ($fiscal_error) {
         flashAlert(escapeHtml(rekovT($fiscal_error)), 'error');
         redirect();

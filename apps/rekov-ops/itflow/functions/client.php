@@ -3,19 +3,20 @@
 require_once __DIR__ . '/colombia_identity.php';
 
 /** Return a form error instead of silently dropping an invalid Colombian municipality code. */
-function clientTaxIdentityError(array $post): ?string {
+function clientTaxIdentityError(array $post, string $previousMunicipalityCode = ''): ?string {
     $jurisdiction = strtoupper(trim((string) ($post['tax_id_jurisdiction'] ?? '')));
     $municipality = trim((string) ($post['dian_municipality_code'] ?? ''));
-    if ($jurisdiction === 'CO' && $municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality)) {
+    if ($jurisdiction === 'CO' && $municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality) && $municipality !== $previousMunicipalityCode) {
         return 'Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.';
     }
     return null;
 }
 
 /** Normalize customer tax identity; only Colombian IDs retain DIAN-specific fields. */
-function clientTaxIdentity(array $post) {
+function clientTaxIdentity(array $post, string $previousMunicipalityCode = '') {
     $jurisdiction = preg_match('/^[A-Za-z]{2}$/', (string) ($post['tax_id_jurisdiction'] ?? ''))
         ? strtoupper((string) $post['tax_id_jurisdiction']) : '';
+    $municipalityCode = trim((string) ($post['dian_municipality_code'] ?? ''));
     $document_type = isColombiaDianIdentityType((string) ($post['dian_document_type'] ?? ''))
         && $jurisdiction === 'CO' ? (string) $post['dian_document_type'] : '';
     return [
@@ -24,7 +25,7 @@ function clientTaxIdentity(array $post) {
         'dian_document_type' => $document_type,
         'tax_id_check_digit' => $document_type === '31' && preg_match('/^[0-9]$/', (string) ($post['tax_id_check_digit'] ?? '')) ? (string) $post['tax_id_check_digit'] : '',
         'dian_organization_type' => $jurisdiction === 'CO' && in_array((string) ($post['dian_organization_type'] ?? ''), ['1', '2'], true) ? (string) $post['dian_organization_type'] : '',
-        'dian_municipality_code' => $jurisdiction === 'CO' && isColombiaDivipolaMunicipalityCode(trim((string) ($post['dian_municipality_code'] ?? ''))) ? trim((string) $post['dian_municipality_code']) : '',
+        'dian_municipality_code' => $jurisdiction === 'CO' && (isColombiaDivipolaMunicipalityCode($municipalityCode) || $municipalityCode === $previousMunicipalityCode) ? $municipalityCode : '',
     ];
 }
 

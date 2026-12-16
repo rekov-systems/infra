@@ -35,11 +35,13 @@ foreach ($cases as $label => [$input, $expected]) {
 if (!isColombiaDivipolaMunicipalityCode('05001') || isColombiaDivipolaMunicipalityCode('99999')) $failed[] = 'municipality validation uses the official code catalog';
 if ((clientTaxIdentityError(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => '99999']) ?? '') === '') $failed[] = 'invalid Colombian municipality is rejected on create and edit';
 if (clientTaxIdentity(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => ' 05001 '])['dian_municipality_code'] !== '05001') $failed[] = 'whitespace around a valid municipality code is trimmed consistently';
+if (clientTaxIdentityError(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => '00000'], '00000') !== null || clientTaxIdentity(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => '00000'], '00000')['dian_municipality_code'] !== '00000') $failed[] = 'editing an old record preserves its pre-existing catalog code until changed';
 if (clientTaxIdentityError(['tax_id_jurisdiction' => 'US', 'dian_municipality_code' => '99999']) !== null) $failed[] = 'municipality lookup is not applied to foreign clients';
 if (count(colombiaDivipolaMunicipalities()) !== 1122) $failed[] = 'catalog matches the October 2026 DANE municipality workbook';
 if (!str_contains($schema, '`client_tax_id_type` varchar(100)') || !str_contains($schema, '`client_tax_id_jurisdiction` char(2)')) $failed[] = 'fresh schema stores generic client tax identity';
 if (!str_contains($migration, 'client_dian_document_type IN') || !str_contains($migration, 'information_schema.COLUMNS')) $failed[] = 'upgrade backfills only records known to be Colombian';
 if (!str_contains($add, 'data-client-tax-jurisdiction') || !str_contains($edit, 'data-client-tax-jurisdiction')) $failed[] = 'client create and edit capture tax-ID jurisdiction';
+if (!str_contains($add, 'Search by code, municipality, or department.') || !str_contains($edit, "colombiaDivipolaMunicipalities()")) $failed[] = 'client forms provide a searchable DANE municipality catalog';
 if (substr_count($handler, 'client_tax_id_type =') < 2 || substr_count($handler, 'client_tax_id_jurisdiction =') < 2) $failed[] = 'create and update persist both tax-ID fields';
 if (!str_contains($billing, "\$row['client_tax_id_type']")) $failed[] = 'commercial document identifies a generic foreign tax ID';
 foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
@@ -49,4 +51,4 @@ foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
 }
 if (isColombiaDianIdentityType('42') || isColombiaDianIdentityType('43') || isColombiaDianIdentityType('99')) $failed[] = 'foreign/no-identity reporting codes are not presented as Colombian-issued IDs';
 if ($failed) { fwrite(STDERR, implode("\n", array_unique($failed)) . "\n"); exit(1); }
-echo "" . (count($cases) + 10) . " client tax identity assertions passed.\n";
+echo "" . (count($cases) + 12) . " client tax identity assertions passed.\n";

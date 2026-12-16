@@ -338,7 +338,12 @@ $vendor_localization = settingsLocalizationArrays();
         </div>
         <div class="col-md-6" data-colombia-tax-fields>
             <label class="form-label"><?= escapeHtml(rekovT('DANE municipality code')) ?></label>
-            <input type="text" inputmode="numeric" pattern="[0-9]{5}" class="form-control" name="dian_municipality_code" maxlength="5" value="<?= $vendor_dian_municipality_code ?>">
+            <select class="form-select select2" name="dian_municipality_code" data-placeholder="<?= escapeHtml(rekovT('Select municipality')) ?>">
+                <option value=""><?= escapeHtml(rekovT('Select municipality')) ?></option>
+                <?php if ($vendor_dian_municipality_code !== '' && !isColombiaDivipolaMunicipalityCode($vendor_dian_municipality_code)) { ?><option value="<?= $vendor_dian_municipality_code ?>" selected><?= escapeHtml($vendor_dian_municipality_code . ' — ' . rekovT('Existing code is outside the current DANE catalog.')) ?></option><?php } ?>
+                <?php foreach (colombiaDivipolaMunicipalities() as $code => $municipality) { ?><option value="<?= escapeHtml($code) ?>" <?= $vendor_dian_municipality_code === $code ? 'selected' : '' ?>><?= escapeHtml($code . ' — ' . $municipality['name'] . ' — ' . $municipality['department_name']) ?></option><?php } ?>
+            </select>
+            <div class="form-text"><?= escapeHtml(rekovT('Search by code, municipality, or department.')) ?></div>
         </div>
         <div class="col-md-6" data-colombia-tax-fields>
             <label class="form-label">Código de responsabilidad tributaria informado</label>
