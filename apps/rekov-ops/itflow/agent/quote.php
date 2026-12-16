@@ -64,6 +64,14 @@ $linked_contract = intval($quote['quote_contract_id'] ?? 0) ? contractRow(intval
 if ($linked_contract && intval($linked_contract['contract_client_id']) !== $client_id) $linked_contract = null;
 $linked_project = intval($quote['quote_project_id'] ?? 0) ? projectRow(intval($quote['quote_project_id'])) : null;
 if ($linked_project && intval($linked_project['project_client_id']) !== $client_id) $linked_project = null;
+$revision_parent = null;
+if (intval($quote['quote_revised_from_id'] ?? 0) > 0) {
+    $revision_parent = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number, quote_client_id FROM quotes WHERE quote_id = " . intval($quote['quote_revised_from_id']) . " LIMIT 1"));
+    if ($revision_parent && intval($revision_parent['quote_client_id']) !== $client_id) $revision_parent = null;
+}
+$revised_offers = [];
+$sql_revised_offers = mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number, quote_status, quote_date, quote_amount, quote_currency_code FROM quotes WHERE quote_revised_from_id = $quote_id AND quote_client_id = $client_id ORDER BY quote_created_at DESC, quote_id DESC");
+while ($sql_revised_offers && ($revision = mysqli_fetch_assoc($sql_revised_offers))) $revised_offers[] = $revision;
 $contract_templates = $can_edit && $status === 'Accepted' && !$linked_contract && contractClientPickReady() ? contractTemplates() : [];
 $project_templates = [];
 if ($can_edit && $status === 'Accepted' && !$linked_project && lookupUserPermission('module_support') >= 2) {
@@ -108,6 +116,22 @@ echo agentBannersHtml($client_id);
     <li class="breadcrumb-item active"><?= escapeHtml($number) ?></li>
 </ol>
 
+<?php if ($revision_parent || $revised_offers) { ?>
+<div class="card mb-3 d-print-none">
+    <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+        <strong><?= escapeHtml(rekovT('Offer history')) ?></strong>
+        <?php if ($revision_parent) { $parent_number = billingNumber('quote', $revision_parent); ?>
+            <span class="text-body-secondary"><?= escapeHtml(rekovT('Revised from')) ?></span>
+            <a href="quote.php?quote_id=<?= intval($revision_parent['quote_id']) ?>"><?= escapeHtml($parent_number) ?></a>
+        <?php } ?>
+        <?php foreach ($revised_offers as $revision) { $revision_number = billingNumber('quote', $revision); ?>
+            <span class="text-body-secondary">→</span>
+            <a href="quote.php?quote_id=<?= intval($revision['quote_id']) ?>"><?= escapeHtml($revision_number) ?></a>
+            <span class="badge text-bg-secondary"><?= escapeHtml(rekovT($revision['quote_status'])) ?></span>
+        <?php } ?>
+    </div>
+</div>
+<?php } ?>
 <!-- What it is, where it stands, and the next thing to do -->
 <div class="card mb-3 d-print-none" data-billing-live="head">
     <div class="card-body d-flex flex-wrap align-items-center gap-3">

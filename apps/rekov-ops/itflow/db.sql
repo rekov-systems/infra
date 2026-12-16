@@ -3433,6 +3433,7 @@ CREATE TABLE `quotes` (
   `quote_payment_terms` text DEFAULT NULL,
   `quote_warranty` text DEFAULT NULL,
   `quote_acceptance` text DEFAULT NULL,
+  `quote_revised_from_id` int(11) DEFAULT NULL,
   `quote_contract_id` int(11) DEFAULT NULL,
   `quote_project_id` int(11) DEFAULT NULL,
   `quote_status` varchar(200) NOT NULL,
@@ -3453,8 +3454,10 @@ CREATE TABLE `quotes` (
   UNIQUE KEY `quote_contract_id` (`quote_contract_id`),
   UNIQUE KEY `quote_project_id` (`quote_project_id`),
   KEY `quote_client_id` (`quote_client_id`,`quote_archived_at`),
+  KEY `quote_revised_from_id` (`quote_revised_from_id`),
   CONSTRAINT `quotes_contract_origin_fk` FOREIGN KEY (`quote_contract_id`) REFERENCES `contracts` (`contract_id`) ON DELETE SET NULL,
-  CONSTRAINT `quotes_project_origin_fk` FOREIGN KEY (`quote_project_id`) REFERENCES `projects` (`project_id`) ON DELETE SET NULL
+  CONSTRAINT `quotes_project_origin_fk` FOREIGN KEY (`quote_project_id`) REFERENCES `projects` (`project_id`) ON DELETE SET NULL,
+  CONSTRAINT `quotes_revision_origin_fk` FOREIGN KEY (`quote_revised_from_id`) REFERENCES `quotes` (`quote_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

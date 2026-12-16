@@ -261,6 +261,7 @@ function rekovT(string $label): string
         'Agent Banners' => 'Avisos para agentes', 'INTEGRATIONS' => 'INTEGRACIONES',
         'Payment Providers' => 'Proveedores de pago', 'AI Providers' => 'Proveedores de IA',
         'Quote' => 'Cotización', 'Invoice' => 'Factura', 'Total' => 'Total',
+        'Offer history' => 'Historial de ofertas', 'Revised from' => 'Revisada desde',
         'Status' => 'Estado', 'Client' => 'Cliente', 'Payment' => 'Pago', 'Payments' => 'Pagos',
         'Paid' => 'Pagado', 'Due' => 'Vence', 'Overdue' => 'Vencida', 'Draft' => 'Borrador',
         'Sent' => 'Enviada', 'Viewed' => 'Vista', 'Accepted' => 'Aceptada', 'Declined' => 'Rechazada',

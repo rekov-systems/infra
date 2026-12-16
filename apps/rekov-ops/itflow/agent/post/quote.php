@@ -226,6 +226,10 @@ if (isset($_POST['add_quote_copy'])) {
     }
     $original_quote_prefix = escapeSql($row['quote_prefix']);
     $original_quote_number = escapeSql($row['quote_number']);
+    // A copy for another client is a reusable starting point, not a revision
+    // in the same commercial negotiation. Keep revision links within a client.
+    $revision_source_id = $client_id === $source_client_id ? $quote_id : 0;
+    $revision_source_sql = $revision_source_id > 0 ? (string) $revision_source_id : 'NULL';
     $quote_discount_amount = floatval($row['quote_discount_amount']);
     $quote_amount = floatval($row['quote_amount']);
     $quote_currency_code = escapeSql($row['quote_currency_code']);
@@ -240,7 +244,7 @@ if (isset($_POST['add_quote_copy'])) {
     //Generate a unique URL key for clients to access
     $quote_url_key = randomString(32);
 
-    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$quote_scope', $copy_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_category_id = $category_id, quote_status = 'Draft', quote_discount_amount = $quote_discount_amount, quote_amount = $quote_amount, quote_currency_code = '$quote_currency_code', quote_note = '$quote_note', quote_url_key = '$quote_url_key', quote_client_id = $client_id");
+    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$quote_scope', $copy_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_category_id = $category_id, quote_status = 'Draft', quote_discount_amount = $quote_discount_amount, quote_amount = $quote_amount, quote_currency_code = '$quote_currency_code', quote_note = '$quote_note', quote_url_key = '$quote_url_key', quote_revised_from_id = $revision_source_sql, quote_client_id = $client_id");
 
     $new_quote_id = mysqli_insert_id($mysqli);
 
