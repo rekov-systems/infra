@@ -1,0 +1,98 @@
+name: Disconnect ChatterMate from Rekov email
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Inspect or remove the ChatterMate hook from Stalwart mail
+        type: choice
+        options:
+          - inspect
+          - disconnect-chattermate
+        default: disconnect-chattermate
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-stalwart-email-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Load Stalwart administrator credential from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Inspect or repair the ChatterMate mail hook without restarting Stalwart
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          ACTION_MODE: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?Missing STALWART_ADMIN_PASSWORD in Infisical}"
+          python3 <<'PY'
+          import base64, json, os, urllib.request
+          from urllib.parse import urlsplit
+
+          base = "https://mail.rekov.co/jmap/"
+          password = os.environ["STALWART_ADMIN_PASSWORD"]
+          mode = os.environ["ACTION_MODE"]
+          auth = base64.b64encode(f"ops@rekov.co:{password}".encode()).decode()
+          context = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+
+          def call(methods):
+              body = json.dumps({"using": context, "methodCalls": methods}).encode()
+              req = urllib.request.Request(base, data=body, method="POST", headers={
+                  "Authorization": f"Basic {auth}",
+                  "Content-Type": "application/json",
+              })
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  payload = json.loads(response.read())
+              failures = [item for item in payload.get("methodResponses", []) if item[0] == "error"]
+              if failures:
+                  raise RuntimeError("Stalwart JMAP returned an error: " + json.dumps(failures))
+              return payload["methodResponses"]
+
+          def hooks():
+              responses = call([["x:MtaHook/query", {}, "q"]])
+              ids = next((args.get("ids", []) for name, args, _ in responses if name == "x:MtaHook/query"), [])
+              if not ids:
+                  return []
+              responses = call([["x:MtaHook/get", {"ids": ids}, "g"]])
+              return next((args.get("list", []) for name, args, _ in responses if name == "x:MtaHook/get"), [])
+
+          current = hooks()
+          if not current:
+              print("No Stalwart MTA hooks are configured; no settings changed.")
+              raise SystemExit(0)
+
+          for hook in current:
+              url = hook.get("url", "")
+              host = urlsplit(url).hostname if url else "unset"
+              print(json.dumps({
+                  "hook_id": hook.get("id"),
+                  "endpoint_host": host,
+                  "data_stage": (hook.get("stages") or {}).get("data", False),
+                  "temp_fail_on_error": hook.get("tempFailOnError"),
+              }))
+
+          if mode == "disconnect-chattermate":
+              responses = call([["x:MtaHook/set", {"destroy": [hook["id"] for hook in current]}, "disconnect"]])
+              result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
+              if result.get("notDestroyed"):
+                  raise RuntimeError("Stalwart rejected MTA hook removal: " + json.dumps(result["notDestroyed"]))
+              if hooks():
+                  raise RuntimeError("Stalwart still has MTA hooks configured")
+              print("Verified: ChatterMate is disconnected from mail. No mailbox data was changed.")
+          PY
