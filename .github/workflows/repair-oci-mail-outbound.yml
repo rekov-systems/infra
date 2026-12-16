@@ -2,6 +2,15 @@ name: Restore Rekov mail delivery through OCI
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Run full relay repair or only repair sender SPF authorization'
+        type: choice
+        options:
+          - repair
+          - spf-only
+        default: repair
+        required: true
 
 permissions:
   contents: read
@@ -27,7 +36,51 @@ jobs:
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
 
+      - name: Add OCI Email Delivery to the existing SPF record
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare DNS token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          records="$RUNNER_TEMP/root-txt-records.json"
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=rekov.co' --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$records"
+          [[ "$(jq -r '.success' "$records")" == true ]]
+          mapfile -t spf_records < <(jq -r '.result[] | select(.type == "TXT" and (.content | startswith("v=spf1"))) | .id' "$records")
+          [[ "${#spf_records[@]}" == 1 ]] || {
+            echo "Expected exactly one root SPF record; refusing to change DNS." >&2
+            exit 1
+          }
+          spf_id="${spf_records[0]}"
+          spf_content="$(jq -er --arg id "$spf_id" '.result[] | select(.id == $id) | .content' "$records")"
+          if [[ "$spf_content" != *"include:rp.oracleemaildelivery.com"* ]]; then
+            updated_spf="$(python3 - "$spf_content" <<'PY'
+          import sys
+          parts = sys.argv[1].split()
+          if not parts or parts[0] != "v=spf1":
+              raise SystemExit("Unexpected SPF syntax; refusing to change DNS")
+          all_indices = [i for i, item in enumerate(parts[1:], 1) if item.lstrip("+-~?") == "all"]
+          if len(all_indices) != 1:
+              raise SystemExit("SPF must contain exactly one all mechanism; refusing to change DNS")
+          parts.insert(all_indices[0], "include:rp.oracleemaildelivery.com")
+          print(" ".join(parts))
+          PY
+          )"
+            body="$(jq -cn --arg content "$updated_spf" '{type:"TXT",name:"rekov.co",content:$content,ttl:1,proxied:false}')"
+            curl --fail --silent --show-error --request PATCH \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Content-Type: application/json' --data "$body" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$spf_id" \
+              | jq -e '.success == true' >/dev/null
+          fi
+          echo 'Existing SPF policy now authorizes OCI Email Delivery without removing its other senders.'
+
       - name: Prepare OCI CLI credentials
+        if: inputs.mode != 'spf-only'
         env:
           OCI_USER: ${{ env.TF_VAR_user_ocid }}
           OCI_TENANCY: ${{ env.TF_VAR_tenancy_ocid }}
@@ -57,6 +110,7 @@ jobs:
           oci iam region list --output json >/dev/null
 
       - name: Approve Rekov sender and create an SMTP credential
+        if: inputs.mode != 'spf-only'
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
           CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
@@ -145,9 +199,10 @@ jobs:
           printf '%s\n' "$smtp_username" > "$RUNNER_TEMP/oci-smtp-username"
           printf '%s' "$smtp_password" > "$RUNNER_TEMP/oci-smtp-password"
           chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
-          rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns"
+          rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns" "$root_txt"
 
       - name: Configure Stalwart to send through OCI Email Delivery
+        if: inputs.mode != 'spf-only'
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
@@ -201,4 +256,4 @@ jobs:
 
       - name: Remove temporary credentials
         if: always()
-        run: rm -f "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem" "$RUNNER_TEMP/oci-smtp-credential.json" "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password" "$RUNNER_TEMP/stalwart-auth.conf" "$RUNNER_TEMP/spf-records.json" "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
+        run: rm -f "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem" "$RUNNER_TEMP/oci-smtp-credential.json" "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password" "$RUNNER_TEMP/stalwart-auth.conf" "$RUNNER_TEMP/spf-records.json" "$RUNNER_TEMP/root-txt-records.json" "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"

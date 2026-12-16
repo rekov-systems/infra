@@ -190,6 +190,13 @@ jobs:
             echo 'Inbound TLS submission did not pass public verification; see service logs and OCI network rules.' >&2
             exit 1
           fi
+          if timeout 12 openssl s_client -starttls smtp -connect mail.rekov.co:587 -servername mail.rekov.co \
+               -verify_hostname mail.rekov.co -verify_return_error </dev/null >/dev/null 2>&1; then
+            echo 'SMTP submission on port 587 is reachable with STARTTLS and a trusted certificate.'
+          else
+            echo 'SMTP submission on port 587 did not pass public STARTTLS verification.' >&2
+            exit 1
+          fi
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
             'if timeout 8 bash -c "</dev/tcp/gmail-smtp-in.l.google.com/25" 2>/dev/null; then echo "OCI outbound TCP/25 is open."; else echo "OCI outbound TCP/25 is blocked; inbound mail and webmail are available, but direct outbound delivery needs OCI port-25 exemption or a relay."; fi' \

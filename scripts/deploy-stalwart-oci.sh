@@ -33,7 +33,7 @@ install -o root -g root -m 0644 /tmp/rekov-stalwart-oci-compose.yml "$root/docke
 install -o root -g root -m 0755 /tmp/rekov-configure-stalwart.py "$root/configure-stalwart.py"
 
 if ufw status 2>/dev/null | grep -q '^Status: active'; then
-  for port in 25 465 993 995 4190; do ufw allow "$port/tcp" >/dev/null; done
+  for port in 25 465 587 993 995 4190; do ufw allow "$port/tcp" >/dev/null; done
 fi
 
 lite_zip="$root/apps/bulwark-lite-stalwart.zip"
