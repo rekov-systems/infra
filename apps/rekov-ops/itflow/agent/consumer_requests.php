@@ -7,18 +7,26 @@ $kind_labels = ['petition' => 'Petición', 'complaint' => 'Queja', 'claim' => 'R
 $filter = (string) ($_GET['status'] ?? 'open');
 $where = $filter === 'all' ? '1=1' : ($filter === 'closed' ? "consumer_request_status = 'closed'" : "consumer_request_status <> 'closed'");
 $requests = mysqli_query($mysqli, "SELECT consumer_request_id, consumer_request_reference, consumer_request_kind, consumer_request_name,
-    consumer_request_email, consumer_request_subject, consumer_request_status, consumer_request_received_at
-    FROM consumer_requests WHERE $where ORDER BY consumer_request_received_at DESC LIMIT 200");
+    consumer_request_email, consumer_request_subject, consumer_request_status, consumer_request_received_at,
+    consumer_request_client_id, client_name
+    FROM consumer_requests LEFT JOIN clients ON client_id = consumer_request_client_id
+    WHERE $where " . clientScopeSql('consumer_request_client_id') . " ORDER BY consumer_request_received_at DESC LIMIT 200");
 $selected_id = intval($_GET['id'] ?? 0);
 $selected = null;
 $events = null;
 if ($selected_id) {
-    $result = mysqli_query($mysqli, "SELECT * FROM consumer_requests WHERE consumer_request_id = $selected_id LIMIT 1");
+    $result = mysqli_query($mysqli, "SELECT consumer_requests.*, client_name FROM consumer_requests LEFT JOIN clients ON client_id = consumer_request_client_id
+        WHERE consumer_request_id = $selected_id " . clientScopeSql('consumer_request_client_id') . " LIMIT 1");
     $selected = $result ? mysqli_fetch_assoc($result) : null;
     if ($selected) {
         $events = mysqli_query($mysqli, "SELECT consumer_request_event_kind, consumer_request_event_body, consumer_request_event_created_at, consumer_request_event_created_by
             FROM consumer_request_events WHERE consumer_request_event_request_id = $selected_id ORDER BY consumer_request_event_id ASC");
     }
+}
+$client_options = [];
+if (lookupUserPermission('module_client') >= 1) {
+    $client_sql = mysqli_query($mysqli, "SELECT client_id, client_name FROM clients WHERE client_archived_at IS NULL " . clientScopeSql('client_id') . " ORDER BY client_name ASC LIMIT 500");
+    while ($client_sql && $client_option = mysqli_fetch_assoc($client_sql)) $client_options[] = $client_option;
 }
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
@@ -44,7 +52,7 @@ if ($selected_id) {
     <div class="col-xl-5">
         <?php if ($selected) { ?>
             <section class="card"><div class="card-header"><div class="fw-bold"><?= escapeHtml($selected['consumer_request_reference']) ?> · <?= escapeHtml($selected['consumer_request_subject']) ?></div><div class="small text-secondary"><?= escapeHtml($selected['consumer_request_name']) ?> · <?= escapeHtml($selected['consumer_request_email']) ?><?= $selected['consumer_request_phone'] ? ' · ' . escapeHtml($selected['consumer_request_phone']) : '' ?></div></div>
-                <div class="card-body"><p class="small text-secondary mb-2">Recibida <?= escapeHtml(formatDateTime($selected['consumer_request_received_at'])) ?> · <?= escapeHtml($kind_labels[$selected['consumer_request_kind']] ?? 'Otra consulta') ?><?= $selected['consumer_request_related_reference'] ? ' · referencia ' . escapeHtml($selected['consumer_request_related_reference']) : '' ?></p>
+                <div class="card-body"><p class="small text-secondary mb-2">Recibida <?= escapeHtml(formatDateTime($selected['consumer_request_received_at'])) ?> · <?= escapeHtml($kind_labels[$selected['consumer_request_kind']] ?? 'Otra consulta') ?><?= $selected['consumer_request_related_reference'] ? ' · referencia ' . escapeHtml($selected['consumer_request_related_reference']) : '' ?><?= !empty($selected['client_name']) ? ' · cliente ' . escapeHtml($selected['client_name']) : '' ?></p>
                     <div class="border rounded p-3 mb-3" style="white-space:pre-wrap"><?= escapeHtml($selected['consumer_request_message']) ?></div>
                     <h2 class="h6">Historial visible al solicitante</h2>
                     <?php $has_events = false; while ($event = $events ? mysqli_fetch_assoc($events) : null) { $has_events = true; ?>
@@ -54,6 +62,7 @@ if ($selected_id) {
                 <?php if (lookupUserPermission('module_support') >= 2) { ?>
                     <form class="card-footer" action="post.php" method="post">
                         <input type="hidden" name="csrf_token" value="<?= escapeHtml($_SESSION['csrf_token']) ?>"><input type="hidden" name="consumer_request_id" value="<?= $selected_id ?>">
+                        <?php if (lookupUserPermission('module_client') >= 2) { ?><label class="form-label" for="request_client">Asociar cliente (opcional)</label><select class="form-select mb-3" id="request_client" name="client_id"><option value="0">Sin asociar</option><?php foreach ($client_options as $client_option) { ?><option value="<?= intval($client_option['client_id']) ?>" <?= intval($selected['consumer_request_client_id']) === intval($client_option['client_id']) ? 'selected' : '' ?>><?= escapeHtml($client_option['client_name']) ?></option><?php } ?></select><?php } elseif (!empty($selected['client_name'])) { ?><p class="small text-secondary">Cliente relacionado: <?= escapeHtml($selected['client_name']) ?></p><?php } ?>
                         <label class="form-label" for="request_status">Estado</label><select class="form-select mb-3" id="request_status" name="status" required><?php foreach ($status_labels as $key => $label) { ?><option value="<?= escapeHtml($key) ?>" <?= $selected['consumer_request_status'] === $key ? 'selected' : '' ?>><?= escapeHtml($label) ?></option><?php } ?></select>
                         <label class="form-label" for="request_response">Respuesta para el solicitante</label><textarea class="form-control mb-3" id="request_response" name="response" rows="4" maxlength="10000" placeholder="Lo que escribas aquí aparecerá en el enlace privado de seguimiento."></textarea>
                         <button class="btn btn-primary" type="submit" name="save_consumer_request" value="1">Guardar y publicar</button>
