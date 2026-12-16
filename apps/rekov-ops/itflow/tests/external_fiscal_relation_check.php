@@ -1,6 +1,8 @@
 <?php
 
 $handler = file_get_contents(dirname(__DIR__) . '/agent/post/external_fiscal_document.php');
+$modal = file_get_contents(dirname(__DIR__) . '/agent/modals/invoice/external_fiscal_document.php');
+$lookup = file_get_contents(dirname(__DIR__) . '/functions/external_fiscal_documents.php');
 $assert = static function (bool $ok, string $message): void {
     if (!$ok) {
         fwrite(STDERR, "FAIL: $message\n");
@@ -20,5 +22,10 @@ $assert(
     is_string($handler) && str_contains($handler, 'AND client_id = $client_id LIMIT 1'),
     'related external invoices must belong to the same client'
 );
+$assert(
+    is_string($lookup) && str_contains($lookup, "document_kind = 'invoice'")
+        && is_string($modal) && str_contains($modal, 'if ($related_id === $document_id) continue;'),
+    'the note selector offers only invoices and omits the current document'
+);
 
-echo "3 external fiscal relationship checks passed.\n";
+echo "4 external fiscal relationship checks passed.\n";

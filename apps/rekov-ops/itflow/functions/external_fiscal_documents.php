@@ -19,7 +19,7 @@ function externalFiscalDocumentsForClient($client_id) {
     $client_id = intval($client_id);
     $rows = [];
     if ($client_id < 1) return $rows;
-    $result = mysqli_query($mysqli, "SELECT external_fiscal_document_id, document_kind, fiscal_prefix, fiscal_number, issue_date FROM external_fiscal_documents WHERE client_id = $client_id ORDER BY issue_date DESC, external_fiscal_document_id DESC LIMIT 500");
+    $result = mysqli_query($mysqli, "SELECT external_fiscal_document_id, document_kind, fiscal_prefix, fiscal_number, issue_date FROM external_fiscal_documents WHERE client_id = $client_id AND document_kind = 'invoice' ORDER BY issue_date DESC, external_fiscal_document_id DESC LIMIT 500");
     if ($result) while ($row = mysqli_fetch_assoc($result)) $rows[] = $row;
     return $rows;
 }
