@@ -9,6 +9,7 @@ on:
         options:
           - repair
           - spf-only
+          - inspect
         default: repair
         required: true
 
@@ -111,7 +112,7 @@ jobs:
           oci iam region list --output json >/dev/null
 
       - name: Approve Rekov sender and create an SMTP credential
-        if: inputs.mode != 'spf-only'
+        if: inputs.mode == 'repair'
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
           CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
@@ -203,7 +204,7 @@ jobs:
           rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns"
 
       - name: Configure Stalwart to send through OCI Email Delivery
-        if: inputs.mode != 'spf-only'
+        if: inputs.mode == 'repair'
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
@@ -255,6 +256,37 @@ jobs:
             "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
           echo 'Stalwart outbound delivery now uses the authenticated OCI SMTP relay; local Rekov mail remains local.'
 
+      - name: Inspect existing relay and SMTP credentials without changing them
+        if: inputs.mode == 'inspect'
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          OCI_USER: ${{ env.TF_VAR_user_ocid }}
+        run: |
+          set -euo pipefail
+          umask 077
+          auth="$RUNNER_TEMP/stalwart-inspect-auth.conf"
+          python3 - "$auth" "$STALWART_ADMIN_PASSWORD" <<'PY'
+          import json,sys
+          with open(sys.argv[1], 'w') as f:
+              f.write('user = '+json.dumps('ops@rekov.co:'+sys.argv[2])+'\n')
+          PY
+          curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
+            --data '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:MtaRoute/query",{"filter":{"name":"oci-relay"}},"q"]]}' \
+            https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-query.json"
+          route_id="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/query") | .[1].ids[0] // empty' "$RUNNER_TEMP/relay-query.json")"
+          if [[ -z "$route_id" ]]; then
+            echo 'Existing OCI relay route: absent.'
+          else
+            payload="$(jq -cn --arg id "$route_id" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/get",{ids:[$id]},"get"]]}')"
+            curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
+              --data "$payload" https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-get.json"
+            jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[] | {name,description,host,port,protocol,implicitTls,authType:.auth["@type"],authUsername:.auth.username,hasStoredSecret:(.auth.secret.secret // "" | length > 0)}' \
+              "$RUNNER_TEMP/relay-get.json"
+          fi
+          oci iam smtp-credential list --user-id "$OCI_USER" --all --output json \
+            | jq -r 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | {id,description,username,lifecycleState:(."lifecycle-state")}'
+          rm -f "$auth" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json"
+
       - name: Remove temporary credentials
         if: always()
-        run: rm -f "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem" "$RUNNER_TEMP/oci-smtp-credential.json" "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password" "$RUNNER_TEMP/stalwart-auth.conf" "$RUNNER_TEMP/spf-records.json" "$RUNNER_TEMP/root-txt-records.json" "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
+        run: rm -f "$HOME/.oci/config" "$HOME/.oci/oci_api_key.pem" "$RUNNER_TEMP/oci-smtp-credential.json" "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password" "$RUNNER_TEMP/stalwart-auth.conf" "$RUNNER_TEMP/stalwart-inspect-auth.conf" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json" "$RUNNER_TEMP/spf-records.json" "$RUNNER_TEMP/root-txt-records.json" "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
