@@ -213,10 +213,28 @@ jobs:
             current_password="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.secret.secret // empty' "$RUNNER_TEMP/relay-get.json")"
             current_auth="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth["@type"] // empty' "$RUNNER_TEMP/relay-get.json")"
             if [[ "$current_host" == 'smtp.email.sa-bogota-1.oci.oraclecloud.com' && "$current_port" == 587 && "$current_auth" == Basic && -n "$current_user" && -n "$current_password" ]]; then
-              username="$current_user"
-              password="$current_password"
-              reuse_existing=true
-              echo 'Reusing the existing authenticated OCI relay credential stored in Stalwart.'
+              if OCI_SMTP_USERNAME="$current_user" OCI_SMTP_PASSWORD="$current_password" python3 - <<'PY'
+          import os, smtplib, ssl
+          with smtplib.SMTP('smtp.email.sa-bogota-1.oci.oraclecloud.com', 587, timeout=15) as smtp:
+              smtp.ehlo()
+              smtp.starttls(context=ssl.create_default_context())
+              smtp.ehlo()
+              smtp.login(os.environ['OCI_SMTP_USERNAME'], os.environ['OCI_SMTP_PASSWORD'])
+          PY
+              then
+                username="$current_user"
+                password="$current_password"
+                reuse_existing=true
+                echo 'Existing OCI SMTP credential authenticated successfully; reusing it.'
+              else
+                credential_list="$RUNNER_TEMP/oci-smtp-credentials.json"
+                oci iam smtp-credential list --user-id "$OCI_USER" --all --output json > "$credential_list"
+                stale_id="$(jq -r --arg username "$current_user" 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | select(.username == $username) | .id' "$credential_list" | head -n 1)"
+                [[ -n "$stale_id" ]] || { echo 'Stored SMTP login failed, and no matching OCI credential was found; refusing to delete an unrelated credential.' >&2; exit 1; }
+                oci iam smtp-credential delete --user-id "$OCI_USER" --smtp-credential-id "$stale_id" --force
+                echo 'Removed only the OCI credential linked to the rejected Stalwart relay login; issuing a replacement.'
+                rm -f "$credential_list"
+              fi
             fi
           fi
 
@@ -234,7 +252,7 @@ jobs:
           printf '%s\n' "$username" > "$RUNNER_TEMP/oci-smtp-username"
           printf '%s' "$password" > "$RUNNER_TEMP/oci-smtp-password"
           chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
-          rm -f "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns" "$auth" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json"
+          rm -f "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns" "$auth" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json" "$RUNNER_TEMP/oci-smtp-credentials.json"
 
       - name: Configure Stalwart to send through OCI Email Delivery
         if: inputs.mode == 'repair'
