@@ -349,6 +349,31 @@ jobs:
               --data "$payload" https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-get.json"
             jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[] | {name,description,host,port,protocol,implicitTls,authType:.auth["@type"],authUsername:.auth.username,hasStoredSecret:(.auth.secret.secret // "" | length > 0)}' \
               "$RUNNER_TEMP/relay-get.json"
+            route_username="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.username // empty' "$RUNNER_TEMP/relay-get.json")"
+            route_password="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.secret.secret // empty' "$RUNNER_TEMP/relay-get.json")"
+            if [[ -n "$route_username" && -n "$route_password" ]]; then
+              OCI_SMTP_USERNAME="$route_username" OCI_SMTP_PASSWORD="$route_password" python3 - <<'PY'
+          import os, smtplib, ssl
+          username, password = os.environ['OCI_SMTP_USERNAME'], os.environ['OCI_SMTP_PASSWORD']
+          host = 'smtp.email.sa-bogota-1.oci.oraclecloud.com'
+          for port in (587, 465):
+              try:
+                  if port == 465:
+                      smtp = smtplib.SMTP_SSL(host, port, timeout=15, context=ssl.create_default_context())
+                  else:
+                      smtp = smtplib.SMTP(host, port, timeout=15)
+                      smtp.ehlo()
+                      smtp.starttls(context=ssl.create_default_context())
+                  smtp.ehlo()
+                  smtp.auth('PLAIN', lambda challenge: f'\0{username}\0{password}')
+                  print(f'OCI SMTP AUTH PLAIN succeeded on port {port}; no email was sent.')
+                  smtp.quit()
+              except smtplib.SMTPAuthenticationError as exc:
+                  print(f'OCI SMTP AUTH PLAIN rejected on port {port}: {exc.smtp_code}.')
+              except Exception as exc:
+                  print(f'OCI SMTP diagnostic on port {port} failed: {type(exc).__name__}.')
+          PY
+            fi
           fi
           oci iam smtp-credential list --user-id "$OCI_USER" --all --output json \
             | jq -r 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | {id,description,username,lifecycleState:(."lifecycle-state")}'
