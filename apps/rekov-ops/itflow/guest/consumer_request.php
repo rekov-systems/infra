@@ -3,6 +3,7 @@
 /* Public consumer-service channel. Tracking access is a random bearer key, not an account. */
 header('Cache-Control: no-store, private');
 require_once $_SERVER['DOCUMENT_ROOT'] . '/guest/includes/inc_all_guest.php';
+$company = billingCompany();
 
 $reference = trim((string) ($_GET['reference'] ?? ''));
 $tracking_key = trim((string) ($_GET['key'] ?? ''));
@@ -42,6 +43,13 @@ if ($reference !== '' && preg_match('/^PQR-[0-9]{4}-[0-9]{7}$/', $reference) && 
     <main class="container py-4" style="max-width: 860px">
         <p class="text-uppercase fw-bold text-success small mb-2">Atención al cliente · <?= escapeHtml($session_company_name) ?></p>
         <h1 class="h2">Peticiones, quejas y reclamos</h1>
+        <div class="small text-secondary mb-3">
+            <strong>Responsable:</strong> <?= escapeHtml($company['company_legal_name_display'] ?: $company['company_name']) ?>
+            <?= $company['company_tax_id_display'] !== '' ? ' · NIT ' . escapeHtml($company['company_tax_id_display']) : '' ?>
+            <?= !empty($company['company_judicial_address']) ? ' · Notificaciones: ' . escapeHtml($company['company_judicial_address']) : '' ?>
+            <?= !empty($company['phone_display']) ? ' · Tel. ' . escapeHtml($company['phone_display']) : '' ?>
+            <?= !empty($company['company_email']) ? ' · ' . escapeHtml($company['company_email']) : '' ?>
+        </div>
         <p class="text-secondary">Cuéntanos qué necesitas. Al enviar el formulario recibirás en pantalla el número de radicado, la fecha y hora, y un enlace privado para consultar el estado y las respuestas.</p>
         <form class="card" method="post" action="/guest/consumer_request_post.php" autocomplete="on">
             <div class="card-body">
@@ -63,6 +71,7 @@ if ($reference !== '' && preg_match('/^PQR-[0-9]{4}-[0-9]{7}$/', $reference) && 
             <div class="card-footer d-flex flex-wrap gap-2 align-items-center"><button class="btn btn-primary" type="submit"><i class="fas fa-paper-plane me-2" aria-hidden="true"></i>Radicar solicitud</button><span class="small text-secondary">No necesitas crear una cuenta.</span></div>
         </form>
         <div class="mt-4 small text-secondary">Este canal registra y permite hacer seguimiento a tu solicitud. Los plazos y derechos aplicables dependen del tipo de relación y del caso concreto.</div>
+        <div class="small mt-2"><a href="https://www.sic.gov.co/denuncias-y-demandas-en-materia-de-proteccion-al-consumidor" target="_blank" rel="noopener noreferrer">Superintendencia de Industria y Comercio · Protección al consumidor</a></div>
     </main>
     <?php
 }
