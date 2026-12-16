@@ -33,5 +33,11 @@ $assert(
         && str_contains($modal, 'if ($related_id === $document_id) continue;'),
     'the note selector offers only invoices from this operation and omits the current document'
 );
+$assert(
+    is_string($handler) && str_contains($handler, '$existing && $kind !== (string) $existing[\'document_kind\']')
+        && str_contains($handler, 'El tipo del documento no se puede cambiar después de registrarlo')
+        && is_string($modal) && str_contains($modal, "<?= \$document ? 'disabled' : '' ?>"),
+    'an existing external document keeps its original kind in both the form and server handler'
+);
 
-echo "4 external fiscal relationship checks passed.\n";
+echo "5 external fiscal relationship checks passed.\n";

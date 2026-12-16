@@ -54,6 +54,7 @@ if (isset($_POST['save_external_fiscal_document'])) {
 
     $error = '';
     if (!in_array($kind, ['invoice', 'credit_note', 'debit_note'], true)) $error = 'El tipo de documento no es válido.';
+    elseif ($existing && $kind !== (string) $existing['document_kind']) $error = 'El tipo del documento no se puede cambiar después de registrarlo. Crea un registro nuevo si seleccionaste el tipo equivocado.';
     elseif (!in_array($status, $statuses, true)) $error = 'El estado ingresado no es válido.';
     elseif ($provider === '' || mb_strlen($provider) > 160 || $number === '' || mb_strlen($number) > 80 || mb_strlen($prefix) > 40 || mb_strlen($cufe) > 160) $error = 'Completa el proveedor y número fiscal, y verifica sus longitudes.';
     elseif (!preg_match('/^[A-Z]{3}$/', $currency)) $error = 'Indica una moneda ISO 4217 de tres letras, por ejemplo COP o USD.';

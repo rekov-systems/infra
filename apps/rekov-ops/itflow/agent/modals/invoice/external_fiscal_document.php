@@ -31,9 +31,9 @@ ob_start();
     <div class="modal-body">
         <div class="alert alert-info py-2">Registro manual de un documento emitido fuera de ITFlow. Adjuntar un archivo no verifica su validez ni su estado ante la DIAN.</div>
         <div class="row g-3">
-            <div class="col-md-6"><label class="form-label">Tipo de documento</label><select class="form-select" name="document_kind" required>
+            <div class="col-md-6"><label class="form-label">Tipo de documento</label><select class="form-select" name="document_kind" required <?= $document ? 'disabled' : '' ?>>
                 <?php foreach (['invoice' => 'Factura electrónica externa', 'credit_note' => 'Nota crédito externa', 'debit_note' => 'Nota débito externa'] as $value => $label) { ?><option value="<?= $value ?>" <?= ($document['document_kind'] ?? 'invoice') === $value ? 'selected' : '' ?>><?= $label ?></option><?php } ?>
-            </select></div>
+            </select><?php if ($document) { ?><input type="hidden" name="document_kind" value="<?= escapeHtml($document['document_kind']) ?>"><div class="form-text">El tipo queda fijo al registrar el documento para conservar sus relaciones.</div><?php } ?></div>
             <div class="col-md-6"><label class="form-label">Proveedor externo</label><input class="form-control" name="provider_name" maxlength="160" value="<?= escapeHtml($document['provider_name'] ?? '') ?>" required></div>
             <div class="col-md-4"><label class="form-label">Prefijo</label><input class="form-control" name="fiscal_prefix" maxlength="40" value="<?= escapeHtml($document['fiscal_prefix'] ?? '') ?>"></div>
             <div class="col-md-8"><label class="form-label">Número fiscal</label><input class="form-control" name="fiscal_number" maxlength="80" value="<?= escapeHtml($document['fiscal_number'] ?? '') ?>" required></div>
