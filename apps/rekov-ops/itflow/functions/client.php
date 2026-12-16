@@ -2,6 +2,16 @@
 
 require_once __DIR__ . '/colombia_identity.php';
 
+/** Return a form error instead of silently dropping an invalid Colombian municipality code. */
+function clientTaxIdentityError(array $post): ?string {
+    $jurisdiction = strtoupper(trim((string) ($post['tax_id_jurisdiction'] ?? '')));
+    $municipality = trim((string) ($post['dian_municipality_code'] ?? ''));
+    if ($jurisdiction === 'CO' && $municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality)) {
+        return 'Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.';
+    }
+    return null;
+}
+
 /** Normalize customer tax identity; only Colombian IDs retain DIAN-specific fields. */
 function clientTaxIdentity(array $post) {
     $jurisdiction = preg_match('/^[A-Za-z]{2}$/', (string) ($post['tax_id_jurisdiction'] ?? ''))
@@ -14,7 +24,7 @@ function clientTaxIdentity(array $post) {
         'dian_document_type' => $document_type,
         'tax_id_check_digit' => $document_type === '31' && preg_match('/^[0-9]$/', (string) ($post['tax_id_check_digit'] ?? '')) ? (string) $post['tax_id_check_digit'] : '',
         'dian_organization_type' => $jurisdiction === 'CO' && in_array((string) ($post['dian_organization_type'] ?? ''), ['1', '2'], true) ? (string) $post['dian_organization_type'] : '',
-        'dian_municipality_code' => $jurisdiction === 'CO' && preg_match('/^[0-9]{5}$/', (string) ($post['dian_municipality_code'] ?? '')) ? (string) $post['dian_municipality_code'] : '',
+        'dian_municipality_code' => $jurisdiction === 'CO' && isColombiaDivipolaMunicipalityCode((string) ($post['dian_municipality_code'] ?? '')) ? (string) $post['dian_municipality_code'] : '',
     ];
 }
 

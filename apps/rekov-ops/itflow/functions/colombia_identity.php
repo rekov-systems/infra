@@ -18,3 +18,43 @@ function colombiaDianIdentityTypes(): array {
 function isColombiaDianIdentityType(string $type): bool {
     return array_key_exists($type, colombiaDianIdentityTypes());
 }
+
+/** Official DANE DIVIPOLA municipality catalog shipped with ITFlow. */
+function colombiaDivipolaMunicipalities(): array {
+    static $municipalities = null;
+    if ($municipalities !== null) {
+        return $municipalities;
+    }
+
+    $municipalities = [];
+    $path = __DIR__ . '/data/colombia_divipola_municipalities.csv';
+    $handle = fopen($path, 'rb');
+    if ($handle === false) {
+        return $municipalities;
+    }
+    try {
+        $header = fgetcsv($handle);
+        if (!is_array($header)) {
+            return $municipalities;
+        }
+        while (($row = fgetcsv($handle)) !== false) {
+            if (count($row) < 5 || !preg_match('/^[0-9]{5}$/', (string) $row[0])) {
+                continue;
+            }
+            $municipalities[(string) $row[0]] = [
+                'name' => (string) $row[1],
+                'department_code' => (string) $row[2],
+                'department_name' => (string) $row[3],
+                'type' => (string) $row[4],
+            ];
+        }
+    } finally {
+        fclose($handle);
+    }
+
+    return $municipalities;
+}
+
+function isColombiaDivipolaMunicipalityCode(string $code): bool {
+    return isset(colombiaDivipolaMunicipalities()[$code]);
+}

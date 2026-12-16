@@ -32,6 +32,10 @@ foreach ($cases as $label => [$input, $expected]) {
     $actual = clientTaxIdentity($input);
     foreach ($expected as $key => $value) if (($actual[$key] ?? null) !== $value) $failed[] = $label;
 }
+if (!isColombiaDivipolaMunicipalityCode('05001') || isColombiaDivipolaMunicipalityCode('99999')) $failed[] = 'municipality validation uses the official code catalog';
+if ((clientTaxIdentityError(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => '99999']) ?? '') === '') $failed[] = 'invalid Colombian municipality is rejected on create and edit';
+if (clientTaxIdentityError(['tax_id_jurisdiction' => 'US', 'dian_municipality_code' => '99999']) !== null) $failed[] = 'municipality lookup is not applied to foreign clients';
+if (count(colombiaDivipolaMunicipalities()) !== 1122) $failed[] = 'catalog matches the October 2026 DANE municipality workbook';
 if (!str_contains($schema, '`client_tax_id_type` varchar(100)') || !str_contains($schema, '`client_tax_id_jurisdiction` char(2)')) $failed[] = 'fresh schema stores generic client tax identity';
 if (!str_contains($migration, 'client_dian_document_type IN') || !str_contains($migration, 'information_schema.COLUMNS')) $failed[] = 'upgrade backfills only records known to be Colombian';
 if (!str_contains($add, 'data-client-tax-jurisdiction') || !str_contains($edit, 'data-client-tax-jurisdiction')) $failed[] = 'client create and edit capture tax-ID jurisdiction';
@@ -44,4 +48,4 @@ foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
 }
 if (isColombiaDianIdentityType('42') || isColombiaDianIdentityType('43') || isColombiaDianIdentityType('99')) $failed[] = 'foreign/no-identity reporting codes are not presented as Colombian-issued IDs';
 if ($failed) { fwrite(STDERR, implode("\n", array_unique($failed)) . "\n"); exit(1); }
-echo "" . (count($cases) + 5) . " client tax identity assertions passed.\n";
+echo "" . (count($cases) + 9) . " client tax identity assertions passed.\n";

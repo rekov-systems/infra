@@ -35,6 +35,8 @@ $cases = [
     'a DIAN document type without tax identification is rejected' => [[...$valid, 'tax_id_number' => ''], 'requires a Colombian tax ID'],
     'unsupported document types are rejected' => [[...$valid, 'dian_document_type' => '99'], 'document type'],
     'municipality requires five digits' => [[...$valid, 'dian_municipality_code' => '501'], 'five digits'],
+    'unknown municipality code is rejected' => [[...$valid, 'dian_municipality_code' => '99999'], 'official DIVIPOLA catalog'],
+    'DANE municipality code is checked against the current catalog' => [[...$valid, 'dian_municipality_code' => '05001'], null],
     'a documented reviewed profile is accepted' => [$valid, null],
     'Colombian temporary protection ID can be recorded' => [[...$valid, 'dian_document_type' => '48'], null],
     'an international vendor can use its local tax ID' => [$foreign, null],
@@ -69,8 +71,9 @@ if (!str_contains($client_export, "'legal_name' => \$row['vendor_legal_name']") 
 if (!str_contains($form, 'vendor_invoice_obligation === \'not_obligated\'')) $failed[] = 'only an explicit reviewed selection can mark a supplier not obliged';
 if (!str_contains($handler, "enforceUserPermission('module_financial', 2)")) $failed[] = 'fiscal classification changes require financial permission';
 
+if (!isColombiaDivipolaMunicipalityCode('05001') || isColombiaDivipolaMunicipalityCode('99999')) $failed[] = 'vendor municipality uses the official DANE code catalog';
 if ($failed) {
     fwrite(STDERR, implode("\n", $failed) . "\n");
     exit(1);
 }
-echo count($cases) + 5 . " supplier fiscal profile assertions passed.\n";
+echo count($cases) + 6 . " supplier fiscal profile assertions passed.\n";

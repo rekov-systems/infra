@@ -208,6 +208,9 @@ function vendorFiscalProfileError(array $post) {
     if ($municipality !== '' && (strlen($municipality) !== 5 || !ctype_digit($municipality))) {
         return 'The DANE municipality code must contain five digits.';
     }
+    if ($municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality)) {
+        return 'Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.';
+    }
     $ciiu = strtoupper(trim((string) ($post['economic_activity_ciiu'] ?? '')));
     if ($ciiu !== '' && !preg_match('/^\d{4,6}-?\d?$/', $ciiu)) {
         return 'The CIIU economic activity code has an invalid format.';

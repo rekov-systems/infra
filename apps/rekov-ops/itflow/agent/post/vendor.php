@@ -58,7 +58,7 @@ if (isset($_POST['add_vendor'])) {
 
     $fiscal_error = vendorFiscalProfileError($_POST);
     if ($fiscal_error) {
-        flashAlert(escapeHtml($fiscal_error), 'error');
+        flashAlert(escapeHtml(rekovT($fiscal_error)), 'error');
         redirect();
     }
     $fiscal_values = ['tax_id_number', 'tax_id_type', 'tax_id_jurisdiction', 'dian_document_type', 'tax_address', 'dian_municipality_code', 'dian_regime_code', 'economic_activity_ciiu', 'invoice_obligation_basis'];
@@ -255,7 +255,7 @@ if (isset($_POST['edit_vendor'])) {
 
     $fiscal_error = vendorFiscalProfileError($_POST);
     if ($fiscal_error) {
-        flashAlert(escapeHtml($fiscal_error), 'error');
+        flashAlert(escapeHtml(rekovT($fiscal_error)), 'error');
         redirect();
     }
     if (vendorFiscalProfileChanged($row, $_POST)) {

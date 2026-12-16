@@ -300,6 +300,7 @@ $cases = [
     'card billing section is translated' => ['Cards & Autopay', 'Tarjetas y pagos automáticos'],
     'customer portal access is translated' => ['Portal access', 'Acceso al portal'],
     'DANE municipality field uses correct UTF-8 source' => ['Código municipio DANE', 'Código del municipio (DANE)'],
+    'DANE catalog validation error is localized' => ['Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.', 'Ingresa un código municipal DANE válido de cinco dígitos según el catálogo oficial DIVIPOLA.'],
     'DIAN contact selector is translated' => ['- Select a contact -', '- Selecciona un contacto -'],
     'physical asset selector is translated' => ['Set Physical Location', 'Asignar ubicación física'],
     'role assignment control is translated' => ['Set Roles', 'Asignar roles'],

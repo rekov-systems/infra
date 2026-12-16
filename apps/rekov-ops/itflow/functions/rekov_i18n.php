@@ -306,6 +306,7 @@ function rekovT(string $label): string
         'Passport' => 'Pasaporte', 'Special Stay Permit (PEP)' => 'Permiso Especial de Permanencia (PEP)',
         'Temporary Protection Permit (PPT)' => 'Permiso por Protección Temporal (PPT)',
         'Tax address' => 'Dirección fiscal', 'DANE municipality code' => 'Código de municipio DANE',
+        'Enter a valid five-digit DANE municipality code from the official DIVIPOLA catalog.' => 'Ingresa un código municipal DANE válido de cinco dígitos según el catálogo oficial DIVIPOLA.',
         'DIAN tax regime code' => 'Código de régimen DIAN', 'Supplier invoice obligation' => 'Obligación de expedir factura',
         'Not verified' => 'Sin verificar', 'Obliged to issue an invoice' => 'Obligado a expedir factura',
         'Verified as not obliged' => 'Verificado como no obligado', 'Review basis' => 'Fundamento de la revisión',

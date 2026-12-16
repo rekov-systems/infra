@@ -17,6 +17,11 @@ if (isset($_POST['add_client'])) {
 
     require_once 'client_model.php';
 
+    $tax_identity_error = clientTaxIdentityError($_POST);
+    if ($tax_identity_error) {
+        flashAlert(escapeHtml(rekovT($tax_identity_error)), 'error');
+        redirect();
+    }
     $tax_identity = clientTaxIdentity($_POST);
     $dian_document_type = escapeSql($tax_identity['dian_document_type']);
     $tax_id_jurisdiction = escapeSql($tax_identity['tax_id_jurisdiction']);
@@ -119,6 +124,11 @@ if (isset($_POST['edit_client'])) {
 
     require_once 'client_model.php';
 
+    $tax_identity_error = clientTaxIdentityError($_POST);
+    if ($tax_identity_error) {
+        flashAlert(escapeHtml(rekovT($tax_identity_error)), 'error');
+        redirect();
+    }
     $tax_identity = clientTaxIdentity($_POST);
     $dian_document_type = escapeSql($tax_identity['dian_document_type']);
     $tax_id_jurisdiction = escapeSql($tax_identity['tax_id_jurisdiction']);
