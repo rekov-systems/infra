@@ -134,40 +134,64 @@ jobs:
             ghcr.io/stalwartlabs/cli create Action/ReloadSettings --json '{"@type":"ReloadSettings"}'
           echo "Stalwart accepted ReloadSettings; no container restart was performed."
 
-      - name: Inspect Stalwart MTA Hook configuration and recent execution logs
+      - name: Make Stalwart mail fail open if the ChatterMate hook fails; verify settings
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the read-only Stalwart query}"
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the Stalwart mail repair}"
           export STALWART_URL=https://mail.rekov.co
           export STALWART_USER=ops@rekov.co
           export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
           python3 <<'PY'
-          import json, re, subprocess
+          import base64, json, os, urllib.request
           from urllib.parse import urlsplit
 
-          prefix = ["docker", "run", "--rm", "-e", "STALWART_URL", "-e", "STALWART_USER", "-e", "STALWART_PASSWORD", "ghcr.io/stalwartlabs/cli"]
-          query = subprocess.run(prefix + ["query", "MtaHook", "--json"], check=True, capture_output=True, text=True)
-          ids = [json.loads(line)["id"] for line in query.stdout.splitlines() if line.strip()]
-          for index, hook_id in enumerate(ids, 1):
-              result = subprocess.run(prefix + ["get", "MtaHook", hook_id, "--json"], check=True, capture_output=True, text=True)
-              hook = json.loads(result.stdout)
-              url = urlsplit(hook.get("url", ""))
-              safe_path = re.sub(r"[0-9a-fA-F-]{36}", "[account_id]", url.path)
-              auth = hook.get("httpAuth") or {}
-              print(json.dumps({
-                  "hook": index,
-                  "id": hook_id,
-                  "endpoint": f"{url.scheme}://{url.netloc}{safe_path}" if url.scheme else "unset",
-                  "enabled_expression": hook.get("enable"),
-                  "stages": hook.get("stages"),
-                  "http_auth_type": auth.get("@type", "unknown"),
-                  "temp_fail_on_error": hook.get("tempFailOnError"),
-                  "allow_invalid_certs": hook.get("allowInvalidCerts"),
-              }, ensure_ascii=False))
-          if not ids:
-              print("No MTA Hook objects configured.")
+          endpoint = os.environ["STALWART_URL"].rstrip("/") + "/jmap/"
+          auth = base64.b64encode(f"{os.environ['STALWART_USER']}:{os.environ['STALWART_PASSWORD']}".encode()).decode()
+          using = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+
+          def call(methods):
+              body = json.dumps({"using": using, "methodCalls": methods}).encode()
+              req = urllib.request.Request(endpoint, data=body, method="POST", headers={
+                  "Authorization": "Basic " + auth, "Content-Type": "application/json"
+              })
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  payload = json.loads(response.read())
+              failures = [item for item in payload.get("methodResponses", []) if item[0] == "error"]
+              if failures:
+                  raise RuntimeError("Stalwart JMAP error: " + json.dumps(failures))
+              return payload["methodResponses"]
+
+          def load_hooks():
+              responses = call([["x:MtaHook/query", {}, "query"]])
+              ids = next((args.get("ids", []) for name, args, _ in responses if name == "x:MtaHook/query"), [])
+              if not ids:
+                  return []
+              responses = call([["x:MtaHook/get", {"ids": ids}, "get"]])
+              return next((args.get("list", []) for name, args, _ in responses if name == "x:MtaHook/get"), [])
+
+          hooks = load_hooks()
+          if not hooks:
+              print("No MTA hooks configured; nothing to change.")
+          else:
+              for hook in hooks:
+                  host = urlsplit(hook.get("url", "")).hostname or "unset"
+                  print(json.dumps({"id": hook["id"], "endpoint_host": host,
+                                    "data_stage": (hook.get("stages") or {}).get("data", False),
+                                    "temp_fail_on_error_before": hook.get("tempFailOnError")}))
+              updates = {hook["id"]: {"tempFailOnError": False}
+                         for hook in hooks if hook.get("tempFailOnError") is not False}
+              if updates:
+                  responses = call([["x:MtaHook/set", {"update": updates}, "repair"]])
+                  result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
+                  if result.get("notUpdated"):
+                      raise RuntimeError("Stalwart rejected MTA hook update: " + json.dumps(result["notUpdated"]))
+              verified = load_hooks()
+              blocked = [hook["id"] for hook in verified if hook.get("tempFailOnError") is not False]
+              if blocked:
+                  raise RuntimeError("Some hooks still reject messages on integration failures: " + ",".join(blocked))
+              print("Verified: hook errors will no longer reject email. No message sent; no service restart; mailbox data unchanged.")
           PY
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
