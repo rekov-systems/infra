@@ -122,6 +122,8 @@ jobs:
           OCI_TENANCY: ${{ env.TF_VAR_tenancy_ocid }}
           OCI_REGION: ${{ env.TF_VAR_oci_region }}
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          OCI_SMTP_USERNAME: ${{ env.OCI_SMTP_USERNAME }}
+          OCI_SMTP_PASSWORD: ${{ env.OCI_SMTP_PASSWORD }}
         run: |
           set -euo pipefail
           trap 'status=$?; echo "Mail relay setup failed at line ${LINENO} (exit ${status})." >&2; exit "$status"' ERR
@@ -193,68 +195,26 @@ jobs:
             oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
           fi
 
-          auth="$RUNNER_TEMP/stalwart-existing-relay-auth.conf"
-          python3 - "$auth" "$STALWART_ADMIN_PASSWORD" <<'PY'
-          import json,sys
-          with open(sys.argv[1], 'w') as f:
-              f.write('user = '+json.dumps('ops@rekov.co:'+sys.argv[2])+'\n')
-          PY
-          chmod 0600 "$auth"
-          curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
-            --data '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:MtaRoute/query",{"filter":{"name":"oci-relay"}},"q"]]}' \
-            https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-query.json"
-          existing_route_id="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/query") | .[1].ids[0] // empty' "$RUNNER_TEMP/relay-query.json")"
-          reuse_existing=false
-          if [[ -n "$existing_route_id" ]]; then
-            route_get="$(jq -cn --arg id "$existing_route_id" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/get",{ids:[$id]},"get"]]}')"
-            curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
-              --data "$route_get" https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-get.json"
-            current_host="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].host // empty' "$RUNNER_TEMP/relay-get.json")"
-            current_port="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].port // empty' "$RUNNER_TEMP/relay-get.json")"
-            current_user="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.username // empty' "$RUNNER_TEMP/relay-get.json")"
-            current_password="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.secret.secret // empty' "$RUNNER_TEMP/relay-get.json")"
-            current_auth="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth["@type"] // empty' "$RUNNER_TEMP/relay-get.json")"
-            if [[ "$current_host" == 'smtp.email.sa-bogota-1.oci.oraclecloud.com' && "$current_port" == 587 && "$current_auth" == Basic && -n "$current_user" && -n "$current_password" ]]; then
-              if OCI_SMTP_USERNAME="$current_user" OCI_SMTP_PASSWORD="$current_password" python3 - <<'PY'
+          : "${OCI_SMTP_USERNAME:?Set OCI_SMTP_USERNAME in Infisical from an OCI Console-generated SMTP credential}"
+          : "${OCI_SMTP_PASSWORD:?Set OCI_SMTP_PASSWORD in Infisical from the same OCI SMTP credential}"
+          username="$OCI_SMTP_USERNAME"
+          password="$OCI_SMTP_PASSWORD"
+          [[ -n "$username" && -n "$password" ]]
+          echo "::add-mask::$username"
+          echo "::add-mask::$password"
+          OCI_SMTP_USERNAME="$username" OCI_SMTP_PASSWORD="$password" python3 - <<'PY'
           import os, smtplib, ssl
           with smtplib.SMTP('smtp.email.sa-bogota-1.oci.oraclecloud.com', 587, timeout=15) as smtp:
               smtp.ehlo()
               smtp.starttls(context=ssl.create_default_context())
               smtp.ehlo()
-              smtp.login(os.environ['OCI_SMTP_USERNAME'], os.environ['OCI_SMTP_PASSWORD'])
+              smtp.auth('PLAIN', lambda challenge=None: f'\0{os.environ["OCI_SMTP_USERNAME"]}\0{os.environ["OCI_SMTP_PASSWORD"]}')
+              print('OCI SMTP AUTH PLAIN accepted the supplied credential; no message was sent.')
           PY
-              then
-                username="$current_user"
-                password="$current_password"
-                reuse_existing=true
-                echo 'Existing OCI SMTP credential authenticated successfully; reusing it.'
-              else
-                credential_list="$RUNNER_TEMP/oci-smtp-credentials.json"
-                oci iam smtp-credential list --user-id "$OCI_USER" --all --output json > "$credential_list"
-                stale_id="$(jq -r --arg username "$current_user" 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | select(.username == $username) | .id' "$credential_list" | head -n 1)"
-                [[ -n "$stale_id" ]] || { echo 'Stored SMTP login failed, and no matching OCI credential was found; refusing to delete an unrelated credential.' >&2; exit 1; }
-                oci iam smtp-credential delete --user-id "$OCI_USER" --smtp-credential-id "$stale_id" --force
-                echo 'Removed only the OCI credential linked to the rejected Stalwart relay login; issuing a replacement.'
-                rm -f "$credential_list"
-              fi
-            fi
-          fi
-
-          if [[ "$reuse_existing" != true ]]; then
-            creds="$RUNNER_TEMP/oci-smtp-credential.json"
-            oci iam smtp-credential create --user-id "$OCI_USER" \
-              --description 'Rekov Stalwart outbound mail relay' --output json > "$creds"
-            username="$(jq -er '.data.username' "$creds")"
-            password="$(jq -er '.data.password' "$creds")"
-            rm -f "$creds"
-          fi
-          [[ -n "$username" && -n "$password" ]]
-          echo "::add-mask::$username"
-          echo "::add-mask::$password"
           printf '%s\n' "$username" > "$RUNNER_TEMP/oci-smtp-username"
           printf '%s' "$password" > "$RUNNER_TEMP/oci-smtp-password"
           chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
-          rm -f "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns" "$auth" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json" "$RUNNER_TEMP/oci-smtp-credentials.json"
+          rm -f "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns"
 
       - name: Configure Stalwart to send through OCI Email Delivery
         if: inputs.mode == 'repair'
@@ -297,6 +257,12 @@ jobs:
             jq -c '.methodResponses[] | select(.[0] == "x:MtaRoute/set") | {notCreated:.[1].notCreated,notUpdated:.[1].notUpdated}' "$RUNNER_TEMP/route-set.json" >&2
             exit 1
           fi
+          if [[ -z "$route_id" ]]; then
+            curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
+              --data '{"using":["urn:ietf:params:jmap:core","urn:stalwart:jmap"],"methodCalls":[["x:MtaRoute/query",{"filter":{"name":"oci-relay"}},"q"]]}' \
+              https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/route-query.json"
+            route_id="$(jq -er '.methodResponses[] | select(.[0] == "x:MtaRoute/query") | .[1].ids[0] // empty' "$RUNNER_TEMP/route-query.json")"
+          fi
 
           strategy="$(jq -cn --arg local_route "'local'" --arg relay_route "'oci-relay'" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaOutboundStrategy/set",{update:{singleton:{route:{match:{"0":{if:"is_local_domain(rcpt_domain)",then:$local_route}},else:$relay_route}}}},"strategy"]]}')"
           curl --fail --silent --show-error --config "$auth" \
@@ -312,17 +278,14 @@ jobs:
             -connect smtp.email.sa-bogota-1.oci.oraclecloud.com:587 \
             -servername smtp.email.sa-bogota-1.oci.oraclecloud.com -verify_return_error </dev/null \
             > /dev/null 2>&1
-          OCI_SMTP_USERNAME="$username" OCI_SMTP_PASSWORD="$password" python3 - <<'PY'
-          import os, smtplib, ssl
-          with smtplib.SMTP('smtp.email.sa-bogota-1.oci.oraclecloud.com', 587, timeout=15) as smtp:
-              smtp.ehlo()
-              smtp.starttls(context=ssl.create_default_context())
-              smtp.ehlo()
-              smtp.login(os.environ['OCI_SMTP_USERNAME'], os.environ['OCI_SMTP_PASSWORD'])
-              print('OCI SMTP relay accepted authenticated STARTTLS login; no message was sent.')
-          PY
+          verification_payload="$(jq -cn --arg id "$route_id" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/get",{ids:[$id]},"verify"]]}')"
+          curl --fail --silent --show-error --config "$auth" -H 'Content-Type: application/json' \
+            --data "$verification_payload" https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/route-verify.json"
+          stored_username="$(jq -er '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.username' "$RUNNER_TEMP/route-verify.json")"
+          [[ "$stored_username" == "$username" ]] || { echo 'Stalwart did not persist the supplied OCI SMTP username; refusing to report success.' >&2; exit 1; }
+          echo 'Stalwart now stores the OCI SMTP credential that passed AUTH PLAIN; no email was sent.'
           rm -f "$auth" "$username_file" "$password_file" \
-            "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json"
+            "$RUNNER_TEMP/route-query.json" "$RUNNER_TEMP/route-set.json" "$RUNNER_TEMP/strategy-set.json" "$RUNNER_TEMP/route-verify.json"
           echo 'Stalwart outbound delivery now uses the authenticated OCI SMTP relay; local Rekov mail remains local.'
 
       - name: Inspect existing relay and SMTP credentials without changing them
@@ -351,31 +314,6 @@ jobs:
               --data "$payload" https://mail.rekov.co/jmap/ > "$RUNNER_TEMP/relay-get.json"
             jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[] | {name,description,host,port,protocol,implicitTls,authType:.auth["@type"],authUsername:.auth.username,hasStoredSecret:(.auth.secret.secret // "" | length > 0)}' \
               "$RUNNER_TEMP/relay-get.json"
-            route_username="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.username // empty' "$RUNNER_TEMP/relay-get.json")"
-            route_password="$(jq -r '.methodResponses[] | select(.[0] == "x:MtaRoute/get") | .[1].list[0].auth.secret.secret // empty' "$RUNNER_TEMP/relay-get.json")"
-            if [[ -n "$route_username" && -n "$route_password" ]]; then
-              OCI_SMTP_USERNAME="$route_username" OCI_SMTP_PASSWORD="$route_password" python3 - <<'PY'
-          import os, smtplib, ssl
-          username, password = os.environ['OCI_SMTP_USERNAME'], os.environ['OCI_SMTP_PASSWORD']
-          host = 'smtp.email.sa-bogota-1.oci.oraclecloud.com'
-          for port in (587, 465):
-              try:
-                  if port == 465:
-                      smtp = smtplib.SMTP_SSL(host, port, timeout=15, context=ssl.create_default_context())
-                  else:
-                      smtp = smtplib.SMTP(host, port, timeout=15)
-                      smtp.ehlo()
-                      smtp.starttls(context=ssl.create_default_context())
-                  smtp.ehlo()
-                  smtp.auth('PLAIN', lambda challenge=None: f'\0{username}\0{password}')
-                  print(f'OCI SMTP AUTH PLAIN succeeded on port {port}; no email was sent.')
-                  smtp.quit()
-              except smtplib.SMTPAuthenticationError as exc:
-                  print(f'OCI SMTP AUTH PLAIN rejected on port {port}: {exc.smtp_code}.')
-              except Exception as exc:
-                  print(f'OCI SMTP diagnostic on port {port} failed: {type(exc).__name__}.')
-          PY
-            fi
           fi
           oci iam smtp-credential list --user-id "$OCI_USER" --all --output json \
             | jq -r 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | {id,description,username,lifecycleState:(."lifecycle-state")}'
