@@ -9,6 +9,16 @@ if (!preg_match('/^[A-Za-z0-9_-]{32}$/', $secret) || $decryptPassword === '') {
     fwrite(STDERR, "ITFLOW_API_KEY and ITFLOW_API_KEY_PASSWORD must be set for MCP provisioning.\n");
     exit(1);
 }
+$lockName = 'rekov_ops_mcp_key_provision';
+$lockResult = mysqli_query($mysqli, "SELECT GET_LOCK('$lockName', 30) AS acquired");
+$lock = $lockResult ? mysqli_fetch_assoc($lockResult) : null;
+if (!$lock || (int) ($lock['acquired'] ?? 0) !== 1) {
+    fwrite(STDERR, "Could not acquire the MCP API-key provisioning lock.\n");
+    exit(1);
+}
+register_shutdown_function(static function () use ($mysqli, $lockName) {
+    mysqli_query($mysqli, "SELECT RELEASE_LOCK('$lockName')");
+});
 $stmt = mysqli_prepare($mysqli, 'SELECT api_key_id, api_key_decrypt_hash FROM api_keys WHERE api_key_secret = ? LIMIT 1');
 mysqli_stmt_bind_param($stmt, 's', $secret);
 mysqli_stmt_execute($stmt);
