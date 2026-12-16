@@ -121,6 +121,63 @@ def wait_for_dns_txt(name, expected, seconds=360):
     raise RuntimeError(f"Timed out waiting for {name} TXT value containing {expected!r}: {last_value}")
 
 
+def ensure_submission_listener(password):
+    """Enable authenticated SMTP submission with STARTTLS on port 587."""
+    responses = request([[
+        "x:NetworkListener/query", {}, "submission-listeners"
+    ]], RECOVERY_USER, password)
+    listener_ids = []
+    for name, args, _tag in responses:
+        if name == "x:NetworkListener/query":
+            listener_ids = args.get("ids", [])
+
+    listeners = []
+    if listener_ids:
+        responses = request([[
+            "x:NetworkListener/get", {"ids": listener_ids}, "get-listeners"
+        ]], RECOVERY_USER, password)
+        for name, args, _tag in responses:
+            if name == "x:NetworkListener/get":
+                listeners = args.get("list", [])
+
+    submission = next((
+        listener for listener in listeners
+        if "[::]:587" in listener.get("bind", {})
+        or "0.0.0.0:587" in listener.get("bind", {})
+        or "127.0.0.1:587" in listener.get("bind", {})
+    ), None)
+    config = {
+        "bind": {"[::]:587": True},
+        "protocol": "smtp",
+        "implicitTls": False,
+        "useTls": True,
+        "tlsClientAuth": {"@type": "Disabled"},
+        "overrideProxyTrustedNetworks": {},
+        "tlsDisableCipherSuites": {},
+        "tlsDisableProtocols": {},
+    }
+    if submission:
+        request([[
+            "x:NetworkListener/set",
+            {"update": {submission["id"]: config}},
+            "update-submission-listener",
+        ]], RECOVERY_USER, password)
+        print("Configured the existing SMTP submission listener on port 587.")
+    else:
+        request([[
+            "x:NetworkListener/set",
+            {"create": {"rekovSubmission587": config}},
+            "create-submission-listener",
+        ]], RECOVERY_USER, password)
+        print("Created the SMTP submission listener on port 587.")
+    request([[
+        "x:Action/set",
+        {"create": {"reloadSubmissionListener": {"@type": "ReloadSettings"}}},
+        "reload-submission-listener",
+    ]], RECOVERY_USER, password)
+    print("Reloaded Stalwart settings for authenticated STARTTLS submission.")
+
+
 def bootstrap(password):
     wait_for(f"{BOOTSTRAP_BASE}/healthz/live")
     payload = {
@@ -135,6 +192,7 @@ def bootstrap(password):
 
 def provision(password):
     wait_for(f"{BASE}/healthz/live")
+    ensure_submission_listener(password)
     responses = request([["x:Domain/query", {"filter": {"name": DOMAIN}}, "domains"]], RECOVERY_USER, password)
     domain_ids = []
     for name, args, _tag in responses:

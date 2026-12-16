@@ -47,12 +47,13 @@ jobs:
           records="$RUNNER_TEMP/root-txt-records.json"
           curl --fail --silent --show-error --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --data-urlencode 'name=rekov.co' --data-urlencode 'per_page=100' \
+            --data-urlencode 'type=TXT' --data-urlencode 'per_page=100' \
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" > "$records"
           [[ "$(jq -r '.success' "$records")" == true ]]
-          mapfile -t spf_records < <(jq -r '.result[] | select(.type == "TXT" and (.content | startswith("v=spf1"))) | .id' "$records")
+          mapfile -t spf_records < <(jq -r '.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and (.content | startswith("v=spf1"))) | .id' "$records")
           [[ "${#spf_records[@]}" == 1 ]] || {
-            echo "Expected exactly one root SPF record; refusing to change DNS." >&2
+            count="$(jq '[.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co.") and (.content | startswith("v=spf1")))] | length' "$records")"
+            echo "Expected exactly one root SPF record; found $count among $(jq '[.result[] | select(.type == "TXT" and (.name == "rekov.co" or .name == "rekov.co."))] | length' "$records") root TXT records. Refusing to change DNS." >&2
             exit 1
           }
           spf_id="${spf_records[0]}"
