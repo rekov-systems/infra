@@ -78,7 +78,11 @@ jobs:
           from urllib.request import build_opener, HTTPCookieProcessor, Request
 
           base = 'http://itflow'
-          opener = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+          # The CI service is HTTP-only on its private Compose network. Honor
+          # Secure session cookies there so the smoke test can follow the same
+          # forwarded-HTTPS flow as the production reverse proxy.
+          cookies = http.cookiejar.CookieJar(policy=http.cookiejar.DefaultCookiePolicy(secure_protocols=('http', 'https')))
+          opener = build_opener(HTTPCookieProcessor(cookies))
           forwarded = {'X-Forwarded-Proto': 'https'}
           with opener.open(Request(base + '/login.php', headers=forwarded)) as response:
               assert response.status == 200
