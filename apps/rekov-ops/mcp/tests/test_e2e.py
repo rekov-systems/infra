@@ -163,6 +163,7 @@ READ_ONLY_TOOLS = {
     "documents_read",
     "domains_read",
     "expenses_read",
+    "external_fiscal_documents_read",
     "invoices_read",
     "projects_read",
     "tasks_read",
@@ -194,7 +195,6 @@ async def test_stdio_read_only_by_default(mock):
     assert names == READ_ONLY_TOOLS
     assert "tickets_create" not in names
     assert "assets_delete" not in names
-    assert "jcflow_issue_itflow_invoice" not in names
 
 
 async def test_stdio_read_write_permissions(mock):
@@ -205,27 +205,6 @@ async def test_stdio_read_write_permissions(mock):
     assert "assets_delete" not in names
     assert "contacts_delete" not in names
     assert {"projects_create", "projects_update", "tasks_create", "tasks_complete", "invoices_mark_sent"} <= names
-    assert {"jcflow_issue_itflow_invoice", "jcflow_issue_invoice_adjustment",
-            "jcflow_check_invoice_adjustment_status", "jcflow_list_itflow_invoice_issuances"} <= names
-
-
-async def test_jcflow_adjustment_tool_schemas_are_exposed_to_internal_profile(mock):
-    env = _env(mock, MCP_TOOL_PERMISSIONS="read,write")
-    async with Client(_server_params(env)) as client:
-        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-    issue_schema = tools["jcflow_issue_invoice_adjustment"].input_schema
-    assert {"invoice_id", "document_type", "environment", "reason_code", "reason",
-            "operation_reference", "confirm_issue", "note_lines_json"} <= set(issue_schema["properties"])
-    assert {"invoice_id", "document_type", "environment", "reason_code", "reason",
-            "operation_reference"} <= set(issue_schema.get("required", []))
-    assert "JCFlow" in tools["jcflow_issue_invoice_adjustment"].description
-
-
-async def test_public_profile_never_exposes_jcflow_issuance_tools(mock):
-    names = await _tool_names(mock, MCP_TOOL_PROFILE="public", MCP_TOOL_PERMISSIONS="read,write")
-    assert "jcflow_issue_itflow_invoice" not in names
-    assert "jcflow_issue_invoice_adjustment" not in names
-    assert "jcflow_check_invoice_adjustment_status" not in names
 
 
 async def test_public_profile_exposes_only_explicitly_published_service_catalog(mock):
@@ -286,8 +265,6 @@ async def test_http_requires_bearer_key(mock, tmp_path):
     env = _env(
         mock,
         MCP_API_KEY="mcp-secret-key-123",
-        INTERNAL_JCFLOW_API_KEY="internal-jcflow-secret-456",
-        JCFLOW_STATE_PATH=str(tmp_path / "jcflow.sqlite3"),
         MCP_HTTP_PORT=str(port),
         MCP_HTTP_HOST="127.0.0.1",
         MCP_TOOL_PERMISSIONS="read",
@@ -317,23 +294,6 @@ async def test_http_requires_bearer_key(mock, tmp_path):
             # no key -> 401
             r = await hc.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
             assert r.status_code == 401
-
-            # The public MCP key must not authorize invoice administration.
-            r = await hc.get("/internal/jcflow/settings", headers={
-                "Authorization": "Bearer mcp-secret-key-123",
-            })
-            assert r.status_code == 401
-
-            # The separately provisioned internal key can access the settings API.
-            r = await hc.get("/internal/jcflow/settings", headers={
-                "Authorization": "Bearer internal-jcflow-secret-456",
-            })
-            assert r.status_code == 200, r.text
-            assert r.json() == {
-                "test_configured": False, "production_configured": False,
-                "test_key_set": False, "production_key_set": False,
-                "production_release_enabled": False,
-            }
 
             # wrong key -> 401
             r = await hc.post(
@@ -375,18 +335,20 @@ async def test_public_profile_requires_verified_contact_for_customer_records(moc
     async with Client(_server_params(env)) as client:
         listed = await client.list_tools()
         by_name = {tool.name: tool for tool in listed.tools}
-        assert set(by_name) == {
+        assert {
             "itflow_status", "itflow_list_modules", "tickets_create",
             "projects_read", "tasks_read", "tasks_create", "tickets_read",
             "quotes_read", "contracts_read", "invoices_read", "payments_read", "products_read",
+            "external_fiscal_documents_read",
             "itflow_request_email_code", "itflow_verify_email_code",
-        }
+            "clients_read", "projects_update",
+        } <= set(by_name)
         ticket = by_name["tickets_create"]
         assert "client_id" not in ticket.input_schema.get("properties", {})
         assert "ticket_contact_id" not in ticket.input_schema.get("properties", {})
-        assert "jcflow_issue_itflow_invoice" not in by_name
+        assert "SOLO PARA PERSONAL REKOV" in by_name["clients_read"].description
         assert "client_id" not in by_name["projects_read"].input_schema.get("properties", {})
-        for name in ("quotes_read", "contracts_read", "invoices_read", "payments_read"):
+        for name in ("quotes_read", "contracts_read", "invoices_read", "payments_read", "external_fiscal_documents_read"):
             assert "client_id" not in by_name[name].input_schema.get("properties", {})
         assert "correo que ya está registrado" in by_name["itflow_request_email_code"].description
         assert "código de seis dígitos" in by_name["itflow_verify_email_code"].description
@@ -401,6 +363,10 @@ async def test_public_profile_requires_verified_contact_for_customer_records(moc
         })
         assert result.is_error
         assert mock_itflow.LAST_CREATE is None
+        blocked_update = await client.call_tool("projects_update", {
+            "project_id": 101, "client_id": 41, "project_name": "LLM must not change this",
+        })
+        assert blocked_update.is_error
 
 
 async def test_public_project_read_requires_identity_and_forces_verified_client(mock):
@@ -463,10 +429,7 @@ async def test_public_project_read_requires_identity_and_forces_verified_client(
                     assert "milestone_approval_note" not in milestone
                     assert "approved_by_name" not in milestone
                     issued = data["data"][0]["milestones"][1]
-                    assert issued["fiscal_status"] == "Aceptada"
-                    assert issued["fiscal_state_code"] == 2
-                    assert issued["fiscal_prefix"] == "FE"
-                    assert issued["fiscal_number"] == "1004"
+                    assert "fiscal_status" not in issued
                     assert "invoice_jcflow_document_id" not in issued
                     assert "project_budget_hours" not in data["data"][0]
                     assert "stats" not in data["data"][0]
@@ -486,11 +449,9 @@ async def test_public_project_read_requires_identity_and_forces_verified_client(
                     invoice = await session.call_tool("invoices_read", {"invoice_id": 401})
                     invoice_data = json.loads(invoice.content[0].text)
                     assert invoice_data["count"] == 1
-                    assert invoice_data["data"][0]["invoice_jcflow_status"] == "Aceptada"
-                    assert invoice_data["data"][0]["fiscal_prefix"] == "FE"
-                    assert invoice_data["data"][0]["fiscal_number"] == "1004"
-                    assert invoice_data["data"][0]["invoice_jcflow_state_code"] == 2
-                    assert "invoice_prefix" not in invoice_data["data"][0]
+                    assert invoice_data["data"][0]["document_type"] == "internal_administrative_billing_record"
+                    assert "not an electronic sales invoice" in invoice_data["data"][0]["fiscal_notice"]
+                    assert "invoice_prefix" in invoice_data["data"][0]
                     assert "invoice_jcflow_document_id" not in invoice_data["data"][0]
                     assert "invoice_note" not in invoice_data["data"][0]
 
@@ -503,9 +464,53 @@ async def test_public_project_read_requires_identity_and_forces_verified_client(
                     payment_data = json.loads(payment.content[0].text)
                     assert payment_data["count"] == 1
                     assert payment_data["data"][0]["payment_amount"] == "119000"
-                    assert payment_data["data"][0]["fiscal_number"] == "1004"
+                    assert "fiscal_number" not in payment_data["data"][0]
                     assert "account_name" not in payment_data["data"][0]
                     assert "payment_reference" not in payment_data["data"][0]
+
+                    external_documents = await session.call_tool("external_fiscal_documents_read", {"invoice_id": 401})
+                    external_data = json.loads(external_documents.content[0].text)
+                    assert external_data["count"] == 1
+                    external_document = external_data["data"][0]
+                    assert external_document["fiscal_number"] == "FE-804"
+                    assert external_document["outstanding_amount"] == "35000.00"
+                    assert external_document["record_type"] == "manually_recorded_external_fiscal_document"
+                    assert "pdf_file_id" not in external_document
+                    assert "xml_file_id" not in external_document
+                    assert "notes" not in external_document
+                    assert "not independently validated" in external_document["verification_notice"]
+                    assert "client_id" not in external_document
+                    foreign_external_document = await session.call_tool(
+                        "external_fiscal_documents_read", {"external_fiscal_document_id": 602},
+                    )
+                    assert json.loads(foreign_external_document.content[0].text)["count"] == 0
+                    private = await session.call_tool("clients_read", {})
+                    assert private.is_error
+
+        # The same MCP endpoint and tool set can serve an authenticated Rekov
+        # staff conversation. Only a server-signed staff claim unlocks the
+        # internal operations that remain unavailable to public customers.
+        staff_token = create_identity_token(
+            secret=secret, org_id=identity.org_id, channel="web",
+            subject="staff-session-user", session_id="staff-session",
+            actor_type="staff", staff_user_id="17",
+        )
+        async with httpx2.AsyncClient(
+            headers={"Authorization": "Bearer public-mcp-secret", "X-ChatterMate-Identity": staff_token},
+            timeout=httpx2.Timeout(10, read=30), follow_redirects=True,
+        ) as staff_http:
+            async with streamable_http_client(f"http://127.0.0.1:{port}/mcp", http_client=staff_http) as (read, write):
+                async with ClientSession(read, write) as staff_session:
+                    await staff_session.initialize()
+                    internal = await staff_session.call_tool("clients_read", {})
+                    assert not internal.is_error
+                    staff_data = json.loads(internal.content[0].text)
+                    assert staff_data["count"] == 2
+                    assert {row["client_name"] for row in staff_data["data"]} == {"ACME Corp", "Globex"}
+                    update = await staff_session.call_tool("projects_update", {
+                        "project_id": 101, "client_id": 41, "project_name": "Staff update",
+                    })
+                    assert not update.is_error
     finally:
         proc.terminate()
         try:

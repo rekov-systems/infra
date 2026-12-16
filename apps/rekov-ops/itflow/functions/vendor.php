@@ -173,24 +173,49 @@ function vendorRow($vendor_id) {
 /** Fiscal profile fields are deliberately separate from a supplier's support/contact details. */
 function vendorFiscalProfileError(array $post) {
     $status = (string) ($post['invoice_obligation'] ?? 'unknown');
-    if (!in_array($status, ['unknown', 'obligated', 'not_obligated'], true)) {
+    if (!in_array($status, ['unknown', 'obligated', 'not_obligated', 'not_applicable'], true)) {
         return 'Choose a valid supplier invoicing status.';
     }
     $tax_id = trim((string) ($post['tax_id_number'] ?? ''));
+    $tax_id_type = trim((string) ($post['tax_id_type'] ?? ''));
+    $jurisdiction = strtoupper(trim((string) ($post['tax_id_jurisdiction'] ?? '')));
     $document_type = trim((string) ($post['dian_document_type'] ?? ''));
     $municipality = preg_replace('/[^0-9]/', '', (string) ($post['dian_municipality_code'] ?? ''));
     $basis = trim((string) ($post['invoice_obligation_basis'] ?? ''));
-    if (($tax_id === '') !== ($document_type === '')) {
-        return 'Enter both the supplier tax identification and its DIAN document type.';
+    if ($jurisdiction !== '' && !preg_match('/^[A-Z]{2}$/', $jurisdiction)) {
+        return 'Choose the two-letter country code for the tax-ID jurisdiction.';
+    }
+    if ($tax_id !== '' && $jurisdiction === '') {
+        return 'Choose the country or tax jurisdiction for this supplier ID.';
+    }
+    if ($document_type !== '' && ($jurisdiction !== 'CO' || $tax_id === '')) {
+        return 'A Colombian DIAN identification type requires a Colombian tax ID.';
+    }
+    if ($jurisdiction === 'CO' && $tax_id !== '' && $document_type === '') {
+        return 'For a Colombian supplier, choose the identification type from its records.';
+    }
+    if ($jurisdiction !== '' && $jurisdiction !== 'CO' && $tax_id !== '' && $tax_id_type === '') {
+        return 'Enter the foreign tax-ID type, for example VAT, EIN, or GST.';
     }
     if ($document_type !== '' && !in_array($document_type, ['13', '22', '31', '41'], true)) {
         return 'Choose a supported DIAN supplier document type.';
     }
+    if ($jurisdiction !== '' && $jurisdiction !== 'CO' && $document_type !== '') {
+        return 'DIAN identification types apply only to Colombian suppliers.';
+    }
     if ($municipality !== '' && (strlen($municipality) !== 5 || !ctype_digit($municipality))) {
         return 'The DANE municipality code must contain five digits.';
     }
-    if ($status !== 'unknown' && ($tax_id === '' || $document_type === '' || $basis === '')) {
-        return 'A reviewed supplier status requires tax identification, document type, and its supporting basis.';
+    $ciiu = strtoupper(trim((string) ($post['economic_activity_ciiu'] ?? '')));
+    if ($ciiu !== '' && !preg_match('/^\d{4,6}-?\d?$/', $ciiu)) {
+        return 'The CIIU economic activity code has an invalid format.';
+    }
+    if (in_array($status, ['obligated', 'not_obligated'], true)
+        && ($jurisdiction !== 'CO' || $tax_id === '' || $document_type === '' || $basis === '')) {
+        return 'A Colombian invoice-obligation review requires a Colombian tax ID, its document type, and the reviewed basis.';
+    }
+    if ($status === 'not_applicable' && $basis === '') {
+        return 'Explain why the Colombian supplier-invoice status does not apply.';
     }
     return null;
 }
@@ -199,10 +224,13 @@ function vendorFiscalProfileError(array $post) {
 function vendorFiscalProfileChanged(array $row, array $post) {
     $fields = [
         'tax_id_number' => 'vendor_tax_id_number',
+        'tax_id_type' => 'vendor_tax_id_type',
+        'tax_id_jurisdiction' => 'vendor_tax_id_jurisdiction',
         'dian_document_type' => 'vendor_dian_document_type',
         'tax_address' => 'vendor_tax_address',
         'dian_municipality_code' => 'vendor_dian_municipality_code',
         'dian_regime_code' => 'vendor_dian_regime_code',
+        'economic_activity_ciiu' => 'vendor_economic_activity_ciiu',
         'invoice_obligation' => 'vendor_invoice_obligation',
         'invoice_obligation_basis' => 'vendor_invoice_obligation_basis',
     ];
@@ -212,6 +240,10 @@ function vendorFiscalProfileChanged(array $row, array $post) {
         $submitted = trim((string) $post[$input]);
         if ($input === 'dian_municipality_code') {
             $submitted = preg_replace('/[^0-9]/', '', $submitted);
+        } elseif ($input === 'economic_activity_ciiu') {
+            $submitted = strtoupper($submitted);
+        } elseif ($input === 'tax_id_jurisdiction') {
+            $submitted = strtoupper($submitted);
         }
         if ($current !== $submitted) return true;
     }
@@ -248,6 +280,13 @@ function vendorFormSet($post) {
 
     $fields = [
         'vendor_name' => $text('name'),
+        'vendor_legal_name' => $text('legal_name', 255),
+        'vendor_trade_name' => $text('trade_name', 255),
+        'vendor_address' => $text('address', 500),
+        'vendor_city' => $text('city'),
+        'vendor_state' => $text('state'),
+        'vendor_zip' => $text('zip', 40),
+        'vendor_country' => $text('country'),
         'vendor_description' => $text('description'),
         'vendor_account_number' => $text('account_number'),
         'vendor_code' => $text('code'),
@@ -272,10 +311,13 @@ function vendorFormSet($post) {
         $status = (string) ($post['invoice_obligation'] ?? 'unknown');
         $fields += [
             'vendor_tax_id_number' => $text('tax_id_number', 50),
+            'vendor_tax_id_type' => $text('tax_id_type', 100),
+            'vendor_tax_id_jurisdiction' => "'" . escapeSql(strtoupper(trim((string) ($post['tax_id_jurisdiction'] ?? '')))) . "'",
             'vendor_dian_document_type' => $text('dian_document_type', 2),
             'vendor_tax_address' => $text('tax_address', 255),
             'vendor_dian_municipality_code' => $digits('dian_municipality_code', 5),
             'vendor_dian_regime_code' => $text('dian_regime_code', 2),
+            'vendor_economic_activity_ciiu' => $text('economic_activity_ciiu', 10),
             'vendor_invoice_obligation' => "'" . escapeSql($status) . "'",
             'vendor_invoice_obligation_basis' => $text('invoice_obligation_basis', 2000),
             'vendor_fiscal_reviewed_at' => $status === 'unknown' ? 'NULL' : 'NOW()',

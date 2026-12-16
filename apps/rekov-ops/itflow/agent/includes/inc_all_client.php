@@ -24,7 +24,7 @@ if ($client_id > 0) {
         $mysqli,
         "SELECT client_abbreviation, client_archived_at, client_created_at, client_currency_code,
             client_lead, client_name, client_notes, client_referral,
-            client_tax_id_number, client_type, client_website, contact_email, contact_extension,
+            client_tax_id_number, client_tax_id_type, client_tax_id_jurisdiction, client_tax_id_check_digit, client_dian_document_type, client_type, client_website, contact_email, contact_extension,
             contact_id, contact_mobile, contact_mobile_country_code, contact_name, contact_phone,
             contact_phone_country_code, contact_photo, contact_primary, contact_title, location_address,
             location_city, location_country, location_id, location_name, location_phone,
@@ -46,6 +46,14 @@ if ($client_id > 0) {
         $client_referral = escapeHtml($row['client_referral']);
         $client_currency_code = escapeHtml($row['client_currency_code']);
         $client_tax_id_number = escapeHtml($row['client_tax_id_number']);
+        $tax_id_text = trim((string) ($row['client_tax_id_number'] ?? ''));
+        if ($tax_id_text !== '' && (string) ($row['client_dian_document_type'] ?? '') === '31') {
+            $tax_id_text = 'NIT ' . $tax_id_text . (!empty($row['client_tax_id_check_digit']) ? '-' . $row['client_tax_id_check_digit'] : '');
+        } elseif ($tax_id_text !== '') {
+            $tax_id_text = trim((string) ($row['client_tax_id_type'] ?? 'Tax ID')) . ' ' . $tax_id_text
+                . (!empty($row['client_tax_id_jurisdiction']) ? ' (' . $row['client_tax_id_jurisdiction'] . ')' : '');
+        }
+        $client_tax_id_display = escapeHtml($tax_id_text);
         $client_abbreviation = escapeHtml($row['client_abbreviation']);
         $client_initials = escapeHtml(clientInitials($row['client_abbreviation'], $row['client_name']));
         $client_initials_tone = clientInitialsTone($client_id);

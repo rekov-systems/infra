@@ -243,7 +243,7 @@ $hero = [
                                 <?php if (!empty($update_queued_at)) { ?>
                                     Requested <?= escapeHtml(timeAgo($update_queued_at)) ?>.
                                 <?php } else { ?>
-                                    Started <?= escapeHtml(timeAgo($update_job['cron_job_last_run_at'])) ?>.
+                                    <?= escapeHtml(rekovT('Started')) ?> <?= escapeHtml(timeAgo($update_job['cron_job_last_run_at'])) ?>.
                                 <?php } ?>
                                 Cron updates the files and then the database in the background - usually a minute or two.
                                 You can leave this page; you'll get a notification when it's done.
@@ -511,7 +511,7 @@ $hero = [
                     </span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Cron</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Cron')) ?></span>
                     <a href="cron.php" class="<?= $cron_is_running ? 'text-success-emphasis' : 'text-danger-emphasis' ?>">
                         <i class="fas fa-fw fa-<?= $cron_is_running ? 'check-circle' : 'times-circle' ?> me-1"></i><?= $cron_is_running ? 'Running' : 'Not running' ?>
                     </a>

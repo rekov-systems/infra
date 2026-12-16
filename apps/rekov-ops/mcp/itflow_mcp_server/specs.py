@@ -444,7 +444,7 @@ MODULES: tuple[ModuleSpec, ...] = (
     ),
     ModuleSpec(
         name="invoices",
-        purpose="For verified public customers, read only invoices that have a JCFlow fiscal document; internal drafts and numbering are never exposed. JCFlow owns official fiscal numbering and DIAN state.",
+        purpose="For verified public customers, read their own sent administrative billing records and payments. Internal drafts stay private; these records are not DIAN-issued fiscal documents.",
         functions=(
             _read(
                 (
@@ -456,14 +456,27 @@ MODULES: tuple[ModuleSpec, ...] = (
             ),
             FunctionSpec(
                 "mark_sent",
-                "Mark an invoice as sent after an external fiscal provider has issued it. Does not email the customer.",
+                "Mark an internal administrative billing record as sent. Does not issue or validate a fiscal document and does not email the customer.",
                 fields=(
                     f("invoice_id", "int", "ITFlow invoice ID.", required=True),
                     CLIENT_ID,
-                    f("sent_method", "str", "Use Other for electronic issuance via JCFlow.", required=True),
-                    f("note", "str", "Audit note, for example JCFlow document ID and CUFE."),
+                    f("sent_method", "str", "Use the applicable internal delivery method.", required=True),
+                    f("note", "str", "Internal audit note; fiscal references are entered in the external-document register."),
                 ),
             ),
+        ),
+    ),
+    ModuleSpec(
+        name="external_fiscal_documents",
+        purpose="Read manually registered external fiscal invoices and credit/debit notes for the verified customer. This is a record of information entered by staff; attached documents and status are not independently validated by Rekov Ops.",
+        functions=(
+            _read((
+                f("external_fiscal_document_id", "int", "Get one externally issued fiscal document by its ITFlow record ID."),
+                f("invoice_id", "int", "Filter by the linked internal administrative billing record."),
+                f("client_id", "int", "Filter by client; public access always uses the verified contact's client."),
+                f("limit", "int", "Max records to return (default 50).", default=50),
+                f("offset", "int", "Number of records to skip for pagination.", default=0),
+            )),
         ),
     ),
     ModuleSpec(
@@ -486,7 +499,7 @@ MODULES: tuple[ModuleSpec, ...] = (
         purpose="Manage client and internal projects, delivery dates, templates and progress. In the public profile, verified customers can read only their own projects, including delivery milestones and the status of linked draft/fiscal invoices.",
         functions=(
             _read((
-                f("project_id", "int", "Get one project with tickets, progress, delivery milestones and linked internal/JCFlow invoice status. Public access requires email verification and is limited to the verified customer's project."),
+                f("project_id", "int", "Get one project with tickets, progress, delivery milestones and linked internal billing-record status. Public access requires email verification and is limited to the verified customer's project."),
                 f("client_id", "int", "Filter to a client; use 0 for internal projects."),
                 f("limit", "int", "Max records to return (default 50).", default=50),
                 f("offset", "int", "Number of records to skip for paging.", default=0),

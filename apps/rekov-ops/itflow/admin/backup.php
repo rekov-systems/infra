@@ -101,15 +101,17 @@ if ($backup_key === '') {
     $state = 'current';
 }
 
-$working_title = $queued === 1 ? 'Making a ' . backupTypeLabel((string) $queue['type']) . ($queue['type'] === BACKUP_TYPE_FULL ? '' : ' backup') : "Making $queued backups";
+$working_title = $queued === 1
+    ? sprintf(rekovT('Making a %s'), backupTypeLabel((string) $queue['type']) . ($queue['type'] === BACKUP_TYPE_FULL ? '' : ' backup'))
+    : sprintf(rekovT('Making %d backups'), $queued);
 $hero = [
     'nokey' => ['icon' => 'fa-key', 'tone' => 'danger', 'title' => "Backups can't be made yet"],
     'working' => ['icon' => 'fa-circle-notch fa-spin', 'tone' => 'primary', 'title' => $working_title],
     'stuck' => ['icon' => 'fa-hourglass-half', 'tone' => 'warning', 'title' => $started ? 'A backup stopped part way' : ($queued === 1 ? 'A backup is waiting to be made' : "$queued backups are waiting to be made")],
     'failed' => ['icon' => 'fa-exclamation-triangle', 'tone' => 'danger', 'title' => "The last backup didn't finish"],
     'none' => ['icon' => 'fa-life-ring', 'tone' => 'warning', 'title' => 'No backup yet'],
-    'stale' => ['icon' => 'fa-history', 'tone' => 'warning', 'title' => 'The last backup is ' . ($last_good ? floor((time() - strtotime($last_good['backup_created_at'])) / 86400) : 0) . ' days old'],
-    'current' => ['icon' => 'fa-check', 'tone' => 'success', 'title' => 'Backed up ' . ($last_good ? timeAgo($last_good['backup_created_at']) : '')],
+    'stale' => ['icon' => 'fa-history', 'tone' => 'warning', 'title' => sprintf(rekovT('The last backup is %d days old'), $last_good ? floor((time() - strtotime($last_good['backup_created_at'])) / 86400) : 0)],
+    'current' => ['icon' => 'fa-check', 'tone' => 'success', 'title' => sprintf(rekovT('Backed up %s'), $last_good ? timeAgo($last_good['backup_created_at']) : '')],
 ][$state];
 
 // Shown once, straight after an export, then dropped - it must not survive a reload
@@ -144,10 +146,15 @@ $ago = function ($datetime) {
 $made_by = function ($backup) {
     return backupMadeBy($backup);
 };
-$schedule_text = $schedule_on ? "Every night at $schedule_time" : 'Off';
+$schedule_text = $schedule_on ? sprintf(rekovT('Every night at %s'), $schedule_time) : rekovT('Off');
 // A type as it reads in a sentence - "a Full Backup", "a Database Only backup"
 $type_noun = function ($type) {
-    return backupTypeLabel((string) $type) . ($type === BACKUP_TYPE_FULL ? '' : ($type === BACKUP_TYPE_MASTER_KEY ? ' export' : ' backup'));
+    return match ((string) $type) {
+        BACKUP_TYPE_FULL => rekovT('Full Backup'),
+        BACKUP_TYPE_DATABASE => rekovT('Database Only backup'),
+        BACKUP_TYPE_MASTER_KEY => rekovT('Master Key export'),
+        default => backupTypeLabel((string) $type),
+    };
 };
 
 // The restore command, as this server runs it - the user that owns the files, in this folder
@@ -185,19 +192,19 @@ $type_looks = [
     BACKUP_TYPE_MASTER_KEY => ['icon' => 'fa-key', 'tone' => 'itflow-asset-tone-phone'],
 ];
 $status_looks = [
-    'Complete' => ['label' => 'Complete', 'tone' => 'success'],
+    'Complete' => ['label' => rekovT('Backup status: Complete'), 'tone' => 'success'],
     'Pending' => ['label' => 'Queued', 'tone' => 'secondary'],
     'Running' => ['label' => 'Being made', 'tone' => 'primary'],
-    'Failed' => ['label' => 'Failed', 'tone' => 'danger'],
-    'Missing' => ['label' => 'Missing', 'tone' => 'warning'],
+    'Failed' => ['label' => rekovT('Backup status: Failed'), 'tone' => 'danger'],
+    'Missing' => ['label' => rekovT('Missing'), 'tone' => 'warning'],
 ];
 
 ?>
 
 <?php if ($master_key_reveal !== '') { ?>
     <div class="alert alert-warning" data-backup-master-key>
-        <h5 class="alert-heading"><i class="fas fa-fw fa-key me-2"></i>The credential vault's master key</h5>
-        <p class="mb-2">Shown this once - it is gone when the page reloads. It opens every saved credential, so keep it the way you'd keep those.</p>
+        <h5 class="alert-heading"><i class="fas fa-fw fa-key me-2"></i><?= escapeHtml(rekovT('The credential vault\'s master key')) ?></h5>
+        <p class="mb-2"><?= escapeHtml(rekovT('Shown this once - it is gone when the page reloads. It opens every saved credential, so keep it the way you\'d keep those.')) ?></p>
         <div class="input-group">
             <input type="text" class="form-control font-monospace" value="<?= escapeHtml($master_key_reveal) ?>" readonly aria-label="Master key">
             <button class="btn btn-dark clipboardjs" type="button" data-clipboard-text="<?= escapeHtml($master_key_reveal) ?>"><i class="far fa-fw fa-copy me-2"></i><?= escapeHtml(rekovT('Copy')) ?></button>
@@ -214,17 +221,17 @@ $status_looks = [
         <i class="fas fa-fw <?= $restore_icon ?> mt-1" aria-hidden="true"></i>
         <div class="flex-grow-1 min-w-0">
             <?php if ($restore_state === 'queued') { ?>
-                <strong>A restore is waiting to start</strong> - the <?= escapeHtml($restore_label) ?>, asked for by <?= escapeHtml((string) ($restore_status['who'] ?? '')) ?> <?= $ago((string) ($restore_status['queued'] ?? $restore_status['at'] ?? '')) ?>.
+                <strong><?= escapeHtml(rekovT('A restore is waiting to start')) ?></strong> - the <?= escapeHtml($restore_label) ?><?= escapeHtml(rekovT(', asked for by')) ?> <?= escapeHtml((string) ($restore_status['who'] ?? '')) ?> <?= $ago((string) ($restore_status['queued'] ?? $restore_status['at'] ?? '')) ?>.
                 <?= $cron_is_running ? 'Cron starts it within a minute.' : 'Cron isn\'t running, so it starts when cron does - and not at all once ' . BACKUP_RESTORE_WAIT_MINUTES . ' minutes have gone by.' ?>
                 <div class="mt-2">
-                    <a class="btn btn-sm btn-light border confirm-link" href="post.php?cancel_restore=1&amp;csrf_token=<?= $csrf ?>" data-confirm-title="Cancel the restore?" data-confirm-text="Nothing is changed, and nothing is restored." data-confirm-button="Cancel it"><i class="fas fa-fw fa-ban me-1"></i>Cancel the Restore</a>
+                    <a class="btn btn-sm btn-light border confirm-link" href="post.php?cancel_restore=1&amp;csrf_token=<?= $csrf ?>" data-confirm-title="Cancel the restore?" data-confirm-text="Nothing is changed, and nothing is restored." data-confirm-button="Cancel it"><i class="fas fa-fw fa-ban me-1"></i><?= escapeHtml(rekovT('Cancel the Restore')) ?></a>
                 </div>
             <?php } elseif ($restore_state === 'running') { ?>
                 <strong><?= escapeHtml(rekovT('Restoring')) ?></strong> the <?= escapeHtml($restore_label) ?> - started <?= $ago((string) ($restore_status['started'] ?? $restore_status['at'] ?? '')) ?> <?= escapeHtml(rekovT('by')) ?> <?= escapeHtml((string) ($restore_status['who'] ?? '')) ?>.
                 ITFlow is backed up as it is first, then replaced. Anyone working meanwhile may see errors, and you may be signed out - sign in again once it's done.
             <?php } elseif ($restore_state === 'lost') { ?>
-                <strong>The last restore didn't say it finished.</strong> The <?= escapeHtml($restore_label) ?> was started <?= $ago((string) ($restore_status['started'] ?? $restore_status['at'] ?? '')) ?> <?= escapeHtml(rekovT('by')) ?> <?= escapeHtml((string) ($restore_status['who'] ?? '')) ?> - the Backup job may have been stopped part way.
-                Check that ITFlow works, and <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a> <?= escapeHtml(rekovT('and')) ?> <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a> for what happened. The <strong><?= escapeHtml(rekovT('Before restore')) ?></strong> backup, if it's in the list, is ITFlow as it was.
+                <strong><?= escapeHtml(rekovT('The last restore didn\'t say it finished.')) ?></strong> The <?= escapeHtml($restore_label) ?> was started <?= $ago((string) ($restore_status['started'] ?? $restore_status['at'] ?? '')) ?> <?= escapeHtml(rekovT('by')) ?> <?= escapeHtml((string) ($restore_status['who'] ?? '')) ?> - the Backup job may have been stopped part way.
+                Check that ITFlow works, and <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a> <?= escapeHtml(rekovT('and')) ?> <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a> <?= escapeHtml(rekovT('for what happened. The')) ?> <strong><?= escapeHtml(rekovT('Before restore')) ?></strong> <?= escapeHtml(rekovT('backup, if it\'s in the list, is ITFlow as it was.')) ?>
             <?php } else { ?>
                 <strong><?= ['done' => 'Last restore', 'failed' => "The last restore didn't work", 'cancelled' => 'Last restore cancelled'][$restore_state] ?></strong>
                 <span class="text-body-secondary">(<?= escapeHtml((string) ($restore_status['who'] ?? '')) ?>, <?= $ago((string) ($restore_status['at'] ?? '')) ?>)</span> -
@@ -247,59 +254,51 @@ $status_looks = [
                 <div class="d-flex align-items-start gap-3">
                     <span class="itflow-asset-icon itflow-asset-icon-lg rounded-circle bg-<?= $hero['tone'] ?>-subtle text-<?= $hero['tone'] ?>-emphasis" aria-hidden="true"><i class="fas <?= $hero['icon'] ?>"></i></span>
                     <div class="flex-grow-1 min-w-0">
-                        <h2 class="h4 mb-1"><?= escapeHtml($hero['title']) ?></h2>
+                        <h2 class="h4 mb-1"><?= escapeHtml(rekovT($hero['title'])) ?></h2>
 
                         <?php if ($state === 'nokey') { ?>
                             <p class="mb-0 text-body-secondary">
-                                Every backup is encrypted, and ITFlow couldn't write an encryption key to <strong>config.php</strong>. Make config.php writable by the web server's user and reload this page, or add this line to it yourself:
+                                <?= escapeHtml(rekovT('Every backup is encrypted, and ITFlow couldn\'t write an encryption key to')) ?> <strong>config.php</strong>. <?= escapeHtml(rekovT('Make config.php writable by the web server\'s user and reload this page, or add this line to it yourself:')) ?>
                             </p>
                             <pre class="itflow-command bg-body-tertiary border rounded p-2 mt-2 mb-0 small"><code>$config_backup_key = '<?= escapeHtml(randomString(32)) ?>';</code></pre>
 
                         <?php } elseif ($state === 'working') { ?>
                             <p class="mb-0 text-body-secondary">
-                                <?= $started ? 'Started' : 'Asked for' ?> <?= $ago($queue['since']) ?>. Cron builds <?= $queued === 1 ? 'it' : 'them' ?> in the background - a minute or two for most installs, longer with a lot uploaded.
-                                You can leave this page; you'll get a notification as each is ready.
+                                <?= escapeHtml(rekovT($started ? 'Backup creation started' : 'Backup requested')) ?> <?= $ago($queue['since']) ?>. <?= escapeHtml(rekovT('The backup is created by the background scheduler. You can leave this page; a notification will appear when it is ready.')) ?>
                             </p>
 
                         <?php } elseif ($state === 'stuck') { ?>
                             <p class="mb-0 text-body-secondary">
-                                <?php if ($started) { ?>
-                                    <?= escapeHtml(rekovT('It started')) ?> <?= $ago($queue['since']) ?> and never finished - the Backup job was stopped while it worked. Remove it in the list below and take another; <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a> has what the job last said.
-                                <?php } elseif ($cron_is_running) { ?>
-                                    <?= escapeHtml(rekovT('Asked for')) ?> <?= $ago($queue['since']) ?>, and the Backup job hasn't picked it up - <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a> has what it last said. Cancel it in the list below and take another.
-                                <?php } else { ?>
-                                    <?= escapeHtml(rekovT('Asked for')) ?> <?= $ago($queue['since']) ?>. It is made as soon as cron runs again.
-                                <?php } ?>
+                                <?= escapeHtml(rekovT('The backup did not complete. Check the Backup job under Maintenance > Cron, remove the incomplete entry, and try again.')) ?>
                             </p>
 
                         <?php } elseif ($state === 'failed') { ?>
                             <p class="mb-2 text-body-secondary">
-                                The <?= escapeHtml($type_noun($last_failed['backup_type'])) ?> started <?= $ago($last_failed['backup_created_at']) ?> stopped<?= (string) $last_failed['backup_error'] !== '' ? ':' : '.' ?>
+                                <?= escapeHtml($type_noun($last_failed['backup_type'])) ?> · <?= $ago($last_failed['backup_created_at']) ?><?= (string) $last_failed['backup_error'] !== '' ? ' ·' : '.' ?>
                             </p>
                             <?php if ((string) $last_failed['backup_error'] !== '') { ?>
                                 <pre class="itflow-command bg-body-tertiary border rounded p-2 mb-2 small"><?= escapeHtml($last_failed['backup_error']) ?></pre>
                             <?php } ?>
                             <p class="mb-0 text-body-secondary">
-                                <?= $last_good ? 'The last one that worked was ' . $ago($last_good['backup_created_at']) . '.' : 'There is no backup that worked yet.' ?>
-                                Fix what stopped it and take another.
+                                <?= escapeHtml(rekovT('There is no successful backup yet. Fix the reported error and create another copy.')) ?>
                             </p>
 
                         <?php } elseif ($state === 'none') { ?>
                             <p class="mb-0 text-body-secondary">
-                                Take a Full Backup now - the database and everything uploaded, in one encrypted file.
-                                <?= $schedule_on ? "After that, one is made every night at $schedule_time." : 'Then turn the schedule on below, and one is made every night.' ?>
+                                <?= escapeHtml(rekovT('Take a Full Backup now - the database and everything uploaded, in one encrypted file.')) ?>
+                                <?= $schedule_on ? escapeHtml(sprintf(rekovT('The schedule is enabled for %s at %s each night.'), backupTypeLabel($config_backup_cron_type), $schedule_time)) : escapeHtml(rekovT('The schedule is disabled. Turn it on below to create a backup each night.')) ?>
                             </p>
 
                         <?php } else { ?>
                             <p class="mb-0 text-body-secondary">
-                                <?= escapeHtml(backupTypeLabel((string) $last_good['backup_type'])) ?>, <?= escapeHtml(backupFormatBytes($last_good['backup_size'])) ?> - <?= escapeHtml(lcfirst($made_by($last_good))) ?>.
+                                <?= escapeHtml(sprintf(rekovT('The most recent backup is %s (%s), created %s.'), backupTypeLabel((string) $last_good['backup_type']), backupFormatBytes($last_good['backup_size']), $made_by($last_good))) ?>
                                 <?php if ($last_good['backup_type'] !== BACKUP_TYPE_FULL) { ?>
-                                    <?= $last_full ? 'The last Full Backup, with everything uploaded, was ' . $ago($last_full['backup_created_at']) . '.' : "There's no Full Backup yet - attachments and documents aren't in a Database Only one." ?>
+                                    <?= $last_full ? escapeHtml(sprintf(rekovT('The last successful copy was %s.'), timeAgo($last_full['backup_created_at']))) : escapeHtml(rekovT('There\'s no Full Backup yet - attachments and documents aren\'t in a Database Only one.')) ?>
                                 <?php } ?>
                                 <?php if ($state === 'stale') { ?>
-                                    <?= $schedule_on ? "One is due every night at $schedule_time, so something is stopping it." : 'The schedule is off, so the next one is whenever you take it.' ?>
+                                    <?= $schedule_on ? escapeHtml(sprintf(rekovT('One is due every night at %s, so something is stopping it.'), $schedule_time)) : escapeHtml(rekovT('The schedule is off, so the next one is whenever you take it.')) ?>
                                 <?php } else { ?>
-                                    <?= $schedule_on ? "The next scheduled one is at $schedule_time." : 'The schedule is off, so the next one is whenever you take it.' ?>
+                                    <?= $schedule_on ? escapeHtml(sprintf(rekovT('The next scheduled one is at %s.'), $schedule_time)) : escapeHtml(rekovT('The schedule is off, so the next one is whenever you take it.')) ?>
                                 <?php } ?>
                             </p>
                         <?php } ?>
@@ -314,7 +313,7 @@ $status_looks = [
                                 </a>
                             </div>
                             <p class="mb-0 mt-2 small text-body-secondary">
-                                <strong><?= escapeHtml(rekovT('Back Up Now')) ?></strong> makes a Full Backup: the database and every uploaded file. <strong><?= escapeHtml(rekovT('Database Only')) ?></strong> is smaller and quicker, without attachments or documents.
+                                <strong><?= escapeHtml(rekovT('Back Up Now')) ?></strong> <?= escapeHtml(rekovT('makes a Full Backup: the database and every uploaded file.')) ?> <strong><?= escapeHtml(rekovT('Database Only')) ?></strong> <?= escapeHtml(rekovT('is smaller and quicker, without attachments or documents.')) ?>
                             </p>
                         <?php } ?>
                     </div>
@@ -324,9 +323,9 @@ $status_looks = [
                     <div class="alert alert-warning mt-3 mb-0 small" data-backup-cron-warning>
                         <i class="fas fa-fw fa-exclamation-circle me-1"></i>
                         <?php if ($config_enable_cron !== 1) { ?>
-                            Cron is switched off, so no backup is made - scheduled or started here - until it's back on in <a href="cron.php" class="alert-link"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.
+                            <?= escapeHtml(rekovT('Cron is switched off, so no backup is made - scheduled or started here - until it\'s back on in')) ?> <a href="cron.php" class="alert-link"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.
                         <?php } else { ?>
-                            Cron hasn't run in the last five minutes. Backups are built by cron, not by your browser, so one started here waits until it runs. Check <a href="cron.php" class="alert-link"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.
+                            <?= escapeHtml(rekovT('Cron hasn\'t run in the last five minutes. Backups are built by cron, not by your browser, so one started here waits until it runs. Check')) ?> <a href="cron.php" class="alert-link"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.
                         <?php } ?>
                     </div>
                 <?php } ?>
@@ -337,7 +336,7 @@ $status_looks = [
         <!-- The backups on this server -->
         <div class="card mb-3">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-archive me-2"></i>Backups</h3>
+                <h3 class="card-title"><i class="fas fa-fw fa-archive me-2"></i><?= escapeHtml(rekovT('Backups')) ?></h3>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" data-backup-list>
@@ -389,9 +388,9 @@ $status_looks = [
                                 <?php if ($status === 'Failed' && (string) $backup['backup_error'] !== '') { ?>
                                     <div class="small text-danger-emphasis mt-1"><?= escapeHtml($backup['backup_error']) ?></div>
                                 <?php } elseif ($status === 'Missing') { ?>
-                                    <div class="small text-body-secondary mt-1">Its file is no longer on this server</div>
+                                    <div class="small text-body-secondary mt-1"><?= escapeHtml(rekovT('Its file is no longer on this server')) ?></div>
                                 <?php } elseif ($status === 'Complete' && !empty($backup['backup_downloaded_at'])) { ?>
-                                    <div class="small text-body-secondary mt-1" title="<?= formatDateTime($backup['backup_downloaded_at']) ?>"><i class="fas fa-fw fa-download me-1"></i>Downloaded <?= escapeHtml(timeAgo($backup['backup_downloaded_at'])) ?></div>
+                                    <div class="small text-body-secondary mt-1" title="<?= formatDateTime($backup['backup_downloaded_at']) ?>"><i class="fas fa-fw fa-download me-1"></i><?= escapeHtml(rekovT('Downloaded')) ?> <?= escapeHtml(timeAgo($backup['backup_downloaded_at'])) ?></div>
                                 <?php } ?>
                             </td>
                             <td class="text-end text-nowrap pe-3">
@@ -404,10 +403,10 @@ $status_looks = [
                                     <button class="btn btn-sm btn-light" title="<?= escapeHtml(rekovT('More actions')) ?>" type="button" data-bs-toggle="dropdown"><i class="fas fa-fw fa-ellipsis-v"></i></button>
                                     <div class="dropdown-menu">
                                         <?php if ($backup_path !== false) { ?>
-                                            <button type="button" class="dropdown-item clipboardjs" data-clipboard-text="<?= escapeHtml($backup_path) ?>" title="For restoring it from the command line"><i class="fas fa-fw fa-terminal text-secondary me-2"></i>Copy Its Path on This Server</button>
+                                            <button type="button" class="dropdown-item clipboardjs" data-clipboard-text="<?= escapeHtml($backup_path) ?>" title="For restoring it from the command line"><i class="fas fa-fw fa-terminal text-secondary me-2"></i><?= escapeHtml(rekovT('Copy Its Path on This Server')) ?></button>
                                         <?php } ?>
                                         <?php if ($status === 'Complete' && (string) $backup['backup_sha256'] !== '') { ?>
-                                            <button type="button" class="dropdown-item clipboardjs" data-clipboard-text="<?= escapeHtml($backup['backup_sha256']) ?>" title="To check a copy is the same file"><i class="fas fa-fw fa-fingerprint text-secondary me-2"></i>Copy Its SHA-256 Checksum</button>
+                                            <button type="button" class="dropdown-item clipboardjs" data-clipboard-text="<?= escapeHtml($backup['backup_sha256']) ?>" title="To check a copy is the same file"><i class="fas fa-fw fa-fingerprint text-secondary me-2"></i><?= escapeHtml(rekovT('Copy Its SHA-256 Checksum')) ?></button>
                                         <?php } ?>
                                         <?php if ($status === 'Complete' && $backup['backup_type'] !== BACKUP_TYPE_MASTER_KEY) { ?>
                                             <button type="button" class="dropdown-item ajax-modal" data-modal-url="modals/backup/backup_restore.php?backup_id=<?= $backup_id ?>" data-backup-restore-open="<?= $backup_id ?>">
@@ -436,18 +435,18 @@ $status_looks = [
         <!-- The schedule, and how long backups are kept -->
         <div class="card mb-3">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-clock me-2"></i>Schedule and retention</h3>
+                <h3 class="card-title"><i class="fas fa-fw fa-clock me-2"></i><?= escapeHtml(rekovT('Schedule and retention')) ?></h3>
             </div>
             <div class="list-group list-group-flush border-bottom">
                 <div class="list-group-item d-flex flex-wrap flex-md-nowrap align-items-center gap-3 py-3<?= $schedule_on ? '' : ' bg-warning-subtle' ?>" data-backup-schedule="<?= $schedule_on ? 'on' : 'off' ?>">
                     <i class="fas fa-fw fa-<?= $schedule_on ? 'check-circle text-success' : 'pause-circle text-warning-emphasis' ?>" aria-hidden="true"></i>
                     <div class="flex-grow-1 min-w-0">
                         <?php if ($schedule_on) { ?>
-                            <div class="fw-semibold">A <?= escapeHtml($type_noun($config_backup_cron_type)) ?> is made every night at <?= escapeHtml($schedule_time) ?></div>
-                            <div class="small text-body-secondary">It's the Backup job in <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.</div>
+                            <div class="fw-semibold"><?= escapeHtml(sprintf(rekovT('A %1$s is made every night at %2$s'), $type_noun($config_backup_cron_type), $schedule_time)) ?></div>
+                            <div class="small text-body-secondary"><?= escapeHtml(rekovT('It\'s the Backup job in')) ?> <a href="cron.php"><?= escapeHtml(rekovT('Maintenance > Cron')) ?></a>.</div>
                         <?php } else { ?>
-                            <div class="fw-semibold">Scheduled backups are off</div>
-                            <div class="small text-body-secondary">Backups are only made when someone starts one here. Turn the schedule on and one is made every night<?= $schedule_time !== '' ? " at $schedule_time" : '' ?>.</div>
+                            <div class="fw-semibold"><?= escapeHtml(rekovT('Scheduled backups are off')) ?></div>
+                            <div class="small text-body-secondary"><?= escapeHtml(rekovT('Backups are only made when someone starts one here. Turn the schedule on and one is made every night')) ?><?= $schedule_time !== '' ? " at $schedule_time" : '' ?>.</div>
                         <?php } ?>
                     </div>
                     <?php if ($backup_job_id) { ?>
@@ -459,7 +458,7 @@ $status_looks = [
                                 </a>
                             <?php } ?>
                             <button type="button" class="btn btn-sm btn-light border ajax-modal" data-modal-url="modals/cron/cron_edit.php?id=<?= $backup_job_id ?>" data-backup-schedule-edit>
-                                <i class="fas fa-fw fa-clock me-1"></i>Change the Time
+                                <i class="fas fa-fw fa-clock me-1"></i><?= escapeHtml(rekovT('Change the Time')) ?>
                             </button>
                         </div>
                     <?php } ?>
@@ -471,7 +470,7 @@ $status_looks = [
 
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label class="form-label" for="backupCronType">The scheduled backup is a</label>
+                            <label class="form-label" for="backupCronType"><?= escapeHtml(rekovT('The scheduled backup is a')) ?></label>
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-fw fa-box-open"></i></span>
                                 <select class="form-select" name="config_backup_cron_type" id="backupCronType">
@@ -480,31 +479,31 @@ $status_looks = [
                                     <?php } ?>
                                 </select>
                             </div>
-                            <div class="form-text">Database Only leaves out attachments and documents.</div>
+                            <div class="form-text"><?= escapeHtml(rekovT('Database Only leaves out attachments and documents.')) ?></div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label" for="backupRetentionDays">Keep backups for</label>
+                            <label class="form-label" for="backupRetentionDays"><?= escapeHtml(rekovT('Keep backups for')) ?></label>
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-fw fa-calendar-alt"></i></span>
                                 <input type="number" class="form-control" name="config_backup_retention_days" id="backupRetentionDays" min="0" max="36500" value="<?= $config_backup_retention_days ?>">
                                 <span class="input-group-text"><?= escapeHtml(rekovT('days')) ?></span>
                             </div>
-                            <div class="form-text">0 keeps them whatever their age.</div>
+                            <div class="form-text"><?= escapeHtml(rekovT('0 keeps them whatever their age.')) ?></div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label" for="backupRetentionCount">Keep at most</label>
+                            <label class="form-label" for="backupRetentionCount"><?= escapeHtml(rekovT('Keep at most')) ?></label>
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-fw fa-layer-group"></i></span>
                                 <input type="number" class="form-control" name="config_backup_retention_count" id="backupRetentionCount" min="1" max="100000" value="<?= $config_backup_retention_count ?>">
-                                <span class="input-group-text">of each type</span>
+                                <span class="input-group-text"><?= escapeHtml(rekovT('of each type')) ?></span>
                             </div>
-                            <div class="form-text">The newest of each type is never removed.</div>
+                            <div class="form-text"><?= escapeHtml(rekovT('The newest of each type is never removed.')) ?></div>
                         </div>
                     </div>
 
                     <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
                         <button type="submit" name="edit_backup_settings" class="btn btn-primary"><i class="fas fa-fw fa-check me-2"></i><?= escapeHtml(rekovT('Save')) ?></button>
-                        <span class="small text-body-secondary">Older backups are removed by the nightly job, not by a backup itself - so one that fails never costs you the one before it.</span>
+                        <span class="small text-body-secondary"><?= escapeHtml(rekovT('Older backups are removed by the nightly job, not by a backup itself - so one that fails never costs you the one before it.')) ?></span>
                     </div>
                 </form>
             </div>
@@ -521,12 +520,12 @@ $status_looks = [
             </div>
             <ul class="list-group list-group-flush small" data-backup-glance>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Last Full Backup</span>
-                    <span class="text-end fw-semibold"><?= $last_full ? $ago($last_full['backup_created_at']) : '<span class="text-warning-emphasis">None yet</span>' ?></span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Last Full Backup')) ?></span>
+                    <span class="text-end fw-semibold"><?= $last_full ? $ago($last_full['backup_created_at']) : '<span class="text-warning-emphasis">' . escapeHtml(rekovT('No backup yet')) . '</span>' ?></span>
                 </li>
                 <?php if ($latest[BACKUP_TYPE_DATABASE]) { ?>
                     <li class="list-group-item d-flex justify-content-between gap-3">
-                        <span class="text-body-secondary">Last Database Only</span>
+                        <span class="text-body-secondary"><?= escapeHtml(rekovT('Last Database Only')) ?></span>
                         <span class="text-end fw-semibold"><?= $ago($latest[BACKUP_TYPE_DATABASE]['backup_created_at']) ?></span>
                     </li>
                 <?php } ?>
@@ -538,31 +537,31 @@ $status_looks = [
                     </span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Kept</span>
-                    <span class="text-end fw-semibold"><?= $config_backup_retention_days > 0 ? $config_backup_retention_days . ' day' . ($config_backup_retention_days === 1 ? '' : 's') . ', ' : '' ?><?= $config_backup_retention_count ?> of each type</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Kept')) ?></span>
+                    <span class="text-end fw-semibold"><?= $config_backup_retention_days > 0 ? $config_backup_retention_days . ' ' . escapeHtml(rekovT($config_backup_retention_days === 1 ? 'day' : 'days')) . ', ' : '' ?><?= $config_backup_retention_count ?> <?= escapeHtml(rekovT('of each type')) ?></span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">On this server</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('On this server')) ?></span>
                     <span class="text-end fw-semibold"><?= intval($kept['backups']) ?> backup<?= intval($kept['backups']) === 1 ? '' : 's' ?><?= intval($kept['backups']) > 0 ? ', ' . escapeHtml(backupFormatBytes($kept['bytes'])) : '' ?></span>
                 </li>
                 <?php if ($free_bytes !== false && $free_bytes !== null) { ?>
                     <li class="list-group-item d-flex justify-content-between gap-3">
-                        <span class="text-body-secondary">Free space</span>
+                        <span class="text-body-secondary"><?= escapeHtml(rekovT('Free space')) ?></span>
                         <?php // Room for the next one - less than twice the last full backup is cutting it fine ?>
                         <span class="text-end fw-semibold<?= $last_full && $free_bytes < 2 * $last_full['backup_size'] ? ' text-danger-emphasis' : '' ?>"><?= escapeHtml(backupFormatBytes($free_bytes)) ?></span>
                     </li>
                 <?php } ?>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Cron</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Cron')) ?></span>
                     <a href="cron.php" class="<?= $cron_is_running ? 'text-success-emphasis' : 'text-danger-emphasis' ?>">
-                        <i class="fas fa-fw fa-<?= $cron_is_running ? 'check-circle' : 'times-circle' ?> me-1"></i><?= $cron_is_running ? 'Running' : ($config_enable_cron !== 1 ? 'Switched off' : 'Not running') ?>
+                        <i class="fas fa-fw fa-<?= $cron_is_running ? 'check-circle' : 'times-circle' ?> me-1"></i><?= escapeHtml(rekovT($cron_is_running ? 'Running' : ($config_enable_cron !== 1 ? 'Switched off' : 'Not running'))) ?>
                     </a>
                 </li>
                 <li class="list-group-item">
-                    <div class="text-body-secondary">Kept in</div>
+                    <div class="text-body-secondary"><?= escapeHtml(rekovT('Kept in')) ?></div>
                     <code class="text-break text-body" data-backup-folder><?= escapeHtml($backup_dir) ?></code>
                     <?php if (empty($config_backup_path)) { ?>
-                        <div class="text-body-secondary mt-1">Inside ITFlow's own folder. <code>$config_backup_path</code> in config.php keeps them somewhere else - another disk, or a mounted share.</div>
+                        <div class="text-body-secondary mt-1"><?= escapeHtml(rekovT('Inside ITFlow\'s own folder.')) ?> <code>$config_backup_path</code> <?= escapeHtml(rekovT('in config.php keeps them somewhere else - another disk, or a mounted share.')) ?></div>
                     <?php } ?>
                 </li>
             </ul>
@@ -571,10 +570,10 @@ $status_looks = [
         <!-- The key every backup is encrypted with -->
         <div class="card mb-3">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-lock me-2"></i>Encryption key</h3>
+                <h3 class="card-title"><i class="fas fa-fw fa-lock me-2"></i><?= escapeHtml(rekovT('Encryption key')) ?></h3>
             </div>
             <div class="card-body small">
-                <p class="text-body-secondary">Every backup is encrypted with this key, and can't be opened or restored without it - not by you, not by anyone. <strong class="text-body">Keep a copy somewhere other than this server.</strong></p>
+                <p class="text-body-secondary"><?= escapeHtml(rekovT('Every backup is encrypted with this key, and can\'t be opened or restored without it - not by you, not by anyone.')) ?> <strong class="text-body"><?= escapeHtml(rekovT('Keep a copy somewhere other than this server.')) ?></strong></p>
                 <?php if ($backup_key !== '') { ?>
                     <div class="input-group mb-2">
                         <span class="input-group-text"><i class="fas fa-fw fa-key"></i></span>
@@ -583,12 +582,12 @@ $status_looks = [
                         <button class="btn btn-light border clipboardjs" type="button" title="Copy the key" data-clipboard-text="<?= escapeHtml($backup_key) ?>"><i class="far fa-fw fa-copy"></i></button>
                     </div>
                 <?php } else { ?>
-                    <p class="text-danger-emphasis mb-2"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>There isn't one yet - config.php couldn't be written.</p>
+                    <p class="text-danger-emphasis mb-2"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('There isn\'t one yet - config.php couldn\'t be written.')) ?></p>
                 <?php } ?>
-                <p class="text-body-secondary mb-0">It is kept in config.php and never in the database, so a backup that gets out doesn't carry its own key.</p>
+                <p class="text-body-secondary mb-0"><?= escapeHtml(rekovT('It is kept in config.php and never in the database, so a backup that gets out doesn\'t carry its own key.')) ?></p>
                 <details class="mt-2">
-                    <summary class="text-body-secondary">Opening a backup by hand</summary>
-                    <p class="text-body-secondary mt-2 mb-0">A backup is an AES-256 encrypted zip. <strong>7-Zip, WinZip, PeaZip and Keka</strong> open it with this key. The <code>unzip</code> command, Windows Explorer and the macOS Archive Utility can't - they don't do AES.</p>
+                    <summary class="text-body-secondary"><?= escapeHtml(rekovT('Opening a backup by hand')) ?></summary>
+                    <p class="text-body-secondary mt-2 mb-0"><?= escapeHtml(rekovT('A backup is an AES-256 encrypted zip.')) ?> <strong>7-Zip, WinZip, PeaZip and Keka</strong> <?= escapeHtml(rekovT('open it with this key. The')) ?> <code>unzip</code> <?= escapeHtml(rekovT('command, Windows Explorer and the macOS Archive Utility can\'t - they don\'t do AES.')) ?></p>
                 </details>
             </div>
         </div>
@@ -597,18 +596,14 @@ $status_looks = [
         <?php $dev_on = devModeOn(); $dev_mail_to = devModeMailTo(); ?>
         <div class="card mb-3<?= $dev_on ? ' border-danger' : '' ?>" id="dev-mode" data-dev-mode-card="<?= $dev_on ? 'on' : 'off' ?>">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-flask me-2"></i>Development mode
+                <h3 class="card-title"><i class="fas fa-fw fa-flask me-2"></i><?= escapeHtml(rekovT('Development mode')) ?>
                     <span class="badge rounded-pill <?= $dev_on ? 'text-bg-danger' : 'text-bg-secondary' ?> ms-1"><?= $dev_on ? 'On' : 'Off' ?></span>
                 </h3>
             </div>
             <div class="card-body small">
-                <p class="text-body-secondary">
-                    For a test copy of your ITFlow. Turn it on <strong class="text-body">before</strong> you restore production's backup onto it:
-                    every email then goes to the test inbox, and texts, the ticket mailbox, AI Triage, Stripe, log forwarding and check-ins with a manager are off.
-                    It's kept in config.php, so a restore can't turn it off. Never turn it on in production.
-                </p>
+                <p class="text-body-secondary"><?= escapeHtml(rekovT('Development mode sends all email to the test inbox and turns off texts, the ticket mailbox, AI triage, Stripe, log forwarding, and manager check-ins. Enable it before restoring a production backup. Never enable it in production.')) ?></p>
                 <?php if ($dev_on && $dev_mail_to === '') { ?>
-                    <p class="text-warning-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>There's no test inbox, so no email is sent at all.</p>
+                    <p class="text-warning-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('There\'s no test inbox, so no email is sent at all.')) ?></p>
                 <?php } ?>
                 <?php if (devModeConfigWritable()) { ?>
                     <form action="post.php" method="post" autocomplete="off">
@@ -617,16 +612,16 @@ $status_looks = [
                             <input class="form-check-input" type="checkbox" role="switch" id="devMode" name="dev_mode" value="1" <?= $dev_on ? 'checked' : '' ?>>
                             <label class="form-check-label" for="devMode"><?= escapeHtml(rekovT('Development mode')) ?></label>
                         </div>
-                        <label class="form-label" for="devMailTo">Test inbox</label>
+                        <label class="form-label" for="devMailTo"><?= escapeHtml(rekovT('Test inbox')) ?></label>
                         <div class="input-group">
                             <span class="input-group-text"><i class="fas fa-fw fa-envelope"></i></span>
                             <input type="email" class="form-control" id="devMailTo" name="dev_mail_to" maxlength="200" placeholder="dev@yourcompany.com" value="<?= escapeHtml($dev_mail_to) ?>">
                         </div>
-                        <div class="form-text">Every email goes here, with who it was for at the front of its subject.</div>
+                        <div class="form-text"><?= escapeHtml(rekovT('Every email goes here, with who it was for at the front of its subject.')) ?></div>
                         <button type="submit" name="edit_dev_mode" class="btn btn-sm btn-primary mt-3"><i class="fas fa-fw fa-check me-1"></i><?= escapeHtml(rekovT('Save')) ?></button>
                     </form>
                 <?php } else { ?>
-                    <p class="text-body-secondary mb-1">config.php can't be written from here. To turn it <?= $dev_on ? 'off' : 'on' ?>, set these lines in it on the server:</p>
+                    <p class="text-body-secondary mb-1"><?= escapeHtml(rekovT('config.php cannot be written here. To change Development mode, update the following lines on the server:')) ?></p>
                     <pre class="itflow-command bg-body-tertiary border rounded p-2 mb-0"><code>$config_dev_mode = <?= $dev_on ? 'false' : 'true' ?>;
 $config_dev_mail_to = '<?= escapeHtml($dev_mail_to !== '' ? $dev_mail_to : 'dev@yourcompany.com') ?>';</code></pre>
                 <?php } ?>
@@ -639,10 +634,10 @@ $config_dev_mail_to = '<?= escapeHtml($dev_mail_to !== '' ? $dev_mail_to : 'dev@
                 <h3 class="card-title"><i class="fas fa-fw fa-undo me-2"></i><?= escapeHtml(rekovT('Restoring')) ?></h3>
             </div>
             <div class="card-body small">
-                <p class="text-body-secondary">Restoring replaces the database - and, from a Full Backup, everything uploaded - with what's in the backup. Pick <strong class="text-body"><?= escapeHtml(rekovT('Restore')) ?></strong> in a backup's menu, or upload one - from another ITFlow, say. ITFlow is backed up as it is first, as <strong class="text-body"><?= escapeHtml(rekovT('Before restore')) ?></strong>, so a restore can be undone.</p>
+                <p class="text-body-secondary"><?= escapeHtml(rekovT('Restoring temporarily replaces the database and uploaded files. ITFlow first creates a safety backup. Other users may see errors or need to sign in again while the restore runs.')) ?> <?= escapeHtml(rekovT('Select Restore from a backup menu or upload a backup from another ITFlow. The safety copy is named Before restore and lets you undo the restore.')) ?></p>
                 <form action="post.php" method="post" enctype="multipart/form-data" autocomplete="off" data-backup-upload data-max="<?= BACKUP_RESTORE_MAX_BYTES ?>">
                     <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
-                    <label class="form-label" for="backupUploadFile">Upload a backup to restore</label>
+                    <label class="form-label" for="backupUploadFile"><?= escapeHtml(rekovT('Upload a backup to restore')) ?></label>
                     <div class="input-group mb-2">
                         <span class="input-group-text"><i class="fas fa-fw fa-file-archive"></i></span>
                         <input type="file" class="form-control" name="backup_file" id="backupUploadFile" accept=".zip,application/zip" required>
@@ -665,7 +660,7 @@ $config_dev_mail_to = '<?= escapeHtml($dev_mail_to !== '' ? $dev_mail_to : 'dev@
                         <pre class="itflow-command bg-body-tertiary border rounded p-2 pe-5 mb-2"><code><?= escapeHtml($cli_command) ?></code></pre>
                         <button type="button" class="btn btn-sm btn-link position-absolute top-0 end-0 clipboardjs" title="Copy" data-clipboard-text="<?= escapeHtml($cli_command) ?>"><i class="far fa-copy"></i></button>
                     </div>
-                    <p class="text-body-secondary mb-0">For a backup of any size, or when cron isn't running. Add <code>--inspect</code> to see what's in one without changing anything, and <code>--key=</code> for a backup from another server, which needs that server's key. A backup's menu copies its path. On a new server, the setup wizard at <code>/setup</code> offers to restore a backup before the first user exists.</p>
+                    <p class="text-body-secondary mb-0"><?= escapeHtml(rekovT('For a backup of any size, or when cron isn\'t running. Add')) ?> <code>--inspect</code> <?= escapeHtml(rekovT('to see what\'s in one without changing anything, and')) ?> <code>--key=</code> <?= escapeHtml(rekovT('for a backup from another server, which needs that server\'s key.')) ?> <?= escapeHtml(rekovT('A backup\'s menu copies its path. On a new server, the setup wizard at')) ?> <code>/setup</code> <?= escapeHtml(rekovT('offers to restore a backup before the first user exists.')) ?></p>
                 </details>
             </div>
         </div>
@@ -673,19 +668,19 @@ $config_dev_mail_to = '<?= escapeHtml($dev_mail_to !== '' ? $dev_mail_to : 'dev@
         <!-- The credential vault's own key - not part of a backup, and rarely needed -->
         <div class="card mb-3">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-key me-2"></i>Credential vault key</h3>
+                <h3 class="card-title"><i class="fas fa-fw fa-key me-2"></i><?= escapeHtml(rekovT('Credential vault key')) ?></h3>
             </div>
             <div class="card-body small">
-                <p class="text-body-secondary">The master key that opens every saved credential. A restore brings the vault back by itself, as long as one user still knows their password - this is for when none does.</p>
+                <p class="text-body-secondary"><?= escapeHtml(rekovT('The master key that opens every saved credential. A restore brings the vault back by itself, as long as one user still knows their password - this is for when none does.')) ?></p>
                 <button type="button" class="btn btn-sm btn-light border ajax-modal" data-modal-url="modals/backup/backup_master_key.php" data-backup-master-key-export>
                     <i class="fas fa-fw fa-key me-2"></i><?= escapeHtml(rekovT('Export the Master Key')) ?>
                 </button>
 
                 <hr>
-                <h4 class="h6 mb-2"><i class="fas fa-fw fa-user-lock me-1 text-body-secondary"></i>Copies of the key</h4>
-                <p class="text-body-secondary mb-2">Each agent and each API key with access to credentials has its own copy, sealed under its password with AES-256.
-                    <strong><?= $vault['current'] ?> <?= escapeHtml(rekovT('of')) ?> <?= $vault['total'] ?></strong> <?= $vault['total'] === 1 ? 'is' : 'are' ?> sealed the current way.
-                    <?php if ($vault_old) { ?>The rest are sealed the weaker way from before, and move on by themselves - an agent's the next time they sign in, an API key's on its next call that reads credentials.<?php } ?>
+                <h4 class="h6 mb-2"><i class="fas fa-fw fa-user-lock me-1 text-body-secondary"></i><?= escapeHtml(rekovT('Copies of the key')) ?></h4>
+                <p class="text-body-secondary mb-2"><?= escapeHtml(rekovT('Each agent and each API key with access to credentials has its own copy, sealed under its password with AES-256.')) ?>
+                    <?= escapeHtml(sprintf(rekovT('%1$d of %2$d use the current protection.'), intval($vault['current']), intval($vault['total']))) ?>
+                    <?php if ($vault_old) { ?><?= escapeHtml(rekovT('The rest are sealed the weaker way from before, and move on by themselves - an agent\'s the next time they sign in, an API key\'s on its next call that reads credentials.')) ?><?php } ?>
                 </p>
                 <?php if ($vault_old) { ?>
                     <ul class="list-unstyled mb-2" data-vault-old>
@@ -697,9 +692,9 @@ $config_dev_mail_to = '<?= escapeHtml($dev_mail_to !== '' ? $dev_mail_to : 'dev@
                         <?php } ?>
                     </ul>
                     <?php if ($vault_own_current) { ?>
-                        <a class="btn btn-sm btn-outline-danger confirm-link" href="post.php?retire_old_vault_copies=1&amp;csrf_token=<?= $csrf ?>" data-confirm-title="Retire the old copies?"
-                            data-confirm-text="<?= $vault_old ?> old cop<?= $vault_old === 1 ? 'y stops' : 'ies stop' ?> opening the vault. An agent gets it back when an admin resets their password; an API key has to be made again to read credentials." data-confirm-button="Retire them">
-                            <i class="fas fa-fw fa-user-slash me-1"></i>Retire the Old Copies
+                        <a class="btn btn-sm btn-outline-danger confirm-link" href="post.php?retire_old_vault_copies=1&amp;csrf_token=<?= $csrf ?>" data-confirm-title="<?= escapeHtml(rekovT('Retire the old copies?')) ?>"
+                            data-confirm-text="<?= escapeHtml(sprintf(rekovT('%1$d old credential copies will stop opening the vault. An agent gets a new one when an admin resets their password; an API key has to be made again to read credentials.'), intval($vault_old))) ?>" data-confirm-button="<?= escapeHtml(rekovT('Retire them')) ?>">
+                            <i class="fas fa-fw fa-user-slash me-1"></i><?= escapeHtml(rekovT('Retire the Old Copies')) ?>
                         </a>
                     <?php } ?>
                 <?php } ?>

@@ -151,7 +151,7 @@ echo agentBannersHtml($client_id);
             <?php if ($can_edit) { ?>
                 <a class="btn btn-primary confirm-link" href="post.php?force_recurring=<?= $recurring_invoice_id ?>&run=<?= escapeHtml(urlencode($recurring['recurring_invoice_next_date'])) ?>&csrf_token=<?= $csrf ?>"
                     data-confirm-title="Make an invoice from <?= escapeHtml($number) ?> now?"
-                    data-confirm-text="<?= escapeHtml(billingUsesJcflowForFiscalInvoices() ? rekovT('This creates an internal draft for review and issuance through JCFlow. No ITFlow invoice PDF is sent to the customer.') : 'The invoice for the run due ' . $recurring['recurring_invoice_next_date'] . ' (' . $next_period['{period}'] . ') is made now, dated today' . ($auto_send && $email_notify && !empty($config_recurring_auto_send_invoice) && !empty($config_smtp_provider) ? ', and emailed' : ', as a draft to check') . '. The next one moves to ' . $after_next . '.') ?>"
+                    data-confirm-text="<?= escapeHtml('The invoice for the run due ' . $recurring['recurring_invoice_next_date'] . ' (' . $next_period['{period}'] . ') is made now, dated today' . ($auto_send && $email_notify && !empty($config_recurring_auto_send_invoice) && !empty($config_smtp_provider) ? ', and emailed' : ', as a draft to check') . '. The next one moves to ' . $after_next . '.') ?>"
                     data-confirm-button="Invoice Now">
                     <i class="fas fa-bolt me-2"></i>Invoice Now
                 </a>
@@ -184,7 +184,7 @@ echo agentBannersHtml($client_id);
                             <i class="far fa-fw fa-copy text-secondary me-2"></i><?= escapeHtml(rekovT('Copy to Another Client')) ?>
                         </a>
                     <?php } ?>
-                    <?php if ($can_edit && $auto_send && !billingUsesJcflowForFiscalInvoices()) { ?>
+                    <?php if ($can_edit && $auto_send) { ?>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item" href="post.php?recurring_invoice_email_notify=<?= $email_notify ? 0 : 1 ?>&recurring_invoice_id=<?= $recurring_invoice_id ?>&csrf_token=<?= $csrf ?>">
                             <i class="fas fa-fw <?= $email_notify ? 'fa-bell-slash' : 'fa-bell' ?> text-secondary me-2"></i><?= $email_notify ? "Don't email the invoices" : 'Email the invoices' ?>
@@ -270,9 +270,7 @@ echo agentBannersHtml($client_id);
                     <?php } ?>
                     <dt><?= escapeHtml(rekovT('Sending')) ?></dt>
                     <dd>
-                        <?php if (billingUsesJcflowForFiscalInvoices()) { ?>
-                            Cada periodo genera un borrador interno para revisar y emitir mediante JCFlow.
-                        <?php } elseif (!$auto_send) { ?>
+                        <?php if (!$auto_send) { ?>
                             Made as a draft for you to check and send
                         <?php } elseif (empty($config_recurring_auto_send_invoice)) { ?>
                             <?= escapeHtml(rekovT('Made as a draft')) ?><div class="small text-body-secondary">Emailing the invoices recurring invoices make is off in Settings &gt; Notifications</div>
@@ -312,7 +310,7 @@ echo agentBannersHtml($client_id);
                                 <?php if ($seat['seat_count'] === null) { ?>
                                     <div class="small text-danger-emphasis"><?= escapeHtml($seat['seat_gone']) ?></div>
                                 <?php } elseif ($seat['seat_drift']) { ?>
-                                    <div class="small text-warning-emphasis">now <?= billingQuantity($seat['seat_quantity']) ?></div>
+                                    <div class="small text-warning-emphasis"><?= escapeHtml(rekovT('now')) ?> <?= billingQuantity($seat['seat_quantity']) ?></div>
                                 <?php } else { ?>
                                     <div class="small text-body-secondary">up to date</div>
                                 <?php } ?>

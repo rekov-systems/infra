@@ -42,6 +42,17 @@ if (!$vendor || (isset($_GET['client_id']) && $vendor_client_id !== intval($clie
 
     $vendor_name = escapeHtml($vendor['vendor_name']);
     $vendor_description = escapeHtml($vendor['vendor_description']);
+    $vendor_legal_name = escapeHtml($vendor['vendor_legal_name'] ?? '');
+    $vendor_trade_name = escapeHtml($vendor['vendor_trade_name'] ?? '');
+    $vendor_postal_address = implode(', ', array_filter(array_map('escapeHtml', [
+        $vendor['vendor_address'] ?? '', $vendor['vendor_city'] ?? '', $vendor['vendor_state'] ?? '',
+        $vendor['vendor_zip'] ?? '', $vendor['vendor_country'] ?? '',
+    ]), 'strlen'));
+    $vendor_tax_identity = trim(implode(' ', array_filter([
+        trim((string) ($vendor['vendor_tax_id_type'] ?? '')),
+        trim((string) ($vendor['vendor_tax_id_number'] ?? '')),
+        trim((string) ($vendor['vendor_tax_id_jurisdiction'] ?? '')),
+    ], 'strlen')));
     $vendor_archived_at = escapeHtml($vendor['vendor_archived_at']);
     $vendor_created_at = escapeHtml($vendor['vendor_created_at']);
     $vendor_favorite = intval($vendor['vendor_favorite']);
@@ -264,6 +275,14 @@ if (!$vendor || (isset($_GET['client_id']) && $vendor_client_id !== intval($clie
                 </div>
                 <?php if ($vendor_tags_display) { ?>
                     <div class="mt-2"><?= $vendor_tags_display ?></div>
+                <?php } ?>
+                <?php if ($vendor_legal_name || $vendor_trade_name || $vendor_postal_address || $vendor_tax_identity) { ?>
+                    <div class="mt-2 small text-body-secondary d-flex flex-wrap column-gap-3 row-gap-1">
+                        <?php if ($vendor_legal_name) { ?><span><strong>Razón social:</strong> <?= $vendor_legal_name ?></span><?php } ?>
+                        <?php if ($vendor_trade_name) { ?><span><strong>Nombre comercial:</strong> <?= $vendor_trade_name ?></span><?php } ?>
+                        <?php if ($vendor_postal_address) { ?><span><i class="fas fa-map-marker-alt me-1"></i><?= $vendor_postal_address ?></span><?php } ?>
+                        <?php if ($vendor_tax_identity) { ?><span><strong>ID fiscal:</strong> <?= escapeHtml($vendor_tax_identity) ?></span><?php } ?>
+                    </div>
                 <?php } ?>
             </div>
 

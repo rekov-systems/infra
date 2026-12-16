@@ -92,14 +92,14 @@ $money = function ($amount) use ($currency_format, $session_company_currency) {
         <h3 class="card-title mt-2"><i class="fas fa-fw fa-user-tag me-2"></i><?= escapeHtml(rekovT('Labor Costs')) ?></h3>
         <div class="card-tools">
             <button type="button" class="btn btn-primary ajax-modal" data-modal-url="modals/labor_cost/labor_cost_default.php" data-labor-default-button>
-                <i class="fas fa-fw fa-users"></i><span class="d-none d-lg-inline ms-2">Company default: <?= $default === null ? 'none' : $money($default) . ' / h' ?></span>
+                <i class="fas fa-fw fa-users"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Company default:')) ?> <?= $default === null ? 'none' : $money($default) . ' / h' ?></span>
             </button>
         </div>
     </div>
 
     <div class="card-header py-3">
         <p class="small text-body-secondary mb-3">
-            What an hour of each agent costs the company - their wage, payroll taxes and benefits. <a href="/agent/reports/client_profitability.php">Client Profitability</a>
+            What an hour of each agent costs the company - their wage, payroll taxes and benefits. <a href="/agent/reports/client_profitability.php"><?= escapeHtml(rekovT('Client Profitability')) ?></a>
             costs the hours on each client's tickets at these rates. A new rate counts from its date, so earlier periods keep the rate they had; an agent's first rate also
             covers the time before it. Agents with no rate take the company default. Only admins see this page.
         </p>
@@ -150,7 +150,7 @@ $money = function ($amount) use ($currency_format, $session_company_currency) {
                         <?php if ($row['now'] !== null) { ?>
                             <span class="fw-semibold"><?= $money($row['now']) ?></span>
                         <?php } elseif ($default !== null) { ?>
-                            <span class="text-body-secondary">Default, <?= $money($default) ?></span>
+                            <span class="text-body-secondary"><?= escapeHtml(rekovT('Default,')) ?> <?= $money($default) ?></span>
                         <?php } else { ?>
                             <span class="text-warning-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Not set')) ?></span>
                         <?php } ?>

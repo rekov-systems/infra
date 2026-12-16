@@ -210,7 +210,7 @@ if (isset($_POST['approve_project_milestone_for_billing'])) {
         redirect(projectBackUrl($project['project_client_id'], $project['project_id']) . '#milestones');
     }
     if ($created) triggerCustomAction('invoice_create', $invoice_id);
-    flashAlert(escapeHtml(rekovT('The milestone was approved and its internal invoice draft was created. Review the legal invoice date before issuing through JCFlow.')));
+    flashAlert(escapeHtml(rekovT("The milestone was approved and its internal invoice draft was created. Review the commercial record; issue any required fiscal document through the company’s external process.")));
     redirect('invoice.php?invoice_id=' . $invoice_id);
 }
 
@@ -226,7 +226,7 @@ if (isset($_POST['create_milestone_invoice_draft'])) {
         redirect(projectBackUrl($project['project_client_id'], $project['project_id']) . '#milestones');
     }
     if ($created) triggerCustomAction('invoice_create', $invoice_id);
-    flashAlert(escapeHtml(rekovT('Draft invoice created from the approved project milestone. JCFlow has not issued it.')));
+    flashAlert(escapeHtml(rekovT('Draft invoice created from the approved project milestone. No fiscal document was issued by Rekov Ops.')));
     redirect('invoice.php?invoice_id=' . $invoice_id);
 }
 

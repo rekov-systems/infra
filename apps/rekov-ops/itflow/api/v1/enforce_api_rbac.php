@@ -170,6 +170,7 @@ $resource_module = [
     'portal_invites' => 'module_client',
     'vendors'       => 'module_client',
     'invoices'      => 'module_sales',
+    'external_fiscal_documents' => 'module_sales',
     'recurring_invoices' => 'module_sales',
     'invoice_items' => 'module_sales',
     'quotes'        => 'module_sales',

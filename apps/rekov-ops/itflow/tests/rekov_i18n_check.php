@@ -7,8 +7,45 @@ require_once __DIR__ . '/../setup/setup_forms.php';
 $cases = [
     'Spanish locale option is visible in Spanish' => ['Spanish (Colombia)', 'Español (Colombia)'],
     'recurrent activity state is translated' => ['Running', 'En curso'],
+    'support copy action is localized' => ['Copy for Support', 'Copiar para soporte'],
+    'admin health check is localized' => ['Check Again', 'Volver a comprobar'],
+    'login role choice is translated' => ['Log in as Agent', 'Iniciar como agente'],
+    'login client role choice is translated' => ['Log in as Client', 'Iniciar como cliente'],
+    'login MFA instructions are translated' => ['Enter the 6-digit code from your authenticator app.', 'Ingresa el código de 6 dígitos de tu aplicación de autenticación.'],
+    'login passkey action is translated' => ['Sign in with a passkey', 'Iniciar sesión con una llave de acceso'],
+    'MFA setup heading is translated' => ['Set up multi-factor authentication', 'Configura la autenticación de dos factores'],
+    'billing AI writer ticket selection is translated as a full label' => ['Use ticket', 'Usar ticket'],
+    'recurring billing period help is translated' => ['in the scope, notes or an invoice line. Each invoice then shows the period it covers.', 'en el alcance, las notas o una línea de la factura. Así, cada factura indicará el periodo que cubre.'],
+    'customer invoice contact prompt is localized' => ['Questions about this invoice? Contact', '¿Tienes preguntas sobre esta factura? Contacta a'],
+    'customer contact methods use natural Spanish' => ['by email', 'por correo'],
+    'customer phone fallback is localized' => ['by phone', 'por teléfono'],
+    'customer phone alternative is localized' => ['or by phone', 'o por teléfono'],
+    'login MFA action is translated' => ['Verify & Sign In', 'Verificar e iniciar sesión'],
+    'login help link is translated' => ['Help center', 'Centro de ayuda'],
+    'login remembered browser duration uses a translated format string' => [sprintf(rekovT('Remember this browser for %d days'), 30), 'Recordar este navegador durante 30 días'],
+    'database structure heading is localized' => ['Structure', 'Estructura'],
+    'database collation repair action is localized' => ['Repair Collations', 'Reparar intercalaciones'],
+    'database exact-count action is localized' => ['Count exactly', 'Contar exactamente'],
+    'custom links administration is localized' => ['Custom Links', 'Enlaces personalizados'],
+    'scheduled job switch is localized' => ['Turn Cron Off', 'Desactivar Cron'],
+    'test email action is localized' => ['Send a test email', 'Enviar un correo de prueba'],
+    'credential decryption label is localized' => ['Credential decryption password', 'Contraseña para descifrar credenciales'],
+    'one-time API key warning is localized' => ['Copy both now - they aren\'t shown again.', 'Copia ambos valores ahora; no volverán a mostrarse.'],
+    'app log export action is localized' => ['Export App Logs', 'Exportar registros de la aplicación'],
+    'asset type creation is localized' => ['New Asset Type', 'Nuevo tipo de activo'],
+    'client profitability report is localized' => ['Client Profitability', 'Rentabilidad por cliente'],
+    'API call count label is localized' => ['API calls', 'Llamadas a la API'],
+    'no-MFA status label is localized' => ['No MFA', 'Sin MFA'],
     'missing dates use a Spanish label' => ['No date', 'Sin fecha'],
     'equipment manufacturer uses Spanish terminology' => ['Manufacturer', 'Fabricante'],
+    'same-day financial comparison is localized' => ['on the same days of', 'en los mismos días de'],
+    'removed inventory sync state is localized' => ['stopped listing it', 'dejó de mostrarlo'],
+    'canned response helper text is localized' => ['Set on the reply when it is picked', 'Se añade a la respuesta al seleccionarla.'],
+    'review summary label is localized' => ['A summary for it', 'Resumen'],
+    'expense markup label uses Colombian wording' => ['Markup', 'Recargo'],
+    'AI models navigation is localized' => ['Models', 'Modelos'],
+    'unlinked external-service client status is localized' => ['Its client was deleted', 'Se eliminó el cliente asociado'],
+    'unlinked external-service recovery hint is localized' => ['Its client was deleted in ITFlow - link it again', 'El cliente asociado se eliminó de Rekov Ops; vuelve a vincularlo.'],
     'document fill-in field uses Spanish' => ['Answer', 'Respuesta'],
     'product repricing table labels the document column' => ['Document', 'Documento'],
     'certificate action uses the Spanish verb' => ['Check', 'Verificar'],
@@ -29,13 +66,15 @@ $cases = [
     'Quote counter has a reviewed plural label' => ['quotes', 'cotizaciones'],
     'Invoice status help is localized' => ['Past their due date and not paid in full', 'Vencidas y pendientes de pago total.'],
     'Invoice overdue status help matches the live label' => ['Sent, and not paid in full', 'Enviadas y pendientes de pago total.'],
+    'Quote validity uses Colombian Spanish' => ['Good until', 'Válida hasta'],
+    'Quote expiration explains the last acceptance day' => ['Last day to accept', 'Último día para aceptar'],
+    'Quote countdown interpolates remaining days' => [sprintf(rekovT('%d days remain'), 3), 'Quedan 3 días'],
+    'Quote continuation prompt is localized' => ['Tell us if you would like to proceed.', 'Cuéntanos si deseas continuar.'],
+    'Expired quote state is localized' => ['This quote has expired', 'Esta cotización venció'],
+    'Quote update action is localized' => ['Request an updated quote', 'Solicitar una cotización actualizada'],
+    'New quote action is localized' => ['Request a new quote', 'Solicitar una nueva cotización'],
+    'Accepted quote thank-you state is localized' => ['Accepted - thank you', 'Aceptada. Gracias.'],
     'Supplier fiscal tab is localized' => ['Fiscal profile', 'Perfil fiscal'],
-    'Support document fiscal boundary is localized' => ['For JCFlow support documents', 'Para documentos soporte de JCFlow'],
-    'JCFlow confirmation is localized' => ['Type the displayed confirmation phrase to issue this document.', 'Escribe la frase de confirmación que aparece en pantalla para emitir este documento.'],
-    'JCFlow environment selector is localized' => ['JCFlow environment', 'Ambiente de JCFlow'],
-    'Production fiscal environment is distinct and localized' => ['Production DIAN', 'Producción · DIAN'],
-    'JCFlow status action is localized' => ['Check DIAN status', 'Consultar estado en la DIAN'],
-    'JCFlow scheduled reconciliation label is localized' => ['JCFlow Status Reconciliation', 'Conciliación de estados de JCFlow'],
     'client briefing notes are localized' => ['Gate codes, quirks, who to ask for - anything the next person should know', 'Instrucciones de acceso, particularidades y contactos que le servirán a la siguiente persona.'],
     'Supplier classification does not guess legal status' => ['Not verified', 'Sin verificar'],
     'Quote acceptance confirmation is translated' => ['Mark quote accepted', 'Marcar cotización como aceptada'],
@@ -54,18 +93,10 @@ $cases = [
     'Tax reference warning distinguishes draft from law' => ['A draft project is not an enacted annual value.', 'Un proyecto de resolución no es un valor anual promulgado.'],
     'Annual UVT section is translated' => ['Annual UVT values', 'Valores anuales de la UVT'],
     'Internal billing paper is not called a fiscal invoice' => ['Internal billing document', 'Documento interno de cobro'],
-    'Fiscal number is distinguished from internal reference' => ['JCFlow fiscal number', 'Consecutivo fiscal de JCFlow'],
     'Colombian installation region is translated' => ['Region', 'Región'],
     'Colombian quote line treatment is translated' => ['Tax treatment', 'Tratamiento tributario'],
     'Credit note is translated using Colombian fiscal term' => ['Credit note', 'Nota crédito'],
-    'JCFlow adjustment document section is translated' => ['JCFlow adjustment documents', 'Documentos de ajuste de JCFlow'],
-    'Support-document fiscal artifacts are localized' => ['Open JCFlow PDF', 'Abrir PDF de JCFlow'],
-    'JCFlow artifact availability is localized' => ['Fiscal files will appear here after the accepted status is checked.', 'Los archivos fiscales aparecerán aquí cuando se confirme el estado aceptado.'],
     'Missing fiscal artifact response is localized' => ['Fiscal artifact is not stored yet', 'El archivo fiscal aún no se ha guardado.'],
-    'Internal document warns it is not the DIAN invoice' => [
-        'This internal document is not the electronic invoice. JCFlow issues the official tax document.',
-        'Este documento interno no es la factura electrónica. JCFlow emite el documento fiscal oficial.',
-    ],
     'Regional setting explains its actual scope' => [
         'Controls number, date and currency formatting. It does not change the application language.',
         'Controla el formato de números, fechas y moneda. No cambia el idioma de la interfaz.',
@@ -78,6 +109,14 @@ $cases = [
     'email wording editor reset uses Rekov branding' => ['Restore default wording', 'Restablecer texto predeterminado'],
     'email wording editor reset description is Spanish' => ['Restore Rekov Ops default subject, heading and wording.', 'Restablece el asunto, el encabezado y el texto predeterminados de Rekov Ops.'],
     'email template placeholder description is Spanish' => ['its number - TCK-123', 'su número, por ejemplo TCK-123'],
+    'backup screen title is localized' => ['Schedule and retention', 'Programación y retención'],
+    'backup encryption warning is localized' => ['Keep a copy somewhere other than this server.', 'Guarda una copia fuera de este servidor.'],
+    'restore upload action is localized' => ['Upload a backup to restore', 'Subir una copia para restaurarla'],
+    'backup status is localized' => ['Backup status: Complete', 'Completada'],
+    'backup type remains understandable in Spanish' => ['Full Backup', 'Copia completa'],
+    'scheduled backup explanation is localized' => [sprintf(rekovT('A %1$s is made every night at %2$s'), rekovT('Full Backup'), '02:30'), 'La copia programada (Copia completa) se crea cada noche a las 02:30.'],
+    'database backup description is localized' => ['is smaller and quicker, without attachments or documents.', 'es más pequeña y rápida; no incluye archivos adjuntos ni documentos.'],
+    'credential vault old-copy confirmation is localized' => [sprintf(rekovT('%1$d old credential copies will stop opening the vault. An agent gets a new one when an admin resets their password; an API key has to be made again to read credentials.'), 2), '2 copias antiguas dejarán de abrir la bóveda. Un agente recibirá una copia nueva cuando un administrador restablezca su contraseña; para una clave API, tendrás que crear otra para volver a consultar credenciales.'],
     'email template placeholder syntax remains intact in the translated hint' => ["Keep [Subject] as it is, so the client's mail program keeps the ticket's emails together.", 'Conserva [Subject] para que el correo del cliente agrupe los mensajes del ticket en la misma conversación.'],
     'Regional format is distinct from application language' => [
         'The interface uses reviewed Spanish (Colombia) labels. The regional settings below only control dates, numbers and currency.',
@@ -135,16 +174,23 @@ $cases = [
     'License administration is translated' => ['New License', 'Nueva licencia'],
     'Password and account controls are translated' => ['Change Password', 'Cambiar contraseña'],
     'Billing collection labels are translated' => ['Pay Invoices', 'Pagar facturas'],
+    'Quote email action is translated' => ['Send Quote', 'Enviar cotización'],
+    'Quote edit and copy actions are translated' => ['Copy Quote', 'Copiar cotización'],
+    'Quote email explanation is translated' => ['An email with a link to view it, accept or decline it, and download it as a PDF.', 'Correo con un enlace para consultar la cotización, aceptarla o rechazarla y descargarla en PDF.'],
+    'Recurring quote billing selector is translated' => ['Bill it on', 'Facturar en'],
+    'Recurring invoice delivery choice is translated' => ['Emailed as they are made', 'Enviar por correo al generarlas'],
+    'Recurring invoice draft choice is translated' => ['Left as drafts to check', 'Dejarlas como borradores para revisar'],
+    'Quote invoice action is translated' => ['Make Invoice', 'Crear factura'],
+    'Invoice edit action is translated' => ['Edit Invoice', 'Editar factura'],
+    'Invoice send action is translated' => ['Send Invoice', 'Enviar factura'],
+    'Quote expiry label is translated' => ['valid until', 'Válida hasta'],
+    'No recipient email explanation is translated' => ['This client has no primary, billing, technical or important contact with an email address. Type the address to send it to below, flag a contact with one of those roles, or use Mark Sent to record that the quote went out some other way.', 'Este cliente no tiene un contacto principal, de facturación, técnico o importante con correo electrónico. Escribe abajo la dirección de envío, asigna uno de esos roles a un contacto o usa «Marcar como enviada» para registrar que la cotización se envió por otro medio.'],
     'Project and infrastructure actions are translated' => ['New Project', 'Nuevo proyecto'],
     'Internal project option is translated' => ['Internal (no client)', 'Interno (sin cliente)'],
     'Contract signature state is translated' => ['Signed by both', 'Firmado por ambas partes'],
     'Contract signer label is translated' => ['Signed by', 'Firmado por'],
     'Withholding base label is fiscal Spanish' => ['Taxable base', 'Base gravable'],
     'Certificate upload requirement is translated' => ['Upload the certificate to the client files first', 'Primero carga el certificado en los archivos del cliente'],
-    'JCFlow and DIAN annex alignment warning is translated' => [
-        'DIAN publishes technical annex 1.9, while the JCFlow API page still mentions annex 1.8 for some production behavior. Confirm JCFlow production alignment before issuing.',
-        'La DIAN publicó el anexo técnico 1.9, mientras la página de la API de JCFlow aún menciona el anexo 1.8 para algunos procesos de producción. Confirma con JCFlow que producción esté alineada antes de emitir.',
-    ],
     'Settings actions use Colombian Spanish' => ['Require Approval', 'Requiere aprobación'],
     'Text-message controls are translated' => ['Send a Test Text', 'Enviar mensaje de texto de prueba'],
     'Backup recovery is translated' => ['Restore a backup', 'Restaurar una copia de seguridad'],
@@ -218,7 +264,6 @@ $cases = [
     'contract included monthly hours are explained in Spanish' => ['included each month, for that month only', 'incluidas cada mes y válidas únicamente durante ese mes'],
     'milestone approval creates an internal billing draft' => ['Approve and create draft', 'Aprobar y crear borrador'],
     'milestone draft creation failure explains the saved approval' => ['Milestone approval was saved, but the invoice draft could not be created:', 'La aprobación del hito se guardó, pero no se pudo crear el borrador de factura:'],
-    'milestone draft success reminds finance to check the legal invoice date' => ['The milestone was approved and its internal invoice draft was created. Review the legal invoice date before issuing through JCFlow.', 'El hito fue aprobado y se creó su borrador interno de factura. Revisa la fecha legal de facturación antes de emitirlo mediante JCFlow.'],
     'recurring invoice lifecycle is translated' => ['It starts and stops with the contract', 'Comienza y finaliza con el contrato'],
     'financial statement import is translated' => ['Import Deposits - Income', 'Importar depósitos: ingresos'],
     'predefined response controls are translated' => ['Save Your Reply as a Canned Response', 'Guardar respuesta como predefinida'],
@@ -382,6 +427,55 @@ $cases = [
         'For new lines when the client has no rate of its own - after the product\'s rate, for a product\'s line. Products set to no tax stay untaxed, and tax exempt clients get none.',
         'Se aplica a conceptos nuevos cuando el cliente no tiene una tarifa propia; en productos, prevalece la tarifa configurada en el producto. Los productos configurados sin impuesto y los clientes exentos conservan ese tratamiento.',
     ],
+    'AI model administration is translated' => ['New Model', 'Nuevo modelo'],
+    'AI model privacy description is translated' => ['It runs on your own network - what is sent to it doesn\'t leave it', 'Se ejecuta en tu propia red; la información que recibe no sale de ella.'],
+    'AI token counts are translated' => ['Tokens in', 'Tokens de entrada'],
+    'AI secret handling is translated' => ['Secrets kept out', 'Secretos omitidos'],
+    'AI integration revocation is translated' => ['Revoke', 'Revocar'],
+    'asset type creation is translated' => ['New Type', 'Nuevo tipo'],
+    'asset type report is translated' => ['Activity Report', 'Informe de actividad'],
+    'contract templates are translated' => ['Contract Templates', 'Plantillas de contrato'],
+    'starter canned responses are translated' => ['Starter Canned Responses', 'Respuestas guardadas iniciales'],
+    'scheduled task management is translated' => ['Change the Schedule', 'Cambiar la programación'],
+    'scheduled task command copy is translated' => ['Copy the Command to Run It', 'Copiar el comando de ejecución'],
+    'scheduled task last run label is translated' => ['Last ran', 'Última ejecución'],
+    'scheduled task email alerts are translated' => ['Email alerts', 'Alertas por correo'],
+    'scheduled task uptime monitor is translated' => ['Uptime monitor', 'Monitor de disponibilidad'],
+    'routing rule creation is translated' => ['New Routing Rule', 'Nueva regla de enrutamiento'],
+    'ignored sender action is translated' => ['Stop Ignoring', 'Dejar de ignorar'],
+    'identity provider administration is translated' => ['Identity Providers', 'Proveedores de identidad'],
+    'identity provider creation is translated' => ['New Identity Provider', 'Nuevo proveedor de identidad'],
+    'email domain setting is translated' => ['Email domains', 'Dominios de correo'],
+    'scheduled job category is translated' => ['Cron', 'Tareas programadas'],
+    'scheduled task first-run instructions are fully Spanish' => ['ITFlow runs background work through a scheduled task on the server: it sends email, creates tickets from incoming messages, generates recurring invoices and reminders, and makes backups. It has not received a signal from that task yet.', 'ITFlow ejecuta tareas en segundo plano mediante una tarea programada en el servidor: envía correos, crea tickets a partir de mensajes recibidos, genera facturas recurrentes y recordatorios, y crea copias de seguridad. Aún no se ha recibido una señal de esa tarea.'],
+    'scheduled task paused notice is Spanish' => ['will keep running; the other tasks will wait until the instance is active again.', 'seguirán ejecutándose; las demás esperarán hasta que la instancia vuelva a estar activa.'],
+    'scheduled task queued notice is Spanish' => ['cron picks it up within a minute', 'el programador la ejecutará en menos de un minuto'],
+    'scheduled task error notice is Spanish' => ['and never reported how it ended - it may have been interrupted by a restart or time limit. It will run again at its next scheduled time, or sooner if you choose Run now.', 'y no informó cómo terminó; quizá se interrumpió por un reinicio o por alcanzar el límite de tiempo. Volverá a ejecutarse en su próximo horario o antes si eliges Ejecutar ahora.'],
+    'scheduled task page explains Run Now in Spanish' => ['doesn\'t run a task in your browser - the scheduler picks it up within a minute, and this page shows the result. Each task\'s activity is in', 'no ejecuta la tarea desde el navegador: el programador la iniciará en menos de un minuto y esta página mostrará el resultado. La actividad de cada tarea está en'],
+    'scheduled task count is localized with singular agreement' => ['active scheduled task', 'tarea programada activa'],
+    'scheduled task count is localized with plural agreement' => ['active scheduled tasks', 'tareas programadas activas'],
+    'scheduled task health monitor instructions are Spanish' => ['Email alone cannot report that the scheduler stopped, because the scheduler sends the email. Configure an uptime monitor (such as Uptime Kuma or UptimeRobot) to check this address every five minutes: it returns', 'El correo no puede avisar que el programador se detuvo, porque el propio programador envía ese correo. Configura un monitor de disponibilidad (como Uptime Kuma o UptimeRobot) para consultar esta dirección cada cinco minutos: devuelve'],
+    'scheduled task health monitor warning is Spanish' => ['when everything is healthy, and an error (HTTP 503) when the scheduler is stopped or a task has a problem. Keep this address private; it reveals which tasks are failing.', 'cuando todo funciona correctamente y un error (HTTP 503) si el programador se detuvo o hay un problema con una tarea. Mantén privada esta dirección; revela qué tareas están fallando.'],
+    'scheduled task notification summary is Spanish' => ['When a task fails, gets stuck or falls behind, Cron Watch sends an email when the problem starts, once a day while it continues, and when it is fixed.', 'Cuando una tarea falla, se bloquea o se retrasa, Cron Watch envía un correo al detectar el problema, una vez al día mientras continúa y cuando se resuelve.'],
+    'scheduled task notification disabled warning is Spanish' => ['Cron Watch is off, so no alerts are sent. Turn it on in Scheduled Tasks.', 'Cron Watch está desactivado, así que no se envían alertas. Actívalo en Tareas programadas.'],
+    'scheduled task crontab explanation is Spanish' => ['This command runs every minute and determines which tasks are due. Changing a task schedule here does not require changing this command. In a hosting control panel, configure a scheduled task that runs every minute.', 'Este comando se ejecuta cada minuto y determina qué tareas deben correr. Cambiar la programación de una tarea aquí no requiere modificar este comando. En el panel de tu proveedor, configura una tarea programada para ejecutarse cada minuto.'],
+    'unconfigured native asset type warning is translated' => ['On assets, but not set up - they show as Other:', 'Asignado a activos, pero sin configurar; aparece como «Otro»:'],
+    'internal asset type limitation is translated' => ['One of ITFlow\'s own - it can be switched off, but not changed', 'Tipo propio de ITFlow; se puede desactivar, pero no modificar.'],
+    'email alert recipients are translated' => ['Email addresses, with commas between. Left empty, they go to every active admin', 'Direcciones de correo separadas por comas. Si lo dejas vacío, se enviarán a todos los administradores activos.'],
+    'integration settings heading is translated' => ['SETTINGS', 'CONFIGURACIÓN'],
+    'dashboard month-comparison label is translated' => ['compared with the same days last month', 'comparado con los mismos días del mes anterior'],
+    'dashboard dynamic sentence template is translated' => ["It's {date}.", 'Hoy es {date}.'],
+    'dashboard ticket summary singular template is translated' => ['You have {count} open ticket assigned to you.', 'Tienes {count} ticket abierto asignado.'],
+    'dashboard ticket summary plural template is translated' => ['You have {count} open tickets assigned to you.', 'Tienes {count} tickets abiertos asignados.'],
+    'dashboard financial summary label is translated' => ['Receivables', 'Cartera por cobrar'],
+    'dashboard attention singular item is translated' => ['Overdue invoice', 'Factura vencida'],
+    'dashboard SLA sentence is translated' => ['All have breached their SLA.', 'Todos incumplen el ANS.'],
+    'dashboard generated day count is translated' => ['Next {count} days', 'Próximos {count} días'],
+    'customer quote empty state is translated' => ["That quote isn't here", 'No encontramos esa cotización'],
+    'customer quote total prompt is translated' => ['That is', 'El total es'],
+    'customer quote signature upload help is translated' => ['Need us to have the quote signed, or a purchase order? Send the PDF here.', '¿Necesitas enviarnos la cotización firmada o una orden de compra? Adjunta aquí el PDF.'],
+    'customer quote acceptance placeholder is translated' => ['Optional - a PO number, when to start, who to talk to', 'Opcional: número de orden de compra, fecha de inicio o persona de contacto'],
+    'customer quote question subject is translated' => ['Question about quote {number}', 'Consulta sobre la cotización {number}'],
 ];
 
 $failures = [];
@@ -397,6 +491,73 @@ if ($failures) {
     exit(1);
 }
 echo count($cases) . " Spanish localization assertions passed.\n";
+
+require_once __DIR__ . '/../functions/dashboard.php';
+$config_rekov_interface_language = 'es_CO';
+if (dashboardShortMonth('2026-12-01') !== 'dic'
+    || dashboardShortDate('2026-12-07') !== '7 dic'
+    || dashboardShortWeekday('2026-12-07') !== 'lun') {
+    fwrite(STDERR, "Dashboard chart date axes must use Colombian Spanish month and weekday labels.\n");
+    exit(1);
+}
+$config_rekov_interface_language = 'en_US';
+if (dashboardShortMonth('2026-12-01') !== 'Dec'
+    || dashboardShortDate('2026-12-07') !== 'Dec 7'
+    || dashboardShortWeekday('2026-12-07') !== 'Mon') {
+    fwrite(STDERR, "Dashboard chart date axes must preserve English labels when English is selected.\n");
+    exit(1);
+}
+$config_rekov_interface_language = 'es_CO';
+echo "Dashboard month and weekday axes follow the selected interface language.\n";
+
+$dashboardPage = file_get_contents(__DIR__ . '/../agent/dashboard.php');
+$dashboardFunctions = file_get_contents(__DIR__ . '/../functions/dashboard.php');
+$dashboardJs = file_get_contents(__DIR__ . '/../js/dashboard.js');
+if (!str_contains($dashboardPage, 'str_replace(\'{date}\', formatDate(date(\'Y-m-d\'))')
+    || !str_contains($dashboardPage, 'rekovT($hour < 12')
+    || !str_contains($dashboardPage, 'window.itflowDashboardUi')
+    || !str_contains($dashboardPage, 'dashboardAttention($access)')
+    || !str_contains($dashboardFunctions, "'label' => rekovT('Income')")
+    || !str_contains($dashboardFunctions, '$item[\'label\'] = rekovT($item[\'label\']);')
+    || !str_contains($dashboardJs, "ui['Expected income'] || 'Expected income'")
+    || !str_contains($dashboardJs, "ui.Opened || 'Opened'")) {
+    fwrite(STDERR, "Dashboard dynamic labels and summaries must pass through the reviewed localization catalog.\n");
+    exit(1);
+}
+echo "Dashboard greetings, summaries, attention items and financial labels use reviewed Spanish translations.\n";
+
+$clientQuote = file_get_contents(__DIR__ . '/../client/quote.php');
+$clientQuotes = file_get_contents(__DIR__ . '/../client/quotes.php');
+if (!str_contains($clientQuote, 'formatDate($quote[\'quote_expire\'])')
+    || !str_contains($clientQuote, "rekovT('This quote has expired')")
+    || !str_contains($clientQuote, "rekovT('Request an updated quote')")
+    || !str_contains($clientQuote, "rekovT('Need us to have the quote signed, or a purchase order? Send the PDF here.')")
+    || !str_contains($clientQuote, "rekovT('That is')")
+    || !str_contains($clientQuote, "rekovT('Drop PDFs here, or')")
+    || !str_contains($clientQuote, "rekovT('Optional - the price, the timing, what is missing')")
+    || !str_contains($clientQuotes, 'formatDate($row[\'quote_date\'])')
+    || !str_contains($clientQuotes, "rekovT('Good until')")) {
+    fwrite(STDERR, "Client quote pages must use regional dates and reviewed Spanish wording.\n");
+    exit(1);
+}
+echo "Client quote pages use localized text and regional dates.\n";
+
+$backupAdminPage = file_get_contents(__DIR__ . '/../admin/backup.php');
+if (!str_contains($backupAdminPage, "rekovT('The backup is created by the background scheduler.")
+    || !str_contains($backupAdminPage, "rekovT('Development mode sends all email to the test inbox")
+    || !str_contains($backupAdminPage, "rekovT('Backup status: Complete')")) {
+    fwrite(STDERR, "Backup and recovery admin messages must use the reviewed Spanish localization catalog.\n");
+    exit(1);
+}
+echo "Backup and recovery admin messages use the reviewed Spanish catalog.\n";
+$backupAdmin = file_get_contents(__DIR__ . '/../admin/backup.php');
+if (!str_contains($backupAdmin, "rekovT('A %1\$s is made every night at %2\$s')")
+    || !str_contains($backupAdmin, "rekovT('The rest are sealed the weaker way from before, and move on by themselves - an agent\\'s the next time they sign in, an API key\\'s on its next call that reads credentials.')")
+    || !str_contains($backupAdmin, "rekovT('%1\$d old credential copies will stop opening the vault.")) {
+    fwrite(STDERR, "Backup scheduling and vault lifecycle copy should use the reviewed Spanish catalog.\n");
+    exit(1);
+}
+echo "Backup schedule and credential-vault lifecycle copy is wired to Spanish translations.\n";
 
 $rackDom = new DOMDocument();
 $rackDom->loadHTML('<h3 id="rack">In this rack (12)</h3>');
@@ -521,19 +682,28 @@ foreach ([
 echo "Standalone Getting Started localization checks passed.\n";
 
 $fragment = '<div class="modal-header"><h5 class="modal-title">Copy Invoice</h5></div>'
-    . '<div class="modal-body"><label>Invoice date</label><p>Customer written content stays unchanged.</p>'
+    . '<div class="modal-body"><label>Invoice date</label><label>Category</label>'
+    . '<p>Drafts made more than 3 days ago and still not sent</p>'
+    . '<p>Customer written content stays unchanged.</p>'
     . '<script>const action = "Open";</script></div>';
 $translatedFragment = rekovTranslateHtmlResponse($fragment);
+$decodedFragment = html_entity_decode($translatedFragment, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 foreach ([
     'translated modal title' => 'Copiar factura',
     'translated modal form text' => 'Fecha de factura',
+    'fragment accents remain valid UTF-8' => 'Categoría',
+    'fragment interpolated accents remain valid UTF-8' => '3 días',
     'customer content unchanged in modal' => 'Customer written content stays unchanged.',
     'modal script unchanged' => 'const action = "Open";',
 ] as $assertion => $needle) {
-    if (!str_contains($translatedFragment, $needle)) {
+    if (!str_contains($decodedFragment, $needle)) {
         fwrite(STDERR, "Missing $assertion: $needle\n");
         exit(1);
     }
+}
+if (str_contains($decodedFragment, 'CategorÃ­a') || str_contains($decodedFragment, 'dÃ­as')) {
+    fwrite(STDERR, "HTML fragment contains mojibake in translated UTF-8 text.\n");
+    exit(1);
 }
 if (str_contains($translatedFragment, '<html') || str_contains($translatedFragment, '<body')) {
     fwrite(STDERR, "HTML fragment must remain a fragment\n");
@@ -584,6 +754,16 @@ if (!str_contains($footer, "staticFileUrl('/js/rekov_i18n.js')")
     exit(1);
 }
 echo "JavaScript-rendered labels use guarded Spanish localization.\n";
+
+$loginPage = file_get_contents(__DIR__ . '/../login.php');
+$passkeyScript = file_get_contents(__DIR__ . '/../js/passkey.js');
+if (strpos($loginPage, "staticFileUrl('/js/rekov_i18n.js')") === false
+    || strpos($loginPage, "staticFileUrl('/js/rekov_i18n.js')") > strpos($loginPage, "staticFileUrl('/js/passkey.js')")
+    || !str_contains($passkeyScript, 'window.rekovTranslateJsText(text)')) {
+    fwrite(STDERR, "Login passkey errors must use the Spanish helper loaded before the passkey flow.\n");
+    exit(1);
+}
+echo "Login passkey flow uses the shared language-aware UI translator.\n";
 
 $gettingStartedPage = file_get_contents(__DIR__ . '/../admin/getting_started.php');
 $gettingStartedJs = file_get_contents(__DIR__ . '/../js/getting_started.js');
@@ -644,6 +824,14 @@ if (!str_contains($login, '$config_rekov_interface_language = in_array($configur
     exit(1);
 }
 echo "Login page language and labels follow the saved Spanish/English selector.\n";
+
+$header = file_get_contents(__DIR__ . '/../includes/header.php');
+if (!str_contains($header, "header('Content-Type: text/html; charset=UTF-8')")
+    || !str_contains($header, '<meta charset="utf-8">')) {
+    fwrite(STDERR, "HTML pages must declare UTF-8 in both the HTTP response and document.\n");
+    exit(1);
+}
+echo "HTML pages declare UTF-8 consistently at the HTTP and document layers.\n";
 
 $setup = file_get_contents(__DIR__ . '/../setup/index.php');
 if (!str_contains($setup, "$" . "setup_config_candidate = __DIR__ . '/../config.php'")

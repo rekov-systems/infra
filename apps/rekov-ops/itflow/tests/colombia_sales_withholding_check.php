@@ -31,7 +31,7 @@ $invoice = file_get_contents($root . '/agent/invoice.php');
 $billing = file_get_contents($root . '/functions/billing.php');
 $assert(is_string($migration) && str_contains($migration, "enum('reported','verified','rejected')"), 'Certificates need pending, verified and rejected states');
 $assert(is_string($handler) && str_contains($handler, "AND file_client_id = \$client_id") && str_contains($handler, "AND status = 'verified'"), 'Only the client\'s uploaded evidence can be linked, and only verified values affect balances');
-$assert(is_string($handler) && !str_contains($handler, 'INTERNAL_JCFLOW_API_KEY') && !str_contains($handler, 'REKOV_OPS_MCP_INTERNAL_URL'), 'Certificate capture must not call JCFlow fiscal issuance');
+$assert(is_string($handler) && !str_contains($handler, 'INTERNAL_JCFLOW_API_KEY') && !str_contains($handler, 'REKOV_OPS_MCP_INTERNAL_URL'), 'Certificate capture has no fiscal-provider connection');
 $assert(is_string($billing) && str_contains($billing, 'invoiceWithheldSql') && str_contains($billing, "csw.status = 'verified'"), 'Invoice balances must count verified certificates separately from payments');
 $assert(is_string($invoice) && str_contains($invoice, 'Customer withholdings') && str_contains($invoice, 'Certificate file'), 'Invoice UI must show certificate evidence and review controls');
 echo "Customer-certified Colombian withholding checks passed\n";

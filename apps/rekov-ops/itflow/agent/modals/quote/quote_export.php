@@ -26,7 +26,7 @@ ob_start();
 ?>
 
 <div class="modal-header bg-dark">
-    <h5 class="modal-title"><i class="fas fa-fw fa-download me-2"></i>Export Quotes</h5>
+    <h5 class="modal-title"><i class="fas fa-fw fa-download me-2"></i><?= escapeHtml(rekovT('Export Quotes')) ?></h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= escapeHtml(rekovT('Close')) ?>"></button>
 </div>
 

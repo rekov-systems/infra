@@ -136,10 +136,12 @@ function billingPdfRender($type, array $row, $variant = 'document') {
 
     // Who it is from, and what it is
     $from_lines = array_merge(array_filter([
+        !empty($company['company_trade_name_display']) && $company['company_trade_name_display'] !== ($company['company_legal_name_display'] ?? '') ? rekovT('Trade name') . ': ' . $company['company_trade_name_display'] : '',
+        !empty($company['company_judicial_address']) ? rekovT('Address for judicial notices') . ': ' . $company['company_judicial_address'] : '',
         formatAddress($company['company_address'] ?? '', $company['company_city'] ?? '', $company['company_state'] ?? '', $company['company_zip'] ?? '', $company['company_country'] ?? '', "\n"),
         implode('  ·  ', array_filter([$company['company_email'] ?? '', $company['phone_display'] ?? ''])),
         $company['company_website'] ?? '',
-        !empty($config_invoice_show_tax_id) && !empty($company['company_tax_id']) ? rekovT('Tax ID') . ': ' . $company['company_tax_id'] : '',
+        (!empty($config_invoice_show_tax_id) || $type === 'quote') && !empty($company['company_tax_id_display']) ? rekovT('Tax ID') . ': ' . $company['company_tax_id_display'] : '',
     ]), $packing ? [] : billingTaxRegistrationLines($totals));
     $logo = !empty($company['logo_path']) ? '<img src="' . $e($company['logo_path']) . '" height="42"><br>' : '';
     if ($packing) {
@@ -157,7 +159,7 @@ function billingPdfRender($type, array $row, $variant = 'document') {
     }
 
     $html = '<table cellpadding="0" cellspacing="0" width="100%"><tr>
-        <td width="58%">' . $logo . '<span style="font-size:12pt; font-weight:bold;">' . $e($company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
+        <td width="58%">' . $logo . '<span style="font-size:12pt; font-weight:bold;">' . $e($company['company_legal_name_display'] ?? $company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
         <td width="42%" align="right"><span style="font-size:8pt; color:#0a58ca; font-weight:bold; letter-spacing:2px;">' . $e(mb_strtoupper($title, 'UTF-8')) . '</span><br><span style="font-size:15pt; font-weight:bold;">' . $e($number) . '</span><br>
             <table cellpadding="1.2" cellspacing="0" width="100%" style="font-size:8pt;">' . $dates_html . '</table></td>
     </tr></table>';
@@ -174,9 +176,11 @@ function billingPdfRender($type, array $row, $variant = 'document') {
     // Who it is for, and what it comes to
     $to_lines = array_filter([
         formatAddress($bill_to['location_address'] ?? '', $bill_to['location_city'] ?? '', $bill_to['location_state'] ?? '', $bill_to['location_zip'] ?? '', $bill_to['location_country'] ?? '', "\n"),
+        !empty($bill_to['trade_name_display']) && $bill_to['trade_name_display'] !== ($bill_to['legal_name_display'] ?? '')
+            ? rekovT('Trade name') . ': ' . $bill_to['trade_name_display'] : '',
         $bill_to['contact_name'] ?? '',
         implode('  ·  ', array_filter([$bill_to['contact_email'] ?? '', $bill_to['contact_phone'] ?? ''])),
-        !empty($bill_to['client_tax_id_number']) ? rekovT('Tax ID') . ': ' . $bill_to['client_tax_id_number'] : '',
+        $bill_to['tax_id_display'] ?? '',
         !$packing && !empty($bill_to['tax_exempt_text']) && $totals['tax'] == 0 ? $bill_to['tax_exempt_text'] : '',
     ]);
     $to_label = rekovT($packing ? 'Ship to' : ($type === 'quote' ? 'Prepared for' : 'Bill to'));
@@ -197,7 +201,7 @@ function billingPdfRender($type, array $row, $variant = 'document') {
         $amount_html = $label(rekovT('Each ' . recurringInvoicePeriodWord($row['recurring_invoice_frequency']))) . '<br><span style="font-size:17pt; font-weight:bold;">' . $money($totals['total']) . '</span>';
     }
     $html = '<table cellpadding="0" cellspacing="0" width="100%"><tr>
-        <td width="60%">' . $label($to_label) . '<br><span style="font-size:10pt; font-weight:bold;">' . $e($bill_to['client_name'] ?? $row['client_name']) . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $to_lines))) . '</span></td>
+        <td width="60%">' . $label($to_label) . '<br><span style="font-size:10pt; font-weight:bold;">' . $e($bill_to['legal_name_display'] ?? $bill_to['client_name'] ?? $row['client_name']) . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $to_lines))) . '</span></td>
         <td width="40%" align="right">' . $amount_html . '</td>
     </tr></table>';
     $pdf->writeHTML($html, true, false, true, false, '');
@@ -406,6 +410,27 @@ function billingPdfRender($type, array $row, $variant = 'document') {
             $pdf->SetTextColor(108, 117, 125);
             $pdf->MultiCell($width, 4, $footer, 0, 'C', false, 1);
         }
+        if (in_array($type, ['invoice', 'quote', 'recurring'], true)) {
+            $notice_key = $type === 'quote'
+                ? 'This quote is a commercial offer, not an electronic sales invoice or fiscal equivalent.'
+                : 'Internal administrative billing record, not an electronic sales invoice or fiscal equivalent.';
+            $pdf->Ln(2);
+            $pdf->SetFont('dejavusans', '', 7);
+            $pdf->SetTextColor(108, 117, 125);
+            $pdf->MultiCell($width, 4, rekovT($notice_key), 0, 'C', false, 1);
+            $pdf->SetTextColor(33, 37, 41);
+        }
+        if ($type === 'quote' && ($company['company_country'] ?? '') === 'Colombia') {
+            if ($pdf->GetY() > $pdf->getPageHeight() - 18) {
+                $pdf->AddPage();
+            }
+            $pdf->Ln(1);
+            $sic_url = 'https://www.sic.gov.co/denuncias-y-demandas-en-materia-de-proteccion-al-consumidor';
+            $pdf->SetFont('dejavusans', '', 7);
+            $pdf->SetTextColor(13, 110, 253);
+            $pdf->writeHTML('<a href="' . $e($sic_url) . '">' . $e(rekovT('Colombian consumer protection authority (SIC)')) . '</a>', false, false, true, false, 'C');
+            $pdf->SetTextColor(33, 37, 41);
+        }
     }
 
     $date = $type === 'recurring' ? date('Y-m-d') : (string) $row["{$c}_date"];
@@ -456,6 +481,8 @@ function billingStatementPdfRender(array $statement) {
 
     // Who it is from, and what it is
     $from_lines = array_filter([
+        !empty($company['company_trade_name_display']) && $company['company_trade_name_display'] !== ($company['company_legal_name_display'] ?? '') ? rekovT('Trade name') . ': ' . $company['company_trade_name_display'] : '',
+        !empty($company['company_judicial_address']) ? rekovT('Address for judicial notices') . ': ' . $company['company_judicial_address'] : '',
         formatAddress($company['company_address'] ?? '', $company['company_city'] ?? '', $company['company_state'] ?? '', $company['company_zip'] ?? '', $company['company_country'] ?? '', "\n"),
         implode('  ·  ', array_filter([$company['company_email'] ?? '', $company['phone_display'] ?? ''])),
         $company['company_website'] ?? '',
@@ -467,7 +494,7 @@ function billingStatementPdfRender(array $statement) {
         $dates_html .= '<tr><td align="right" style="color:' . $grey . ';">' . $e($date_label) . '</td><td align="right" width="42mm">' . $e($value) . '</td></tr>';
     }
     $html = '<table cellpadding="0" cellspacing="0" width="100%"><tr>
-        <td width="52%">' . $logo . '<span style="font-size:12pt; font-weight:bold;">' . $e($company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
+        <td width="52%">' . $logo . '<span style="font-size:12pt; font-weight:bold;">' . $e($company['company_legal_name_display'] ?? $company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
         <td width="48%" align="right"><span style="font-size:8pt; color:#0a58ca; font-weight:bold; letter-spacing:2px;">STATEMENT</span><br><span style="font-size:15pt; font-weight:bold;">' . $e($client['client_name']) . '</span><br>
             <table cellpadding="1.2" cellspacing="0" width="100%" style="font-size:8pt;">' . $dates_html . '</table></td>
     </tr></table>';
@@ -483,11 +510,14 @@ function billingStatementPdfRender(array $statement) {
     // Who it is for, and what is owed
     $to_lines = array_filter([
         formatAddress($bill_to['location_address'] ?? '', $bill_to['location_city'] ?? '', $bill_to['location_state'] ?? '', $bill_to['location_zip'] ?? '', $bill_to['location_country'] ?? '', "\n"),
+        !empty($bill_to['trade_name_display']) && $bill_to['trade_name_display'] !== ($bill_to['legal_name_display'] ?? '')
+            ? rekovT('Trade name') . ': ' . $bill_to['trade_name_display'] : '',
         $bill_to['contact_name'] ?? '',
         implode('  ·  ', array_filter([$bill_to['contact_email'] ?? '', $bill_to['contact_phone'] ?? ''])),
+        $bill_to['tax_id_display'] ?? '',
     ]);
     $html = '<table cellpadding="0" cellspacing="0" width="100%"><tr>
-        <td width="60%">' . $label('Statement for') . '<br><span style="font-size:10pt; font-weight:bold;">' . $e($bill_to['client_name'] ?? $client['client_name']) . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $to_lines))) . '</span></td>
+        <td width="60%">' . $label('Statement for') . '<br><span style="font-size:10pt; font-weight:bold;">' . $e($bill_to['legal_name_display'] ?? $bill_to['client_name'] ?? $client['client_name']) . '</span><br><span style="font-size:7.5pt; color:' . $grey . '; line-height:1.4;">' . nl2br($e(implode("\n", $to_lines))) . '</span></td>
         <td width="40%" align="right">' . $label('Total due') . '<br><span style="font-size:17pt; font-weight:bold;">' . $money($statement['total']) . '</span>'
         . ($statement['overdue'] > 0 ? '<br><span style="font-size:7.5pt; color:' . $red . ';">' . $money($statement['overdue']) . ' of it overdue</span>' : '') . '</td>
     </tr></table>';

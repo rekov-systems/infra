@@ -89,7 +89,7 @@ $tax_part_row = function ($key, array $part = []) {
     </div>
 
     <div class="mb-3">
-        <label class="form-label">Código de impuesto DIAN para JCFlow</label>
+        <label class="form-label">Referencia tributaria (uso administrativo)</label>
         <select class="form-select" name="dian_code">
             <option value="">Sin código</option>
             <option value="01" <?= ($t['tax_dian_code'] ?? '') === '01' ? 'selected' : '' ?>>01 · IVA</option>
@@ -116,7 +116,7 @@ $tax_part_row = function ($key, array $part = []) {
     <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="legal_reviewed" value="1" id="taxLegalReviewed" <?= !empty($t['tax_legal_reviewed']) ? 'checked' : '' ?>>
         <label class="form-check-label" for="taxLegalReviewed">Revisión tributaria completada</label>
-        <div class="form-text">JCFlow no emitirá facturas con este perfil si no está revisado o fuera de su vigencia.</div>
+        <div class="form-text">Este perfil sirve para cálculos comerciales internos; no genera ni valida documentos fiscales.</div>
     </div>
 
     <div class="mb-1<?= $t_parts ? ' d-none' : '' ?>" data-tax-single>

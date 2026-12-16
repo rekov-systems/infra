@@ -50,10 +50,10 @@ $add_url = 'modals/identity_provider/identity_provider_edit.php?kind=';
 
 <div class="card">
     <div class="card-header bg-dark py-2">
-        <h3 class="card-title mt-2"><i class="fas fa-fw fa-id-badge me-2"></i>Identity Providers</h3>
+        <h3 class="card-title mt-2"><i class="fas fa-fw fa-id-badge me-2"></i><?= escapeHtml(rekovT('Identity Providers')) ?></h3>
         <div class="card-tools">
             <div class="btn-group">
-                <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i><span class="d-none d-lg-inline ms-2">New Identity Provider</span></button>
+                <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-plus"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('New Identity Provider')) ?></span></button>
                 <div class="dropdown-menu dropdown-menu-end" data-identity-provider-new>
                     <?php foreach ($kinds as $key => $info) { ?>
                         <a class="dropdown-item ajax-modal py-2" href="#" data-modal-size="lg" data-modal-url="<?= $add_url . $key ?>">
@@ -88,8 +88,8 @@ $add_url = 'modals/identity_provider/identity_provider_edit.php?kind=';
             <tr>
                 <th class="ps-3"><?= sortLink('identity_provider_name', 'Identity provider') ?></th>
                 <th class="d-none d-lg-table-cell"><?= sortLink('identity_provider_kind', 'Kind') ?></th>
-                <th class="d-none d-md-table-cell">Signs in</th>
-                <th class="d-none d-md-table-cell">Email domains</th>
+                <th class="d-none d-md-table-cell"><?= escapeHtml(rekovT('Signs in')) ?></th>
+                <th class="d-none d-md-table-cell"><?= escapeHtml(rekovT('Email domains')) ?></th>
                 <th class="d-none d-sm-table-cell"><?= sortLink('identity_provider_used_at', 'Last used') ?></th>
                 <th></th>
             </tr>
@@ -140,7 +140,7 @@ $add_url = 'modals/identity_provider/identity_provider_edit.php?kind=';
                                     <span class="badge rounded-pill text-bg-secondary ms-1" data-identity-provider-state="off" title="It signs no one in<?= $kind['oauth'] ? ', and has no button on the sign-in page' : '' ?>">Off</span>
                                 <?php } ?>
                                 <?php if ($required) { ?>
-                                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal ms-1" data-identity-provider-required title="Accounts on its email domains can't sign in with a password - an administrator still can"><?= escapeHtml(rekovT('Required')) ?></span>
+                                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal ms-1" data-identity-provider-required title="<?= escapeHtml(rekovT('Accounts on its email domains can\'t sign in with a password - an administrator still can')) ?>"><?= escapeHtml(rekovT('Required')) ?></span>
                                 <?php } ?>
                                 <div class="small text-body-secondary text-truncate"><span class="d-lg-none"><?= escapeHtml($kind['name'] ?? $row['identity_provider_kind']) ?><?= $where !== '' ? ' &middot; ' : '' ?></span><?= escapeHtml($where) ?></div>
                                 <div class="d-md-none small text-body-secondary"><?= escapeHtml($who ? implode(' and ', $who) : 'No one') ?> &middot; <?= escapeHtml($domains ? implode(', ', $domains) : 'Any email domain') ?></div>

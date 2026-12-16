@@ -215,7 +215,7 @@ $page_title = 'Saved Cards';
                                 <a class="text-reset" href="/agent/recurring_invoice.php?recurring_invoice_id=<?= $use['id'] ?>"><i class="fas fa-fw fa-redo-alt text-secondary me-1"></i><?= escapeHtml($use['reference']) ?></a>
                                 <span class="text-body-secondary">· <?= escapeHtml(billingMoney($use['amount'], $use['currency'])) ?> <?= escapeHtml($use['frequency']) ?></span>
                                 <?php if (!$use['active']) { ?>
-                                    <span class="badge rounded-pill text-bg-secondary ms-1">Not running</span>
+                                    <span class="badge rounded-pill text-bg-secondary ms-1"><?= escapeHtml(rekovT('Not running')) ?></span>
                                 <?php } elseif ($expired) { ?>
                                     <div class="text-danger-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Next on <?= escapeHtml(date('M j', strtotime($use['next']))) ?> - it will be declined</div>
                                 <?php } else { ?>

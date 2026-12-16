@@ -27,7 +27,7 @@ require_once "../includes/load_global_settings.php";
 require_once "../includes/session_init.php";
 require_once "../libs/totp/totp.php";
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 

@@ -20,13 +20,7 @@ $update_count = false;
 
 if (!empty($invoice_id)) {
 
-    $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_id, invoice_prefix, invoice_number, invoice_status, invoice_jcflow_document_id, invoice_jcflow_status FROM invoices WHERE invoice_id = $invoice_id AND invoice_client_id = $client_id LIMIT 1"));
-
-    if ($invoice && billingFiscalLocked('invoice', $invoice)) {
-        http_response_code(409);
-        echo json_encode(['success' => 'False', 'message' => 'This invoice cannot be cancelled here because it has a JCFlow fiscal submission.']);
-        exit();
-    }
+    $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_id, invoice_prefix, invoice_number, invoice_status FROM invoices WHERE invoice_id = $invoice_id AND invoice_client_id = $client_id LIMIT 1"));
 
     if ($invoice && $invoice['invoice_status'] !== 'Cancelled') {
 

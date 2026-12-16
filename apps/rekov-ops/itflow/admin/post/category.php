@@ -27,7 +27,7 @@ if (isset($_POST['add_category'])) {
     [$fields, $error] = categoryFromInput($_POST);
     if ($error !== '') {
         if ($inline) {
-            header('Content-Type: application/json');
+            header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['ok' => false, 'error' => $error]);
             exit;
         }
@@ -42,7 +42,7 @@ if (isset($_POST['add_category'])) {
 
     if ($inline) {
         $row = categoryRow($category_id);
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
             'ok' => true,
             'value' => categoryKind($fields['type'])['by'] === 'name' ? $row['category_name'] : (string) $category_id,
@@ -211,7 +211,7 @@ if (isset($_GET['move_category'])) {
 if (isset($_POST['reorder_categories'])) {
 
     // Dragged into order on Admin > Categories - answers with JSON, as the page saves it in the background
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!hash_equals((string) ($_SESSION['csrf_token'] ?? ''), (string) ($_POST['csrf_token'] ?? ''))) {
         echo json_encode(['ok' => false, 'error' => 'The page is out of date - reload it']);
         exit;

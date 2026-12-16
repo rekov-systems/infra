@@ -287,7 +287,7 @@ function starterPreviewModalHtml() {
                 </div>
                 <div class="modal-body itflow-starter-preview" data-starter-preview-body></div>
                 <div class="modal-footer">
-                    <span class="small text-body-secondary me-auto">As it comes in - yours to change once it is here.</span>
+                    <span class="small text-body-secondary me-auto"><?= escapeHtml(rekovT('As it comes in - yours to change once it is here.')) ?></span>
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><?= escapeHtml(rekovT('Close')) ?></button>
                 </div>
             </div>

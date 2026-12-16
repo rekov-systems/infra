@@ -17,19 +17,16 @@ if (isset($_POST['add_colombia_sales_withholding'])) {
         flashAlert(escapeHtml($e->getMessage()), 'error');
         redirect("invoice.php?invoice_id=$invoice_id");
     }
-    if (($invoice['invoice_currency_code'] ?? '') !== 'COP'
-        || intval($invoice['invoice_jcflow_document_id'] ?? 0) < 1
-        || intval($invoice['invoice_jcflow_state_code'] ?? 0) !== 2) {
-        flashAlert('Solo se pueden registrar retenciones de una factura COP aceptada por la DIAN mediante JCFlow.', 'error');
+    if (($invoice['invoice_currency_code'] ?? '') !== 'COP') {
+        flashAlert('Los certificados de retención se registran en COP.');
         redirect("invoice.php?invoice_id=$invoice_id");
     }
 
     mysqli_begin_transaction($mysqli);
     try {
-        $locked = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_amount, invoice_client_id, invoice_currency_code, invoice_jcflow_document_id,
-            invoice_jcflow_state_code FROM invoices WHERE invoice_id = $invoice_id FOR UPDATE"));
+        $locked = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_amount, invoice_client_id, invoice_currency_code FROM invoices WHERE invoice_id = $invoice_id FOR UPDATE"));
         if (!$locked || intval($locked['invoice_client_id']) !== $client_id || $locked['invoice_currency_code'] !== 'COP'
-            || intval($locked['invoice_jcflow_document_id']) < 1 || intval($locked['invoice_jcflow_state_code']) !== 2) {
+           ) {
             throw new RuntimeException('La factura dejó de cumplir los requisitos para registrar la retención.');
         }
         $file_id = intval($entry['file_id']);
@@ -90,13 +87,11 @@ if (isset($_POST['review_colombia_sales_withholding']) || isset($_POST['reject_c
     mysqli_begin_transaction($mysqli);
     try {
         // Keep a consistent lock order (invoice, then certificate) with certificate creation.
-        $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_amount, invoice_currency_code, invoice_jcflow_document_id,
-            invoice_jcflow_state_code FROM invoices WHERE invoice_id = $invoice_id FOR UPDATE"));
+        $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_amount, invoice_currency_code FROM invoices WHERE invoice_id = $invoice_id FOR UPDATE"));
         $locked = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT status FROM colombia_sales_withholdings WHERE withholding_id = $withholding_id AND invoice_id = $invoice_id FOR UPDATE"));
         if (!$locked || $locked['status'] !== 'reported') throw new RuntimeException('El certificado ya fue procesado por otra persona.');
         if ($action === 'verified') {
-            if (!$invoice || $invoice['invoice_currency_code'] !== 'COP' || intval($invoice['invoice_jcflow_document_id']) < 1
-                || intval($invoice['invoice_jcflow_state_code']) !== 2) throw new RuntimeException('La factura ya no está aceptada por JCFlow/DIAN.');
+            if (!$invoice || $invoice['invoice_currency_code'] !== 'COP') throw new RuntimeException('La factura debe estar en COP para aplicar el certificado.');
             $cash = floatval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COALESCE(SUM(payment_amount),0) FROM payments WHERE payment_invoice_id = $invoice_id"))[0]);
             $other = floatval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COALESCE(SUM(withheld_amount),0) FROM colombia_sales_withholdings
                 WHERE invoice_id = $invoice_id AND status = 'verified'"))[0]);

@@ -132,7 +132,7 @@ $required_url = "modals/document_template/document_template_required.php?id=$doc
 
         <div class="card mb-3" id="documentTemplateCoverage">
             <div class="card-header d-flex align-items-center">
-                <h3 class="card-title mb-0"><i class="fas fa-fw fa-clipboard-check me-2"></i>Who should have one</h3>
+                <h3 class="card-title mb-0"><i class="fas fa-fw fa-clipboard-check me-2"></i><?= escapeHtml(rekovT('Who should have one')) ?></h3>
                 <button type="button" class="btn btn-sm btn-link ms-auto ajax-modal" data-modal-url="<?= $required_url ?>"><i class="fas fa-edit me-1"></i><?= escapeHtml(rekovT('Set up')) ?></button>
             </div>
             <div class="card-body">
@@ -152,7 +152,7 @@ $required_url = "modals/document_template/document_template_required.php?id=$doc
                             <div class="progress-bar <?= $coverage['missing'] ? 'bg-warning' : 'bg-success' ?>" style="width: <?= $percent ?>%"></div>
                         </div>
                         <?php if ($coverage['missing']) { ?>
-                            <div class="small text-secondary mb-1">Missing one</div>
+                            <div class="small text-secondary mb-1"><?= escapeHtml(rekovT('Missing one')) ?></div>
                             <div class="list-group list-group-flush small mb-2">
                                 <?php foreach (array_slice($coverage['missing'], 0, $list_limit, true) as $client_id => $client_name) { ?>
                                     <div class="list-group-item px-0 d-flex align-items-center gap-2" data-missing-client-id="<?= $client_id ?>">
@@ -167,7 +167,7 @@ $required_url = "modals/document_template/document_template_required.php?id=$doc
                             <?php } ?>
                             <button type="button" class="btn btn-sm btn-outline-primary ajax-modal" data-modal-size="lg" data-modal-url="<?= $several_url ?>&missing=1"><i class="far fa-copy me-1"></i><?= escapeHtml(rekovT('Make for')) ?> <?= $missing_text ?></button>
                         <?php } elseif ($coverage['clients']) { ?>
-                            <div class="small text-success"><i class="fas fa-fw fa-check me-1"></i>Every one of them has one.</div>
+                            <div class="small text-success"><i class="fas fa-fw fa-check me-1"></i><?= escapeHtml(rekovT('Every one of them has one.')) ?></div>
                         <?php } else { ?>
                             <div class="small text-secondary"><?= $required === DOCUMENT_TEMPLATE_REQUIRED_TAGGED ? ($required_tags ? 'No clients have ' . (count($required_tags) === 1 ? 'that tag' : 'those tags') : 'No tags picked, so no clients') : 'No clients yet' ?>.</div>
                         <?php } ?>
@@ -321,7 +321,7 @@ $required_url = "modals/document_template/document_template_required.php?id=$doc
                         <dt class="col-5 fw-normal text-secondary"><?= escapeHtml(rekovT('Last changed')) ?></dt>
                         <dd class="col-7 mb-2" title="<?= formatDateTime($template['document_template_updated_at']) ?>"><?= timeAgo($template['document_template_updated_at']) ?><?= $template['updated_by_name'] !== null ? '<div class="text-secondary">' . escapeHtml($template['updated_by_name']) . '</div>' : '' ?></dd>
                     <?php } ?>
-                    <dt class="col-5 fw-normal text-secondary">Images</dt>
+                    <dt class="col-5 fw-normal text-secondary"><?= escapeHtml(rekovT('Images')) ?></dt>
                     <dd class="col-7 mb-0"><?= $images ? $images . ' - copied into each document' : 'None' ?></dd>
                 </dl>
             </div>

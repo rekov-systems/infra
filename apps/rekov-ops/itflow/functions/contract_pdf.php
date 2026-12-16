@@ -104,13 +104,15 @@ function contractPdfRender(array $row, $round = null) {
 
     // Who it is from
     $from_lines = array_filter([
+        !empty($company['company_trade_name_display']) && $company['company_trade_name_display'] !== ($company['company_legal_name_display'] ?? '') ? rekovT('Trade name') . ': ' . $company['company_trade_name_display'] : '',
+        !empty($company['company_judicial_address']) ? rekovT('Address for judicial notices') . ': ' . $company['company_judicial_address'] : '',
         formatAddress($company['company_address'] ?? '', $company['company_city'] ?? '', $company['company_state'] ?? '', $company['company_zip'] ?? '', $company['company_country'] ?? '', ', '),
         implode('  ·  ', array_filter([$company['company_email'] ?? '', $company['phone_display'] ?? '', $company['company_website'] ?? ''])),
     ]);
     $logo = !empty($company['logo_path']) ? '<img src="' . $e($company['logo_path']) . '" height="38"><br>' : '';
     $status = $signed ? 'SIGNED' : ($round && !empty($round['contract_signature_client_signed_at']) ? 'SIGNED BY CLIENT' : 'CONTRACT');
     $pdf->writeHTML('<table cellpadding="0" cellspacing="0" width="100%"><tr>
-        <td width="62%">' . $logo . '<span style="font-size:11pt; font-weight:bold;">' . $e($company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . ';">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
+        <td width="62%">' . $logo . '<span style="font-size:11pt; font-weight:bold;">' . $e($company['company_legal_name_display'] ?? $company['company_name'] ?? '') . '</span><br><span style="font-size:7.5pt; color:' . $grey . ';">' . nl2br($e(implode("\n", $from_lines))) . '</span></td>
         <td width="38%" align="right"><span style="font-size:8pt; color:' . ($signed ? '#198754' : '#0a58ca') . '; font-weight:bold; letter-spacing:2px;">' . $status . '</span><br>
             <span style="font-size:7.5pt; color:' . $grey . ';">' . $e($round && !empty($round['contract_signature_sent_at']) ? 'Sent ' . date('M j, Y', strtotime($round['contract_signature_sent_at'])) : 'As of ' . date('M j, Y')) . '</span></td>
     </tr></table>', true, false, true, false, '');

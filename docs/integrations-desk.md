@@ -33,5 +33,4 @@ y cotiza, pero nunca crea pedidos ni envía mensajes. El tráfico real de client
 llega por el webhook Meta oficial y sí usa el flujo completo de pedidos.
 
 No se requiere una clave de proveedor LLM en el RMS. No enviar `service_role`,
-credenciales Meta o secretos de negocio al navegador. JCFlow captura sus claves
-por negocio/sucursal y las cifra con `TENANT_SECRETS_ENCRYPTION_KEY`.
+credenciales Meta o secretos de negocio al navegador.

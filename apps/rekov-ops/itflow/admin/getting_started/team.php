@@ -62,7 +62,7 @@ $gs_limit = agentUserLimitReached();
 <?php if ($gs_limit) { ?>
     <div class="alert alert-info mb-0" data-gs-team-limit><?= escapeHtml(agentUserLimitMessage()) ?></div>
 <?php } else { ?>
-    <h2 class="h6 fw-semibold">Add someone</h2>
+    <h2 class="h6 fw-semibold"><?= escapeHtml(rekovT('Add someone')) ?></h2>
     <form action="post.php" method="post" autocomplete="off" data-gs-form>
         <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
         <div class="row g-3 mb-3">

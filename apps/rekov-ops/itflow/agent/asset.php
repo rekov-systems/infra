@@ -447,7 +447,7 @@ if (mysqli_num_rows($sql) == 0) {
                     </div>
                     <div class="card-body">
                         <?php if ($rmm_state['key'] === 'removed') { ?>
-                            <p class="text-body-secondary small mb-0"><i class="fas fa-fw fa-ghost me-1"></i><?= escapeHtml($rmm_each_name) ?> stopped listing it <?= escapeHtml(timeAgo($rmm_each['rmm_device_removed_at'])) ?> - its agent was removed, or it moved to a client that isn't linked. <?= escapeHtml(preg_replace('/^[^:]*: /', '', $rmm_state['title'])) ?> there.</p>
+                            <p class="text-body-secondary small mb-0"><i class="fas fa-fw fa-ghost me-1"></i><?= escapeHtml($rmm_each_name) ?> <?= escapeHtml(rekovT('stopped listing it')) ?> <?= escapeHtml(timeAgo($rmm_each['rmm_device_removed_at'])) ?> - its agent was removed, or it moved to a client that isn't linked. <?= escapeHtml(preg_replace('/^[^:]*: /', '', $rmm_state['title'])) ?> there.</p>
                         <?php } else { ?>
                             <dl class="itflow-asset-dl mb-0">
                                 <dt><?= escapeHtml(rekovT('Status')) ?></dt>

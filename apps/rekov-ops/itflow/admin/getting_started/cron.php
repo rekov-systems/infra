@@ -21,7 +21,7 @@ $gs_cron_command = gettingStartedCronCommand();
         <span class="itflow-gs-task-mark"><i class="fas <?= $gs_cron_running ? 'fa-check' : 'fa-terminal' ?>"></i></span>
         <div class="min-w-0 flex-grow-1">
             <div class="fw-semibold">Add the cron job</div>
-            <div class="small text-body-secondary mb-2">One line, for the user that owns the ITFlow files - <code>crontab -e</code> as them. On a hosting control panel such as Jabali, HestiaCP or cPanel, add it as a cron job that runs every minute. The install script adds it for you.</div>
+            <div class="small text-body-secondary mb-2"><?= escapeHtml(rekovT('One line, for the user that owns the ITFlow files -')) ?> <code>crontab -e</code> as them. On a hosting control panel such as Jabali, HestiaCP or cPanel, add it as a cron job that runs every minute. The install script adds it for you.</div>
             <div class="input-group input-group-sm">
                 <input type="text" class="form-control font-monospace" value="<?= escapeHtml($gs_cron_command) ?>" aria-label="Crontab line" readonly>
                 <button type="button" class="btn btn-outline-secondary clipboardjs" data-clipboard-text="<?= escapeHtml($gs_cron_command) ?>" title="Copy"><i class="far fa-copy"></i></button>

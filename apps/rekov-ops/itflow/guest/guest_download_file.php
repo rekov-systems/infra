@@ -25,7 +25,7 @@ $session_user_id = 0;
 
 /** Stop with a reason, as JSON for the page to show. */
 function shareDownloadStop($message, $gone = false) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     exit(json_encode($gone ? ['state' => 'gone', 'reason' => $message] : ['error' => $message]));
 }
 

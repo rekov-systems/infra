@@ -95,7 +95,7 @@ docker compose -f docker-compose.yml -f docker-compose.rms.yml up -d --wait "${s
 [[ -d /tmp/rms-functions ]] || { echo "Missing staged POS Supabase functions" >&2; exit 1; }
 functions="$stack/volumes/functions"
 find "$functions" -mindepth 1 -maxdepth 1 -type d ! -name main -exec rm -rf {} +
-for name in ai-order-agent embed-knowledge-doc process-invoice create-user jcflow meta-whatsapp meta-whatsapp-webhook send-whatsapp-message rappi-order-action rappi-sync-menu rappi-test-connection rappi-webhook; do
+for name in ai-order-agent embed-knowledge-doc process-invoice create-user meta-whatsapp meta-whatsapp-webhook send-whatsapp-message rappi-order-action rappi-sync-menu rappi-test-connection rappi-webhook; do
   [[ -d "/tmp/rms-functions/$name" ]] && cp -a "/tmp/rms-functions/$name" "$functions/"
 done
 [[ -d /tmp/rms-functions/_shared ]] && cp -a /tmp/rms-functions/_shared "$functions/"

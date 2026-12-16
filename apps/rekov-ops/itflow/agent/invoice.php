@@ -37,13 +37,7 @@ if (!$invoice || ($client_url && intval($invoice['client_id']) !== intval($clien
 
 $client_id = intval($invoice['client_id']);
 enforceClientAccess();
-$jcflow_notes = [];
-$jcflow_notes_result = mysqli_query($mysqli, "SELECT * FROM invoice_jcflow_notes WHERE invoice_id = $invoice_id AND invoice_client_id = $client_id ORDER BY updated_at DESC, invoice_jcflow_note_id DESC");
-if ($jcflow_notes_result) {
-    while ($jcflow_note = mysqli_fetch_assoc($jcflow_notes_result)) {
-        $jcflow_notes[] = $jcflow_note;
-    }
-}
+$external_fiscal_documents = externalFiscalDocumentsForInvoice($invoice_id);
 
 $number = billingNumber('invoice', $invoice);
 $status = (string) $invoice['invoice_status'];
@@ -59,16 +53,12 @@ $state = invoiceState($invoice, $paid);
 $payments = invoicePayments($invoice_id);
 $withholding_rows = colombiaSalesWithholdingRows($invoice_id);
 $can_record_withholding = billingMoneyCan('withholding');
-$withholding_files = $can_record_withholding
-    && ($invoice['invoice_currency_code'] ?? '') === 'COP'
-    && intval($invoice['invoice_jcflow_document_id'] ?? 0) > 0
-    && intval($invoice['invoice_jcflow_state_code'] ?? 0) === 2
+$withholding_files = $can_record_withholding && ($invoice['invoice_currency_code'] ?? '') === 'COP'
     ? colombiaSalesWithholdingFiles($client_id) : [];
 $tickets = invoiceTickets($invoice_id);
 $history = billingHistory('invoice', $invoice_id);
 
-$jcflow_locked = billingFiscalLocked('invoice', $invoice);
-$can_edit = lookupUserPermission('module_sales') >= 2 && !$jcflow_locked;
+$can_edit = lookupUserPermission('module_sales') >= 2;
 $can_delete = lookupUserPermission('module_sales') >= 3;
 // The money on it is accounting's too - Financial, with Sales at Read (billingMoneyCan())
 $can_take_payment = billingMoneyCan('take') && invoiceCanPay($invoice, $state);
@@ -179,9 +169,7 @@ echo agentBannersHtml($client_id);
                 <span><?= rekovT('Invoice') ?> <?= escapeHtml($number) ?></span>
                 <span class="fs-6"><?= invoiceStatusBadge($status) ?></span>
                 <span class="fs-6"><?= invoiceDuePill($state) ?></span>
-                <?php if (empty($invoice['invoice_jcflow_document_id'])) { ?>
-                    <span class="badge text-bg-warning" title="<?= escapeHtml(rekovT('This is Rekov Ops numbering. JCFlow assigns the official DIAN prefix and number when the electronic document is issued.')) ?>"><?= escapeHtml(rekovT('Internal reference · not a DIAN number')) ?></span>
-                <?php } ?>
+                <span class="badge text-bg-secondary" title="Documento interno para gestión comercial y de cobro">Referencia interna</span>
             </h1>
             <div class="text-body-secondary small d-flex flex-wrap column-gap-3 row-gap-1">
                 <span><i class="fas fa-fw fa-building me-1"></i><a class="text-reset" href="invoices.php?client_id=<?= $client_id ?>"><?= escapeHtml($invoice['client_name']) ?></a></span>
@@ -209,78 +197,50 @@ echo agentBannersHtml($client_id);
             </div>
         </div>
 
-        <?php if (!empty($invoice['invoice_jcflow_document_id'])) { ?>
-            <div class="alert alert-info py-2 mb-0 mt-3">
-                <div class="fw-semibold"><i class="fas fa-file-invoice me-2"></i><?= escapeHtml(rekovT('JCFlow electronic document')) ?></div>
-                <div class="small mt-1">
-                    <?= escapeHtml(($invoice['invoice_jcflow_prefix'] ?? '') . ' ' . ($invoice['invoice_jcflow_number'] ?? '')) ?>
-                    · <?= escapeHtml(rekovT(billingJcflowStateLabel($invoice['invoice_jcflow_state_code'] ?? 0))) ?>
-                    <?php if (!empty($invoice['invoice_jcflow_status'])) { ?> · <?= escapeHtml($invoice['invoice_jcflow_status']) ?><?php } ?>
-                    · <?= escapeHtml(rekovT(($invoice['invoice_jcflow_environment'] ?? '') === 'production' ? 'Production' : 'Test')) ?>
-                    <?php if (!empty($invoice['invoice_jcflow_fiscal_scheme']) && !empty($invoice['invoice_jcflow_fiscal_id'])) { ?>
-                        · <?= escapeHtml($invoice['invoice_jcflow_fiscal_scheme']) ?>: <span class="font-monospace"><?= escapeHtml($invoice['invoice_jcflow_fiscal_id']) ?></span>
-                    <?php } ?>
-                    <?php if (!empty($invoice['invoice_jcflow_qr_url']) && filter_var($invoice['invoice_jcflow_qr_url'], FILTER_VALIDATE_URL) && in_array(parse_url($invoice['invoice_jcflow_qr_url'], PHP_URL_HOST), ['catalogo-vpfe.dian.gov.co', 'catalogo-vpfe-hab.dian.gov.co'], true)) { ?>
-                        · <a href="<?= escapeHtml($invoice['invoice_jcflow_qr_url']) ?>" target="_blank" rel="noopener noreferrer"><?= escapeHtml(rekovT('Consultar en DIAN')) ?></a>
-                    <?php } ?>
-                </div>
-                <?php if (!empty($invoice['invoice_jcflow_pdf_file_id']) || !empty($invoice['invoice_jcflow_xml_file_id'])) { ?>
-                    <div class="d-flex flex-wrap gap-2 mt-2">
-                        <?php if (!empty($invoice['invoice_jcflow_pdf_file_id'])) { ?>
-                            <a class="btn btn-sm btn-outline-primary" href="file.php?file_id=<?= intval($invoice['invoice_jcflow_pdf_file_id']) ?>&amp;action=view" target="_blank" rel="noopener"><?= escapeHtml(rekovT('Open JCFlow PDF')) ?></a>
-                        <?php } ?>
-                        <?php if (!empty($invoice['invoice_jcflow_xml_file_id'])) { ?>
-                            <a class="btn btn-sm btn-outline-secondary" href="file.php?file_id=<?= intval($invoice['invoice_jcflow_xml_file_id']) ?>"><?= escapeHtml(rekovT('Download JCFlow XML')) ?></a>
-                        <?php } ?>
+        <section class="card mt-3" id="external-fiscal-documents">
+            <div class="card-header d-flex align-items-center gap-2">
+                <h2 class="h6 mb-0 me-auto"><i class="fas fa-file-invoice me-2 text-secondary"></i>Documentos fiscales externos</h2>
+                <?php if ($can_edit) { ?><button type="button" class="btn btn-sm btn-primary ajax-modal" data-modal-size="xl" data-modal-url="modals/invoice/external_fiscal_document.php?invoice_id=<?= $invoice_id ?>"><i class="fas fa-plus me-1"></i>Registrar documento</button><?php } ?>
+            </div>
+            <div class="card-body py-2">
+                <p class="small text-body-secondary mb-2">Registro manual de documentos emitidos externamente. Los datos y adjuntos no se validan automáticamente ante la DIAN.</p>
+                <?php if (!$external_fiscal_documents) { ?><div class="small text-body-secondary">Aún no hay documentos externos asociados.</div><?php } ?>
+                <?php foreach ($external_fiscal_documents as $external_doc) {
+                    $external_doc_id = intval($external_doc['external_fiscal_document_id']);
+                    $external_kind = ['invoice' => 'Factura externa', 'credit_note' => 'Nota crédito', 'debit_note' => 'Nota débito'][$external_doc['document_kind']] ?? 'Documento externo';
+                    $external_number = trim((string) ($external_doc['fiscal_prefix'] ?? '') . ' ' . (string) $external_doc['fiscal_number']);
+                    $external_files = [
+                        'pdf_file_id' => ['PDF', ['pdf']],
+                        'xml_file_id' => ['XML', ['xml']],
+                        'validation_file_id' => ['Soporte adjunto', ['pdf','xml','json']],
+                    ]; ?>
+                    <div class="border-top py-2">
+                        <div class="d-flex flex-wrap gap-2 align-items-start">
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="fw-semibold"><?= escapeHtml($external_kind) ?> · <?= escapeHtml($external_number) ?></div>
+                                <div class="small text-body-secondary"><?= escapeHtml($external_doc['provider_name']) ?> · <?= escapeHtml($external_doc['currency_code']) ?> <?= escapeHtml(number_format((float) $external_doc['total_amount'], 2, ',', '.')) ?> · emisión <?= escapeHtml(formatDate($external_doc['issue_date'])) ?> · estado registrado: <?= escapeHtml($external_doc['external_status']) ?></div>
+                                <?php if (!empty($external_doc['cufe'])) { ?><div class="small text-body-secondary font-monospace text-break">CUFE: <?= escapeHtml($external_doc['cufe']) ?></div><?php } ?>
+                                <?php if ($external_doc['document_kind'] !== 'invoice' && intval($external_doc['related_external_document_id'])) { ?><div class="small text-body-secondary">Relacionado con el documento externo #<?= intval($external_doc['related_external_document_id']) ?></div><?php } ?>
+                                <?php if (trim((string) ($external_doc['notes'] ?? '')) !== '') { ?><div class="small mt-1"><?= nl2br(escapeHtml($external_doc['notes'])) ?></div><?php } ?>
+                            </div>
+                            <?php if ($can_edit) { ?><button type="button" class="btn btn-sm btn-outline-secondary ajax-modal" data-modal-size="xl" data-modal-url="modals/invoice/external_fiscal_document.php?invoice_id=<?= $invoice_id ?>&amp;document_id=<?= $external_doc_id ?>">Editar</button><?php } ?>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <?php foreach ($external_files as $field => [$file_label, $extensions]) {
+                                $file_id = intval($external_doc[$field] ?? 0);
+                                if (!$file_id || !externalFiscalFileOwnedByClient($file_id, $client_id, $extensions)) continue;
+                                $file_row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT file_name FROM files WHERE file_id = $file_id AND file_client_id = $client_id AND file_archived_at IS NULL LIMIT 1"));
+                                if (!$file_row) continue; ?>
+                                <a class="btn btn-sm btn-outline-secondary" href="file.php?file_id=<?= $file_id ?>"><i class="fas fa-paperclip me-1"></i><?= escapeHtml($file_label) ?> · <?= escapeHtml($file_row['file_name']) ?></a>
+                            <?php } ?>
+                        </div>
                     </div>
                 <?php } ?>
             </div>
-        <?php } elseif ($jcflow_locked) { ?>
-            <div class="alert alert-warning py-2 mb-0 mt-3">
-                <?= escapeHtml(rekovT('This invoice is locked because its JCFlow submission is being checked.')) ?>
-            </div>
-        <?php } ?>
-
-        <?php if ($jcflow_notes) { ?>
-            <div class="card mt-3">
-                <div class="card-header fw-semibold"><i class="fas fa-file-circle-exclamation me-2"></i><?= escapeHtml(rekovT('JCFlow adjustment documents')) ?></div>
-                <div class="list-group list-group-flush">
-                    <?php foreach ($jcflow_notes as $jcflow_note) {
-                        $note_label = intval($jcflow_note['document_type']) === 4 ? rekovT('Credit note') : rekovT('Debit note');
-                        $note_number = trim((string) ($jcflow_note['prefix'] ?? '') . ' ' . (string) ($jcflow_note['number'] ?? ''));
-                        $note_qr = (string) ($jcflow_note['qr_url'] ?? '');
-                        $note_qr_host = parse_url($note_qr, PHP_URL_HOST);
-                    ?>
-                        <div class="list-group-item">
-                            <div class="d-flex flex-wrap justify-content-between gap-2">
-                                <div>
-                                    <div class="fw-semibold"><?= escapeHtml($note_label) ?><?= $note_number !== '' ? ' · ' . escapeHtml($note_number) : '' ?></div>
-                                    <div class="small text-body-secondary">
-                                        <?= escapeHtml($jcflow_note['fiscal_status'] ?? '') ?>
-                                        · <?= escapeHtml(rekovT(($jcflow_note['environment'] ?? '') === 'production' ? 'Production DIAN' : 'Test')) ?>
-                                        <?php if (!empty($jcflow_note['fiscal_id'])) { ?> · <?= escapeHtml($jcflow_note['fiscal_scheme'] ?: 'CUDE') ?>: <code class="user-select-all"><?= escapeHtml($jcflow_note['fiscal_id']) ?></code><?php } ?>
-                                    </div>
-                                    <?php if (!empty($jcflow_note['reason'])) { ?><div class="small mt-1"><?= escapeHtml($jcflow_note['reason']) ?></div><?php } ?>
-                                </div>
-                                <div class="d-flex align-items-start flex-wrap gap-2">
-                                    <?php if (!empty($jcflow_note['pdf_file_id'])) { ?><a class="btn btn-sm btn-outline-primary" href="file.php?file_id=<?= intval($jcflow_note['pdf_file_id']) ?>&amp;action=view" target="_blank" rel="noopener"><?= escapeHtml(rekovT('Open JCFlow PDF')) ?></a><?php } ?>
-                                    <?php if (!empty($jcflow_note['xml_file_id'])) { ?><a class="btn btn-sm btn-outline-secondary" href="file.php?file_id=<?= intval($jcflow_note['xml_file_id']) ?>"><?= escapeHtml(rekovT('Download JCFlow XML')) ?></a><?php } ?>
-                                    <?php if ($note_qr !== '' && filter_var($note_qr, FILTER_VALIDATE_URL) && in_array($note_qr_host, ['catalogo-vpfe.dian.gov.co', 'catalogo-vpfe-hab.dian.gov.co'], true)) { ?><a class="btn btn-sm btn-outline-success" href="<?= escapeHtml($note_qr) ?>" target="_blank" rel="noopener noreferrer"><?= escapeHtml(rekovT('Consultar en DIAN')) ?></a><?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php } ?>
-                </div>
-            </div>
-        <?php } ?>
+        </section>
 
         <div class="d-flex flex-wrap gap-2">
-            <?php if ($can_edit && $status === 'Draft' && empty($invoice['invoice_jcflow_document_id']) && !empty($session_is_admin)) { ?>
-                <a class="btn btn-outline-danger" href="/admin/jcflow.php?invoice_id=<?= $invoice_id ?>">
-                    <i class="fas fa-file-invoice me-2"></i><?= rekovT('Emit fiscal invoice through JCFlow') ?>
-                </a>
-            <?php } ?>
-            <?php if ($can_edit && $status === 'Draft' && !billingUsesJcflowForFiscalInvoices()) { ?>
+            <?php if ($can_edit && $status === 'Draft') { ?>
                 <div class="btn-group">
                     <?php if ($mail_ready) { ?>
                         <button type="button" class="btn btn-primary ajax-modal" data-modal-size="lg" data-modal-url="modals/invoice/invoice_email.php?invoice_id=<?= $invoice_id ?>">
@@ -320,7 +280,7 @@ echo agentBannersHtml($client_id);
                 </div>
             <?php } ?>
 
-            <?php if ($can_edit && !billingUsesJcflowForFiscalInvoices() && $status !== 'Draft' && $mail_ready && in_array($status, invoiceOpenStatuses(), true)) { ?>
+            <?php if ($can_edit && $status !== 'Draft' && $mail_ready && in_array($status, invoiceOpenStatuses(), true)) { ?>
                 <button type="button" class="btn btn-outline-primary ajax-modal" data-modal-size="lg" data-modal-url="modals/invoice/invoice_email.php?invoice_id=<?= $invoice_id ?>">
                     <i class="fas fa-paper-plane me-2"></i><?= escapeHtml(rekovT('Send Again')) ?>
                 </button>
@@ -366,7 +326,7 @@ echo agentBannersHtml($client_id);
                         </a>
                     <?php } ?>
                     <?php if ($can_edit) { ?>
-                        <?php if (!billingUsesJcflowForFiscalInvoices() && $status !== 'Draft' && $mail_ready && !in_array($status, invoiceOpenStatuses(), true)) { ?>
+                        <?php if ($status !== 'Draft' && $mail_ready && !in_array($status, invoiceOpenStatuses(), true)) { ?>
                             <a class="dropdown-item ajax-modal" href="#" data-modal-size="lg" data-modal-url="modals/invoice/invoice_email.php?invoice_id=<?= $invoice_id ?>">
                                 <i class="fas fa-fw fa-paper-plane text-secondary me-2"></i><?= escapeHtml(rekovT('Send Again')) ?><span class="text-body-secondary">...</span>
                             </a>
@@ -528,7 +488,7 @@ echo agentBannersHtml($client_id);
             <?php } ?>
         </div>
 
-        <?php if (($invoice['invoice_currency_code'] ?? '') === 'COP' && !empty($invoice['invoice_jcflow_document_id'])) { ?>
+        <?php if (($invoice['invoice_currency_code'] ?? '') === 'COP') { ?>
             <div class="card mb-3">
                 <div class="card-header d-flex align-items-center">
                     <h3 class="card-title mb-0 me-auto"><i class="fas fa-fw fa-file-invoice-dollar text-secondary me-2"></i><?= escapeHtml(rekovT('Customer withholdings')) ?>
@@ -536,7 +496,7 @@ echo agentBannersHtml($client_id);
                     <?php if ($withholding_files) { ?><a class="btn btn-sm btn-outline-secondary" href="files.php?client_id=<?= $client_id ?>"><i class="fas fa-folder-open me-1"></i><?= escapeHtml(rekovT('Client files')) ?></a><?php } ?>
                 </div>
                 <div class="card-body small">
-                    <p class="mb-2"><?= escapeHtml(rekovT('Record the amount and details shown on the client certificate. This is not cash and is never sent as an undocumented JCFlow invoice field.')) ?></p>
+                    <p class="mb-2">Registra manualmente la retención informada y el soporte recibido. No se consulta ni transmite a un proveedor fiscal.</p>
                     <div class="d-flex justify-content-between mb-2"><span><?= escapeHtml(rekovT('Verified and applied to balance')) ?></span><strong><?= $money($state['withheld']) ?></strong></div>
                     <?php if ($withholding_rows) { ?>
                         <div class="list-group list-group-flush mb-3">

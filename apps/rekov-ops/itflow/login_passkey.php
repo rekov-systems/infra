@@ -10,7 +10,7 @@
  * Failures count towards the same lockout as passwords.
  */
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 function passkeyEndpointRefuse($status, $message) {

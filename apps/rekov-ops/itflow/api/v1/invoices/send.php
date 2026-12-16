@@ -61,16 +61,11 @@ if ($invoice) {
 
     // The invoice, or a reminder of what is still owed - with the note and the PDF
     $kind = ($_POST['kind'] ?? '') === 'reminder' ? 'reminder' : 'invoice';
-    if ($kind !== 'reminder' && (billingUsesJcflowForFiscalInvoices() || billingFiscalLocked('invoice', $invoice))) {
-        http_response_code(409);
-        echo json_encode(['success' => 'False', 'message' => 'Send the fiscal invoice through JCFlow. Rekov Ops keeps this as an internal draft until JCFlow issues it.']);
-        exit();
-    }
     $note = trim(mb_substr((string) ($_POST['note'] ?? ''), 0, 2000));
     $attach_pdf = array_key_exists('attach_pdf', $_POST) ? !empty($_POST['attach_pdf']) : billingReminderRules()['attach_pdf'];
     [$subject, $email] = billingInvoiceEmail($invoice, ['kind' => $kind, 'note' => $note]);
     $attach = [];
-    if (!billingUsesJcflowForFiscalInvoices() && $attach_pdf && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+    if ($attach_pdf && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
         $attach[] = $file;
     }
     $sent = billingEmailQueue($recipients, $subject, $email, ['attach' => $attach, 'about' => 'invoice:' . intval($invoice['invoice_id'])]);

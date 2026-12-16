@@ -89,7 +89,20 @@
         'What is ticked comes to more than the statement': 'El total marcado supera el del extracto.',
         'That tick was not saved - try again.': 'No se guardó el movimiento. Inténtalo de nuevo.',
         'It could not be saved - reload the page and try again.': 'No se pudo guardar. Recarga la página e inténtalo de nuevo.',
-        "It couldn't be saved - reload the page and try again.": 'No se pudo guardar. Recarga la página e inténtalo de nuevo.'
+        "It couldn't be saved - reload the page and try again.": 'No se pudo guardar. Recarga la página e inténtalo de nuevo.',
+        'That passkey is already added here.': 'Esa llave de acceso ya está agregada en este dispositivo.',
+        'This browser or device can\'t make a passkey that ITFlow can use.': 'Este navegador o dispositivo no puede crear una llave de acceso compatible con Rekov Ops.',
+        'No passkey was used - it was cancelled or timed out, or there isn\'t one for this address on this device.': 'No se usó ninguna llave de acceso: se canceló, venció el tiempo o no hay una configurada para esta dirección en el dispositivo.',
+        'The passkey didn\'t work - try again.': 'La llave de acceso no funcionó. Inténtalo de nuevo.',
+        'That passkey didn\'t sign you in.': 'La llave de acceso no pudo iniciar tu sesión.',
+        'That passkey isn\'t set up here - sign in with your email and password, then add it in your account.': 'Esa llave de acceso no está configurada aquí. Inicia sesión con tu correo y contraseña; luego agrégala desde tu cuenta.',
+        'That passkey didn\'t sign you in - try again, or sign in with your email and password.': 'La llave de acceso no pudo iniciar tu sesión. Inténtalo de nuevo o usa tu correo y contraseña.',
+        'That took too long - try again.': 'La operación tardó demasiado. Inténtalo de nuevo.',
+        'ITFlow is not set up yet.': 'Rekov Ops aún no está configurado.',
+        'Sign in over HTTPS.': 'Inicia sesión mediante HTTPS.',
+        'Not here.': 'Esta solicitud no es válida.',
+        'Passkeys are turned off - sign in with your email and password.': 'Las llaves de acceso están desactivadas. Inicia sesión con tu correo y contraseña.',
+        'Too many failed sign-ins from here - try again later.': 'Hubo demasiados intentos fallidos desde esta conexión. Inténtalo más tarde.'
     };
     var attributes = ['placeholder', 'title', 'aria-label', 'data-confirm-title', 'data-confirm-text', 'data-confirm-button'];
     var excludedClasses = ['user-content', 'message-content', 'email-content', 'ticket-details', 'markdown-body', 'tox-edit-area'];
@@ -99,6 +112,10 @@
         var value = String(text == null ? '' : text);
         if (!spanish()) return value;
         if (Object.prototype.hasOwnProperty.call(labels, value)) return labels[value];
+        var passkeyAddress = value.match(/^Passkeys work at (.+) - open ITFlow there and try again\.$/);
+        if (passkeyAddress) return 'Las llaves de acceso funcionan en ' + passkeyAddress[1] + '. Abre Rekov Ops allí e inténtalo de nuevo.';
+        var passkeyHttp = value.match(/^That didn't work \((\d+)\) - try again\.$/);
+        if (passkeyHttp) return 'La operación falló (código ' + passkeyHttp[1] + '). Inténtalo de nuevo.';
         var pricing = value.match(/^Makes (.+) each - (.+)$/);
         if (pricing) {
             var markup = pricing[2].match(/^([0-9]+(?:\.[0-9]+)?)% markup$/);

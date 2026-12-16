@@ -118,7 +118,7 @@ $month_change = $stats['last_to_date'] > 0 ? round(($stats['month'] - $stats['la
             <div class="itflow-billing-stat-note">
                 <?php if ($month_change !== null) { ?>
                     <span class="<?= $month_change > 0 ? 'text-danger-emphasis' : 'text-success-emphasis' ?>"><i class="fas fa-arrow-<?= $month_change > 0 ? 'up' : 'down' ?> me-1"></i><?= abs($month_change) ?>%</span>
-                    on the same days of <?= date('F', strtotime($stats['last_start'])) ?>
+                    <?= escapeHtml(rekovT('on the same days of')) ?> <?= date('F', strtotime($stats['last_start'])) ?>
                 <?php } else { ?>
                     <?= $stat_money($stats['last_month']) ?> in <?= date('F', strtotime($stats['last_start'])) ?>
                 <?php } ?>

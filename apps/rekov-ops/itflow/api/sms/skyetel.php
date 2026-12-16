@@ -13,7 +13,7 @@ require_once __DIR__ . '/../../functions.php';
 require_once __DIR__ . '/../../includes/inc_set_timezone.php';
 require_once __DIR__ . '/../../includes/load_global_settings.php';
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 $sms_api_reply = function (int $status, array $answer) {

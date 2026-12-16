@@ -80,7 +80,7 @@ if ($localization_done) {
                 <p class="small text-body-secondary mb-2" data-finish-get-started>Get started opens and walks you through the rest, a step at a time. Any of it can be skipped for now - the dashboard shows what is left, and it is in Admin whenever you want it.</p>
                 <ol class="itflow-setup-next list-unstyled mb-4">
                     <li data-finish-cron>
-                        <strong>Cron</strong> - ITFlow needs one crontab entry, for the user that owns its files. The install script adds it for you; by hand, it is:
+                        <strong><?= escapeHtml(rekovT('Cron')) ?></strong> - ITFlow needs one crontab entry, for the user that owns its files. The install script adds it for you; by hand, it is:
                         <?= $copy_field('setupCron', "* * * * * php " . dirname(__DIR__, 2) . "/cron/cron.php >/dev/null", 'Crontab entry') ?>
                         <span class="d-block small text-body-secondary mt-1">On a hosting control panel such as Jabali, HestiaCP or cPanel, add it as a cron job that runs every minute. Jobs start as soon as it runs.</span>
                     </li>

@@ -106,7 +106,7 @@ if (isset($_POST['network_set_notes'])) {
     logAudit("Network", "Edit", "$session_name updated the notes of network " . escapeSql($row['network_name']), $client_id, intval($row['network_id']));
 
     if (!empty($_POST['ajax'])) {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok' => true]);
         exit;
     }

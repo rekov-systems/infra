@@ -55,6 +55,8 @@ function importKinds() {
                 'client_abbreviation' => $f('Abbreviation', ['Short Name'], ['about' => 'Up to 6 letters - made from the name when left empty']),
                 'client_currency_code' => $f('Currency', ['Currency Code'], ['about' => 'A 3-letter code, like USD - yours when left empty']),
                 'client_tax_id_number' => $f('Tax ID', ['Tax Number', 'VAT Number', 'EIN']),
+                'client_tax_id_type' => $f('Tax ID Type', ['VAT Type', 'EIN Type', 'Tax Number Type']),
+                'client_tax_id_jurisdiction' => $f('Tax ID Jurisdiction', ['Tax Country', 'Tax Registration Country'], ['about' => 'Two-letter country code, such as CO, US, or GB']),
                 'client_tax_rate' => $f('Tax Rate', [], ['about' => 'One of your tax rates, by name']),
                 'client_tax_exempt' => $f('Tax Exempt', ['Exempt'], ['about' => $yes]),
                 'client_tax_exempt_number' => $f('Exemption Certificate', ['Exemption Number', 'Certificate']),
@@ -79,7 +81,7 @@ function importKinds() {
             ],
             'legacy' => ['client_name', 'client_type', 'client_referral', 'client_website', 'location_name', 'location_phone', 'location_address', 'location_city',
                 'location_state', 'location_zip', 'location_country', 'contact_name', 'contact_title', 'contact_phone', 'contact_extension', 'contact_mobile',
-                'contact_email', 'hourly_rate', 'client_currency_code', 'payment_terms', 'client_tax_id_number', 'client_abbreviation'],
+                'contact_email', 'hourly_rate', 'client_currency_code', 'payment_terms', 'client_tax_id_number', 'client_tax_id_type', 'client_tax_id_jurisdiction', 'client_abbreviation'],
             'name' => 'client_name',
             'key' => ['client_name'],
             'find' => function (array $row) {
@@ -308,6 +310,13 @@ function importKinds() {
             'about' => 'Each row is a vendor, found by its name. Imported from a client\'s vendors they are the client\'s; from your own vendors, yours.',
             'fields' => [
                 'name' => $f('Name', ['Vendor', 'Vendor Name', 'Company'], ['required' => true, 'example' => 'Comcast Business']),
+                'legal_name' => $f('Legal Name', ['Registered Name', 'Razón Social']),
+                'trade_name' => $f('Trade Name', ['Commercial Name', 'Nombre Comercial']),
+                'address' => $f('Registered Address', ['Address', 'Dirección']),
+                'city' => $f('City', ['Ciudad']),
+                'state' => $f('State / Province', ['State', 'Province', 'Departamento']),
+                'zip' => $f('Postal Code', ['ZIP', 'Postcode', 'Código Postal']),
+                'country' => $f('Country', ['País']),
                 'description' => $f('Description', [], ['example' => 'Internet at the main office']),
                 'phone' => $f('Support Phone', ['Phone', 'Support Line'], ['example' => '+1 800-391-3000']),
                 'extension' => $f('Extension', ['Ext']),
@@ -492,6 +501,21 @@ function importClientRow(array $row, $client_id, $existing_id, $write) {
     foreach (['client_type' => 200, 'client_tax_id_number' => 255, 'client_notes' => 0] as $key => $max) {
         if (($value = $give($key)) !== null) {
             $set[] = "$key = " . importSqlText($value, $max);
+        }
+    }
+    if (($value = $give('client_tax_id_type')) !== null) $set[] = 'client_tax_id_type = ' . importSqlText($value, 100);
+    if (($value = $give('client_tax_id_jurisdiction')) !== null) {
+        $jurisdiction = strtoupper(trim($value));
+        if (preg_match('/^[A-Z]{2}$/', $jurisdiction)) {
+            $set[] = "client_tax_id_jurisdiction = '" . escapeSql($jurisdiction) . "'";
+            if ($jurisdiction !== 'CO') {
+                $set[] = "client_dian_document_type = ''";
+                $set[] = 'client_tax_id_check_digit = NULL';
+                $set[] = "client_dian_organization_type = ''";
+                $set[] = "client_dian_municipality_code = ''";
+            }
+        } else {
+            $notes[] = importLeftNote('Tax ID Jurisdiction', $value, 'is not a two-letter country code', $up);
         }
     }
     if (($value = $give('client_referral')) !== null) {
@@ -1121,14 +1145,14 @@ function importVendorRow(array $row, $client_id, $existing_id, $write) {
     // Updating, what the file leaves out is what the vendor has
     $post = [];
     if ($up) {
-        $keys = ['name', 'description', 'account_number', 'code', 'contact_name', 'contact_phone_country_code', 'contact_phone', 'contact_email', 'phone_country_code',
+        $keys = ['name', 'legal_name', 'trade_name', 'address', 'city', 'state', 'zip', 'country', 'description', 'account_number', 'code', 'contact_name', 'contact_phone_country_code', 'contact_phone', 'contact_email', 'phone_country_code',
             'phone', 'extension', 'email', 'website', 'status_page', 'portal', 'hours', 'sla', 'notes', 'favorite', 'template_id'];
         $current = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT vendor_" . implode(', vendor_', $keys) . " FROM vendors WHERE vendor_id = $existing_id"));
         foreach ($keys as $key) {
             $post[$key === 'template_id' ? 'vendor_template_id' : $key] = (string) $current["vendor_$key"];
         }
     }
-    $post = importPostFields($row, ['description', 'extension', 'website', 'status_page', 'portal', 'hours', 'sla', 'account_number', 'code', 'contact_name', 'notes'], $up, $post);
+    $post = importPostFields($row, ['legal_name', 'trade_name', 'address', 'city', 'state', 'zip', 'country', 'description', 'extension', 'website', 'status_page', 'portal', 'hours', 'sla', 'account_number', 'code', 'contact_name', 'notes'], $up, $post);
     if (($row['name'] ?? '') !== '') {
         $post['name'] = $row['name'];
     }

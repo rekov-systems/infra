@@ -582,7 +582,7 @@ $money_format = function ($amount) use ($currency_format, $client_currency_code,
                         <span class="small text-body-secondary"><?= escapeHtml(rekovT('Paid this year')) ?></span>
                         <span class="itflow-dash-money-value"><?= $money_format($money['paid_ytd']) ?></span>
                         <?php if ($money['paid_change'] !== null) { ?>
-                            <span class="small"><span class="fw-semibold <?= $money['paid_change'] >= 0 ? 'text-success-emphasis' : 'text-danger-emphasis' ?>"><i class="fas fa-arrow-<?= $money['paid_change'] >= 0 ? 'up' : 'down' ?> me-1" aria-hidden="true"></i><?= abs($money['paid_change']) ?>%</span> <span class="text-body-tertiary">vs last year</span></span>
+                            <span class="small"><span class="fw-semibold <?= $money['paid_change'] >= 0 ? 'text-success-emphasis' : 'text-danger-emphasis' ?>"><i class="fas fa-arrow-<?= $money['paid_change'] >= 0 ? 'up' : 'down' ?> me-1" aria-hidden="true"></i><?= abs($money['paid_change']) ?>%</span> <span class="text-body-tertiary"><?= escapeHtml(rekovT('vs last year')) ?></span></span>
                         <?php } else { ?>
                             <span class="small text-body-tertiary"><?= escapeHtml(rekovT('Nothing last year to compare')) ?></span>
                         <?php } ?>
@@ -634,7 +634,7 @@ $money_format = function ($amount) use ($currency_format, $client_currency_code,
                         ?>
                         <span class="small text-body-secondary"><?= escapeHtml(rekovT('Terms')) ?></span>
                         <span class="itflow-dash-money-value"><?= $money_format($overview_rate['rate']) ?><span class="fs-6 fw-normal text-body-secondary">/hr</span></span>
-                        <span class="small text-body-tertiary"><?= $overview_net ? "Net $overview_net" : 'Due on receipt' ?><?= $overview_after !== null ? ', ' . $money_format($overview_after) . '/hr after hours' : '' ?><?= $client_tax_id_number ? ", tax ID $client_tax_id_number" : '' ?></span>
+                        <span class="small text-body-tertiary"><?= $overview_net ? "Net $overview_net" : 'Due on receipt' ?><?= $overview_after !== null ? ', ' . $money_format($overview_after) . '/hr after hours' : '' ?><?= $client_tax_id_display ? ', ' . $client_tax_id_display : '' ?></span>
                         <?php if ($overview_from !== '') { ?>
                             <span class="small text-body-tertiary text-truncate" data-overview-terms-contract title="While it is in force, the contract's rates and net terms apply - the defaults for what it leaves empty"><i class="fas fa-file-contract me-1" aria-hidden="true"></i><?= escapeHtml(rekovT('From')) ?> <?= escapeHtml($overview_from) ?></span>
                         <?php } else { ?>

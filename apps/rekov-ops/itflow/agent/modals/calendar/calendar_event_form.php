@@ -89,7 +89,7 @@ $form_agents = calendarEventAgentChoices($form_attendees['agents']);
     <div class="tab-pane fade show active" id="eventFormWhen">
         <div class="form-check form-switch mb-2">
             <input type="checkbox" class="form-check-input" id="event_form_all_day" name="all_day" value="1" <?= $form_all_day ? 'checked' : '' ?>>
-            <label class="form-check-label" for="event_form_all_day">All day</label>
+            <label class="form-check-label" for="event_form_all_day"><?= escapeHtml(rekovT('All day')) ?></label>
         </div>
         <div class="row g-2">
             <div class="col-6 col-md-3">
@@ -100,7 +100,7 @@ $form_agents = calendarEventAgentChoices($form_attendees['agents']);
                 </div>
             </div>
             <div class="col-6 col-md-3<?= $form_all_day ? ' d-none' : '' ?> event_form_time_fields">
-                <label class="form-label small text-body-secondary mb-1" for="event_form_start_time">at</label>
+                <label class="form-label small text-body-secondary mb-1" for="event_form_start_time"><?= escapeHtml(rekovT('at')) ?></label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fas fa-fw fa-clock"></i></span>
                     <input type="time" class="form-control event-start-time" id="event_form_start_time" name="start_time" value="<?= date('H:i', $form_start_ts) ?>"<?= $form_all_day ? '' : ' required' ?>>
@@ -114,7 +114,7 @@ $form_agents = calendarEventAgentChoices($form_attendees['agents']);
                 </div>
             </div>
             <div class="col-6 col-md-3<?= $form_all_day ? ' d-none' : '' ?> event_form_time_fields">
-                <label class="form-label small text-body-secondary mb-1" for="event_form_end_time">at</label>
+                <label class="form-label small text-body-secondary mb-1" for="event_form_end_time"><?= escapeHtml(rekovT('at')) ?></label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fas fa-fw fa-clock"></i></span>
                     <input type="time" class="form-control" id="event_form_end_time" name="end_time" value="<?= date('H:i', $form_end_ts) ?>"<?= $form_all_day ? '' : ' required' ?>>

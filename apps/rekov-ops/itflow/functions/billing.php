@@ -77,56 +77,6 @@ function billingNumber($type, $row) {
     return (string) ($row["{$t['col']}_prefix"] ?? '') . (string) ($row["{$t['col']}_number"] ?? '');
 }
 
-/** A JCFlow submission is immutable even while DIAN is still processing it. */
-function billingFiscalLocked($type, $row) {
-    return $type === 'invoice' && $row && (
-        !empty($row['invoice_jcflow_document_id']) || trim((string) ($row['invoice_jcflow_status'] ?? '')) !== ''
-    );
-}
-
-/** Rekov Ops sends fiscal invoices through JCFlow, not as ITFlow's internal PDF. */
-function billingUsesJcflowForFiscalInvoices() {
-    return (string) (getenv('REKOV_OPS_MANAGED') ?: '') === '1';
-}
-
-/** Tell staff why an internal draft cannot be sent as the customer's fiscal invoice. */
-function billingRejectInternalInvoiceDelivery($invoice_id) {
-    if (!billingUsesJcflowForFiscalInvoices()) {
-        return false;
-    }
-    flashAlert(escapeHtml(rekovT('Send the fiscal invoice through JCFlow. Rekov Ops keeps this as an internal draft until JCFlow issues it.')), 'error');
-    redirect('invoice.php?invoice_id=' . intval($invoice_id));
-    return true;
-}
-
-/** JCFlow's documented DIAN lifecycle, kept separate from the commercial invoice status. */
-function billingJcflowStateLabel($state_code) {
-    $labels = [
-        1 => 'JCFlow draft', 2 => 'Accepted by DIAN', 3 => 'Queued at JCFlow',
-        4 => 'Rejected by DIAN', 5 => 'Waiting for DIAN', 6 => 'JCFlow dead letter',
-    ];
-    return $labels[intval($state_code)] ?? 'Unknown JCFlow status';
-}
-
-function billingFiscalLockedById($invoice_id) {
-    global $mysqli;
-    $invoice_id = intval($invoice_id);
-    if (!$invoice_id) {
-        return false;
-    }
-    $row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_jcflow_document_id, invoice_jcflow_status FROM invoices WHERE invoice_id = $invoice_id LIMIT 1"));
-    return billingFiscalLocked('invoice', $row ?: null);
-}
-
-function billingRejectFiscalMutation($invoice_id) {
-    if (!billingFiscalLockedById($invoice_id)) {
-        return false;
-    }
-    flashAlert(escapeHtml(rekovT('This invoice is locked because it has a JCFlow fiscal submission.')), 'error');
-    redirect('invoice.php?invoice_id=' . intval($invoice_id));
-    return true;
-}
-
 /**
  * One document by id, with its client - raw, or null. $scoped limits it to
  * the clients this agent may open; the guest pages pass false and check the
@@ -367,8 +317,7 @@ function billingCanEditItems($type, $row) {
         return false;
     }
     if ($type === 'invoice') {
-        return !billingFiscalLocked($type, $row)
-            && !in_array($row['invoice_status'], ['Paid', 'Cancelled', 'Non-Billable'], true);
+        return !in_array($row['invoice_status'], ['Paid', 'Cancelled', 'Non-Billable'], true);
     }
     if ($type === 'quote') {
         return !in_array($row['quote_status'], ['Accepted', 'Declined', 'Invoiced'], true);
@@ -474,6 +423,37 @@ function billingItemSave($type, $doc_id, array $in, $item_id = 0, &$error = '') 
         $seat_set .= quotePricingSetSql($in, !$item_id, $product_id);
     }
 
+    if ($type === 'invoice' || $type === 'quote') {
+        $doc_table = $type === 'invoice' ? 'invoices' : 'quotes';
+        $doc_column = $type === 'invoice' ? 'invoice' : 'quote';
+        $doc = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT {$doc_column}_discount_amount FROM $doc_table WHERE {$doc_column}_id = $doc_id"));
+        $candidate_items = [];
+        foreach (billingItems($type, $doc_id) as $line) {
+            if (intval($line['item_id']) === $item_id && $item_id) {
+                $line = array_merge($line, [
+                    'item_name' => $name, 'item_frequency' => $frequency ?? ($line['item_frequency'] ?? ''),
+                    'item_quantity' => $quantity, 'item_price' => $price, 'item_subtotal' => $subtotal,
+                    'item_tax' => $tax_amount, 'item_total' => $total,
+                ]);
+            }
+            $candidate_items[] = $line;
+        }
+        if (!$item_id) {
+            $candidate_items[] = [
+                'item_name' => $name, 'item_frequency' => $frequency ?? '', 'item_quantity' => $quantity,
+                'item_price' => $price, 'item_subtotal' => $subtotal, 'item_tax' => $tax_amount, 'item_total' => $total,
+            ];
+        }
+        $commercial_error = '';
+        $valid = $type === 'invoice'
+            ? billingInvoiceCommercialAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $commercial_error)
+            : billingQuoteDraftAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $commercial_error);
+        if (!$valid) {
+            $error = $commercial_error;
+            return null;
+        }
+    }
+
     // Stock moves only with invoices, and only for products whose stock is tracked
     $stock_change = 0;
     if ($type === 'invoice' && $product_id && intval(getFieldById('products', $product_id, 'product_track_stock')) === 1) {
@@ -511,8 +491,9 @@ function billingItemSave($type, $doc_id, array $in, $item_id = 0, &$error = '') 
 }
 
 /** Change a line's price - its amounts at its tax rate, then the document's total. False when the line isn't on it. */
-function billingItemSetPrice($type, $doc_id, $item_id, $price) {
+function billingItemSetPrice($type, $doc_id, $item_id, $price, &$error = '') {
     global $mysqli;
+    $error = '';
     $t = billingType($type);
     $doc_id = intval($doc_id);
     $item_id = intval($item_id);
@@ -528,6 +509,28 @@ function billingItemSetPrice($type, $doc_id, $item_id, $price) {
         // Its rate is gone - the rate it was charged at
         $percent = floatval($item['item_subtotal']) != 0 ? floatval($item['item_tax']) / floatval($item['item_subtotal']) * 100 : 0;
         [$subtotal, $tax, $total] = billingLineAmounts($item['item_quantity'], $price, $percent);
+    }
+    if ($type === 'invoice' || $type === 'quote') {
+        $candidate_items = billingItems($type, $doc_id);
+        foreach ($candidate_items as &$candidate) {
+            if (intval($candidate['item_id']) === $item_id) {
+                $candidate['item_price'] = $price;
+                $candidate['item_subtotal'] = $subtotal;
+                $candidate['item_tax'] = $tax;
+                $candidate['item_total'] = $total;
+                break;
+            }
+        }
+        unset($candidate);
+        $doc_column = $type === 'invoice' ? 'invoice' : 'quote';
+        $doc_table = $type === 'invoice' ? 'invoices' : 'quotes';
+        $doc = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT {$doc_column}_discount_amount FROM $doc_table WHERE {$doc_column}_id = $doc_id"));
+        $valid = $type === 'invoice'
+            ? billingInvoiceCommercialAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $error)
+            : billingQuoteDraftAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $error);
+        if (!$valid) {
+            return false;
+        }
     }
     mysqli_query($mysqli, "UPDATE {$t['items']} SET item_price = $price, item_subtotal = $subtotal, item_tax = $tax, item_total = $total WHERE item_id = $item_id");
     billingRecalc($type, $doc_id);
@@ -607,14 +610,36 @@ function billingItemSetField($type, $doc_id, $item_id, $field, $value, &$error =
 }
 
 /** Take a line off a document - a tracked product goes back on the shelf. The line, or null. */
-function billingItemDelete($type, $doc_id, $item_id) {
+function billingItemDelete($type, $doc_id, $item_id, &$error = '') {
     global $mysqli;
+    $error = '';
     $t = billingType($type);
     $doc_id = intval($doc_id);
     $item_id = intval($item_id);
     $item = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT item_name, item_quantity, item_product_id FROM {$t['items']} WHERE item_id = $item_id AND {$t['item_fk']} = $doc_id"));
     if (!$item) {
         return null;
+    }
+    if ($type === 'recurring') {
+        $pending = mysqli_query($mysqli, "SELECT contract_amendment_id FROM contract_amendments WHERE contract_amendment_recurring_item_id = $item_id AND contract_amendment_status NOT IN ('withdrawn', 'declined') AND contract_amendment_billing_applied_at IS NULL LIMIT 1");
+        if ($pending && mysqli_num_rows($pending)) {
+            $error = 'This line is linked to a signed or pending contract price change. Resolve the amendment before removing it.';
+            return null;
+        }
+    }
+    if ($type === 'invoice' || $type === 'quote') {
+        $candidate_items = array_values(array_filter(billingItems($type, $doc_id), static function ($line) use ($item_id) {
+            return intval($line['item_id']) !== $item_id;
+        }));
+        $doc_table = $type === 'invoice' ? 'invoices' : 'quotes';
+        $doc_column = $type === 'invoice' ? 'invoice' : 'quote';
+        $doc = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT {$doc_column}_discount_amount FROM $doc_table WHERE {$doc_column}_id = $doc_id"));
+        $valid = $type === 'invoice'
+            ? billingInvoiceCommercialAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $error)
+            : billingQuoteDraftAmountsCheck($candidate_items, $doc[$doc_column . '_discount_amount'] ?? 0, $error);
+        if (!$valid) {
+            return null;
+        }
     }
     if ($type === 'quote') {
         quoteImagesDeleteFor("item_id = $item_id");
@@ -786,8 +811,12 @@ function billingCompany() {
     global $mysqli;
     static $company = null;
     if ($company === null) {
-        $company = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT company_name, company_address, company_city, company_state, company_zip, company_country,
-            company_phone, company_phone_country_code, company_email, company_website, company_logo, company_tax_id, company_locale, company_currency FROM companies WHERE company_id = 1")) ?: [];
+        $company = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT company_name, company_legal_name, company_trade_name, company_judicial_address, company_address, company_city, company_state, company_zip, company_country,
+            company_phone, company_phone_country_code, company_email, company_website, company_logo, company_tax_id, company_tax_id_check_digit, company_locale, company_currency FROM companies WHERE company_id = 1")) ?: [];
+        $company['company_legal_name_display'] = trim((string) ($company['company_legal_name'] ?? '')) ?: (string) ($company['company_name'] ?? '');
+        $company['company_trade_name_display'] = trim((string) ($company['company_trade_name'] ?? ''));
+        $company['company_tax_id_display'] = trim((string) ($company['company_tax_id'] ?? ''))
+            . (($company['company_country'] ?? '') === 'Colombia' && preg_match('/^\\d$/', (string) ($company['company_tax_id_check_digit'] ?? '')) ? '-' . $company['company_tax_id_check_digit'] : '');
         $company['phone_display'] = !empty($company['company_phone']) ? formatPhoneNumber($company['company_phone'], $company['company_phone_country_code']) : '';
         $logo = basename((string) ($company['company_logo'] ?? ''));
         $company['logo_path'] = $logo !== '' && is_file(dirname(__DIR__) . "/uploads/settings/$logo") ? dirname(__DIR__) . "/uploads/settings/$logo" : '';
@@ -803,7 +832,8 @@ function billingCompany() {
 function billingBillTo($client_id) {
     global $mysqli;
     $client_id = intval($client_id);
-    $row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_name, client_tax_id_number, location_address, location_city, location_state, location_zip, location_country
+    $row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_name, client_legal_name, client_trade_name, client_tax_id_number, client_tax_id_type, client_tax_id_jurisdiction, client_tax_id_check_digit,
+            client_dian_document_type, location_address, location_city, location_state, location_zip, location_country
         FROM clients
         LEFT JOIN locations ON location_client_id = client_id AND location_primary = 1 AND location_archived_at IS NULL
         WHERE client_id = $client_id LIMIT 1")) ?: [];
@@ -811,6 +841,18 @@ function billingBillTo($client_id) {
         FROM contacts WHERE contact_client_id = $client_id AND contact_archived_at IS NULL AND (contact_billing = 1 OR contact_primary = 1)
         ORDER BY contact_billing DESC, contact_primary DESC LIMIT 1")) ?: [];
     $row['contact_name'] = $contact['contact_name'] ?? '';
+    $row['legal_name_display'] = trim((string) ($row['client_legal_name'] ?? '')) ?: (string) ($row['client_name'] ?? '');
+    $row['trade_name_display'] = trim((string) ($row['client_trade_name'] ?? ''));
+    $tax_id = trim((string) ($row['client_tax_id_number'] ?? ''));
+    if ($tax_id !== '' && (string) ($row['client_dian_document_type'] ?? '') === '31') {
+        $dv = trim((string) ($row['client_tax_id_check_digit'] ?? ''));
+        $row['tax_id_display'] = 'NIT: ' . $tax_id . ($dv !== '' ? '-' . $dv : '');
+    } else {
+        $tax_id_type = trim((string) ($row['client_tax_id_type'] ?? ''));
+        $jurisdiction = strtoupper(trim((string) ($row['client_tax_id_jurisdiction'] ?? '')));
+        $label = $tax_id_type !== '' ? $tax_id_type : 'Tax ID';
+        $row['tax_id_display'] = $tax_id !== '' ? $label . ': ' . $tax_id . ($jurisdiction !== '' && $jurisdiction !== 'CO' ? ' (' . $jurisdiction . ')' : '') : '';
+    }
     $row['contact_email'] = $contact['contact_email'] ?? '';
     $row['contact_phone'] = !empty($contact['contact_phone']) ? formatPhoneNumber($contact['contact_phone'], $contact['contact_phone_country_code']) . (!empty($contact['contact_extension']) ? ' x' . $contact['contact_extension'] : '') : '';
     // "Tax exempt - certificate 12-345", printed under the client when nothing on the document is taxed
@@ -1711,6 +1753,53 @@ function billingQuoteCommercialAmountsCheck(array $items, $discount, &$error = '
     return true;
 }
 
+/** Draft quotes may be empty while being assembled; sending still uses the stricter check above. */
+function billingQuoteDraftAmountsCheck(array $items, $discount, &$error = '') {
+    if (!$items && round(floatval($discount ?? 0), 2) === 0.0) {
+        $error = '';
+        return true;
+    }
+    return billingQuoteCommercialAmountsCheck($items, $discount, $error);
+}
+
+/**
+ * Keep draft internal billing documents from acquiring a negative total.
+ * Empty drafts are valid while being assembled, but cannot carry a discount.
+ */
+function billingInvoiceCommercialAmountsCheck(array $items, $discount, &$error = '') {
+    $error = '';
+    $discount = round(floatval($discount ?? 0), 2);
+    if (!is_finite($discount) || $discount < 0) {
+        $error = 'El descuento comercial no puede ser negativo.';
+        return false;
+    }
+    if (!$items) {
+        if ($discount > 0) {
+            $error = 'Agrega conceptos antes de aplicar un descuento a la factura.';
+            return false;
+        }
+        return true;
+    }
+
+    // Invoice discounts are document-level and never use quote recurrence.
+    // Normalize frequency so the shared line and subtotal checks apply to the
+    // complete invoice base.
+    $invoice_items = array_map(static function ($item) {
+        $item['item_frequency'] = '';
+        return $item;
+    }, $items);
+    return billingQuoteCommercialAmountsCheck($invoice_items, $discount, $error);
+}
+
+/** Validate an invoice's current lines against a proposed discount. */
+function billingInvoiceCommercialCheck(array $invoice, $discount = null, &$error = '') {
+    $items = billingItems('invoice', intval($invoice['invoice_id'] ?? 0));
+    if ($discount === null) {
+        $discount = $invoice['invoice_discount_amount'] ?? 0;
+    }
+    return billingInvoiceCommercialAmountsCheck($items, $discount, $error);
+}
+
 /** Validate commercial totals before a quote is sent, accepted, or converted. */
 function billingQuoteCommercialCheck(array $quote, &$error = '') {
     $items = billingItems('quote', intval($quote['quote_id'] ?? 0));
@@ -1855,7 +1944,7 @@ function quoteConvert($quote_id, array $opts, &$error = '') {
             $plans[$frequency] = ['to' => $to, 'row' => $existing];
         } else {
             $start = $valid_date($choice['start'] ?? '') ?: quoteRecurringStart();
-            $plans[$frequency] = ['to' => 0, 'start' => $start, 'auto_send' => billingUsesJcflowForFiscalInvoices() ? 0 : (intval($choice['auto_send'] ?? 1) ? 1 : 0)];
+            $plans[$frequency] = ['to' => 0, 'start' => $start, 'auto_send' => intval($choice['auto_send'] ?? 1) ? 1 : 0];
         }
     }
 
@@ -2633,70 +2722,6 @@ function recurringInvoiceRefresh($recurring_invoice_id, $by = 'Cron') {
 
 /* -------------------------------------------- Making invoices from recurring */
 
-/**
- * Make the invoice for a recurring invoice's next run - the nightly run and
- * Invoice Now both come here.
- *
- * Seat lines are counted again and taxes taken at today's rates first. The
- * invoice is dated the run's date ($early: today, for Invoice Now), due on
- * the net terms of the contract in force (else the default), with the
- * period put into its scope, notes and lines.
- * The schedule moves one period on from the run it billed - so billing early
- * takes the place of that run, and a missed run billed now is not billed
- * again. The run is claimed first, so two requests can't bill it twice.
- *
- * $run is the run date the caller means to bill - what the nightly run
- * picked, or what the page showed when Invoice Now was pressed. When the
- * schedule has moved on since (another request billed it), nothing is made,
- * rather than billing the run after. Without $early a run still to come is
- * never billed.
- *
- * When the recurring invoice sends by itself and recurring invoices are
- * emailed (Admin > Settings > Invoice), it goes to the client's primary and
- * billing contacts and is marked sent; otherwise it is left as a draft.
- * The new invoice's id, or 0.
- */
-/** Let the private JCFlow adapter verify the saved schedule policy before it transmits a recurring invoice. */
-function recurringJcflowAutoIssue(int $recurring_invoice_id, int $invoice_id, string $by): array {
-    if (!billingUsesJcflowForFiscalInvoices()) {
-        return ['ok' => false, 'message' => 'JCFlow managed mode is not active'];
-    }
-    $schedule = billingRow('recurring', $recurring_invoice_id, false);
-    if (!$schedule || intval($schedule['recurring_invoice_jcflow_auto'] ?? 0) !== 1) {
-        return ['ok' => false, 'message' => 'Automatic JCFlow delivery is not selected for this schedule'];
-    }
-    $environment = in_array($schedule['recurring_invoice_jcflow_environment'] ?? '', ['test', 'production'], true)
-        ? $schedule['recurring_invoice_jcflow_environment'] : 'test';
-    $base = rtrim((string) (getenv('REKOV_OPS_MCP_INTERNAL_URL') ?: 'http://mcp:8700/internal/jcflow'), '/');
-    $token = trim((string) getenv('INTERNAL_JCFLOW_API_KEY'));
-    if ($token === '' || !function_exists('curl_init')) {
-        return ['ok' => false, 'message' => 'The private JCFlow integration is unavailable'];
-    }
-    $curl = curl_init($base . '/recurring-issue');
-    curl_setopt_array($curl, [
-        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 180,
-        CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $token],
-        CURLOPT_POSTFIELDS => json_encode([
-            'recurring_invoice_id' => $recurring_invoice_id,
-            'invoice_id' => $invoice_id,
-            'environment' => $environment,
-        ], JSON_THROW_ON_ERROR),
-    ]);
-    $body = curl_exec($curl);
-    $status = intval(curl_getinfo($curl, CURLINFO_RESPONSE_CODE));
-    $error = curl_error($curl);
-    curl_close($curl);
-    $result = is_string($body) ? json_decode($body, true) : null;
-    if ($body === false || $error !== '' || $status < 200 || $status >= 300 || !is_array($result) || empty($result['ok'])) {
-        $message = is_array($result) ? (string) ($result['error'] ?? $result['message'] ?? '') : '';
-        return ['ok' => false, 'message' => $message !== '' ? substr($message, 0, 300) : 'JCFlow did not confirm the automatic issuance; reconcile the saved attempt before retrying'];
-    }
-    billingLog('invoice', $invoice_id, 'Draft', "JCFlow recurring delivery requested by $by in $environment; outcome " . substr((string) ($result['state'] ?? 'submitted'), 0, 80));
-    return $result;
-}
-
 function recurringInvoiceGenerate($recurring_invoice_id, $by = 'Cron', $early = false, $run = null) {
     global $mysqli, $config_base_url;
 
@@ -2707,6 +2732,9 @@ function recurringInvoiceGenerate($recurring_invoice_id, $by = 'Cron', $early = 
     }
     $due = (string) $row['recurring_invoice_next_date'];
     if (($run !== null && (string) $run !== $due) || (!$early && $due > date('Y-m-d'))) {
+        return 0;
+    }
+    if (function_exists('contractAmendmentApplyRecurringPrice') && !contractAmendmentApplyRecurringPrice($recurring_invoice_id, $due)) {
         return 0;
     }
     $next = recurringInvoiceAfter($row, $due);
@@ -2770,14 +2798,13 @@ function recurringInvoiceGenerate($recurring_invoice_id, $by = 'Cron', $early = 
 
     // Send it, when it sends itself - to the primary and billing contacts, on the billing email (functions/billing_email.php)
     $sent_to = [];
-    if (!billingUsesJcflowForFiscalInvoices()
-        && intval($row['recurring_invoice_auto_send']) === 1 && intval($row['recurring_invoice_email_notify']) === 1
+    if (intval($row['recurring_invoice_auto_send']) === 1 && intval($row['recurring_invoice_email_notify']) === 1
         && intval($settings['config_recurring_auto_send_invoice'] ?? 0) === 1 && !empty($settings['config_smtp_provider'])) {
         $recipients = billingEmailRecipients($client_id);
         if ($recipients) {
             [$subject, $email] = billingInvoiceEmail($invoice);
             $attach = [];
-            if (!billingUsesJcflowForFiscalInvoices() && billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+            if (billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
                 $attach[] = $file;
             }
             $sent_to = billingEmailQueue($recipients, $subject, $email, ['attach' => $attach, 'about' => 'invoice:' . intval($invoice['invoice_id'])]);
@@ -2797,16 +2824,6 @@ function recurringInvoiceGenerate($recurring_invoice_id, $by = 'Cron', $early = 
         "/agent/invoice.php?invoice_id=$invoice_id", $client_id);
     logAudit('Invoice', 'Create', escapeSql("$by made invoice $invoice_number from recurring invoice $recurring_number for {$period['{period}']}"), $client_id, $invoice_id);
     triggerCustomAction('invoice_create', $invoice_id);
-
-    // The saved schedule policy is opt-in. A private adapter verifies both
-    // records and performs a fresh preview before the idempotent JCFlow write.
-    if (billingUsesJcflowForFiscalInvoices() && intval($row['recurring_invoice_jcflow_auto'] ?? 0) === 1) {
-        $delivery = recurringJcflowAutoIssue($recurring_invoice_id, $invoice_id, (string) $by);
-        if (empty($delivery['ok'])) {
-            billingLog('invoice', $invoice_id, 'Draft', 'JCFlow automatic delivery stopped: ' . substr((string) ($delivery['message'] ?? 'unknown error'), 0, 300) . '. Reconcile before retrying.');
-            appNotify('JCFlow review required', 'A recurring invoice was drafted but JCFlow did not confirm delivery. Check the JCFlow issuance history before retrying.', "/admin/jcflow.php?invoice_id=$invoice_id", $client_id);
-        }
-    }
 
     return $invoice_id;
 }
@@ -3004,10 +3021,6 @@ function billingClientOpenInvoices($client_id) {
  */
 function billingInvoiceIssue($invoice_id, $by) {
     global $mysqli;
-    // JCFlow is the only sender/issuer of customer fiscal invoices in Rekov Ops.
-    if (billingUsesJcflowForFiscalInvoices()) {
-        return [];
-    }
     $invoice = billingRow('invoice', $invoice_id, false);
     if (!$invoice || $invoice['invoice_status'] !== 'Draft') {
         return [];
@@ -3017,7 +3030,7 @@ function billingInvoiceIssue($invoice_id, $by) {
     if (billingEmailReady() && ($recipients = billingEmailRecipients(intval($invoice['invoice_client_id'])))) {
         [$subject, $email] = billingInvoiceEmail($invoice);
         $attach = [];
-        if (!billingUsesJcflowForFiscalInvoices() && billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+        if (billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
             $attach[] = $file;
         }
         $sent_to = billingEmailQueue($recipients, $subject, $email, ['attach' => $attach, 'about' => 'invoice:' . intval($invoice['invoice_id'])]);
@@ -3101,7 +3114,7 @@ function recurringInvoiceCreate(array $in, $by) {
         $category_id = 0;
     }
     $discount = round(max(0, floatval($in['discount'] ?? 0)), 2);
-    $auto_send = billingUsesJcflowForFiscalInvoices() ? 0 : (intval($in['auto_send'] ?? 1) ? 1 : 0);
+    $auto_send = intval($in['auto_send'] ?? 1) ? 1 : 0;
     $currency = escapeSql((string) ($client['client_currency_code'] ?: (mysqli_fetch_row(mysqli_query($mysqli, "SELECT company_currency FROM companies WHERE company_id = 1"))[0] ?? 'USD')));
 
     // Each line as billingItemSave() takes it - checked before anything is made

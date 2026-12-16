@@ -973,6 +973,8 @@ CREATE TABLE `clients` (
   `client_id` int(11) NOT NULL AUTO_INCREMENT,
   `client_lead` tinyint(1) NOT NULL DEFAULT 0,
   `client_name` varchar(200) NOT NULL,
+  `client_legal_name` varchar(255) DEFAULT NULL,
+  `client_trade_name` varchar(255) DEFAULT NULL,
   `client_type` varchar(200) DEFAULT NULL,
   `client_website` varchar(200) DEFAULT NULL,
   `client_referral` varchar(200) DEFAULT NULL,
@@ -980,6 +982,9 @@ CREATE TABLE `clients` (
   `client_reminders` tinyint(1) NOT NULL DEFAULT 1,
   `client_portal_signup` tinyint(1) NOT NULL DEFAULT 0,
   `client_tax_id_number` varchar(255) DEFAULT NULL,
+  `client_tax_id_type` varchar(100) DEFAULT NULL,
+  `client_tax_id_jurisdiction` char(2) DEFAULT NULL,
+  `client_tax_id_check_digit` char(1) DEFAULT NULL,
   `client_dian_document_type` varchar(2) DEFAULT NULL,
   `client_dian_organization_type` varchar(1) DEFAULT NULL,
   `client_dian_municipality_code` varchar(5) DEFAULT NULL,
@@ -1022,6 +1027,10 @@ CREATE TABLE `companies` (
   `company_locale` varchar(200) DEFAULT NULL,
   `company_currency` varchar(200) DEFAULT 'USD',
   `company_tax_id` varchar(200) DEFAULT NULL,
+  `company_tax_id_check_digit` char(1) DEFAULT NULL,
+  `company_legal_name` varchar(255) DEFAULT NULL,
+  `company_trade_name` varchar(255) DEFAULT NULL,
+  `company_judicial_address` varchar(500) DEFAULT NULL,
   `company_created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `company_updated_at` datetime DEFAULT NULL ON UPDATE current_timestamp(),
   PRIMARY KEY (`company_id`)
@@ -1241,6 +1250,7 @@ DROP TABLE IF EXISTS `contract_signatures`;
 CREATE TABLE `contract_signatures` (
   `contract_signature_id` int(11) NOT NULL AUTO_INCREMENT,
   `contract_signature_contract_id` int(11) NOT NULL,
+  `contract_signature_amendment_id` int(11) DEFAULT NULL,
   `contract_signature_url_key` varchar(64) NOT NULL DEFAULT '',
   `contract_signature_document` mediumtext NOT NULL,
   `contract_signature_document_hash` char(64) NOT NULL DEFAULT '',
@@ -1269,6 +1279,7 @@ CREATE TABLE `contract_signatures` (
   `contract_signature_created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`contract_signature_id`),
   KEY `contract_signature_contract_id` (`contract_signature_contract_id`),
+  KEY `contract_signature_amendment_id` (`contract_signature_amendment_id`),
   CONSTRAINT `contract_signatures_ibfk_1` FOREIGN KEY (`contract_signature_contract_id`) REFERENCES `contracts` (`contract_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1356,6 +1367,39 @@ CREATE TABLE `contracts` (
   CONSTRAINT `contracts_ibfk_1` FOREIGN KEY (`contract_client_id`) REFERENCES `clients` (`client_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+-- A signed change is a separate snapshot; never rewrite the signed contract.
+DROP TABLE IF EXISTS `contract_amendments`;
+CREATE TABLE `contract_amendments` (
+  `contract_amendment_id` int(11) NOT NULL AUTO_INCREMENT,
+  `contract_amendment_contract_id` int(11) NOT NULL,
+  `contract_amendment_number` int(11) NOT NULL,
+  `contract_amendment_title` varchar(255) NOT NULL,
+  `contract_amendment_status` varchar(24) NOT NULL DEFAULT 'sent',
+  `contract_amendment_effective_date` date NOT NULL,
+  `contract_amendment_currency_code` char(3) NOT NULL,
+  `contract_amendment_price_frequency` varchar(80) NOT NULL,
+  `contract_amendment_previous_price` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `contract_amendment_new_price` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `contract_amendment_recurring_item_id` int(11) DEFAULT NULL,
+  `contract_amendment_recurring_item_name` varchar(200) DEFAULT NULL,
+  `contract_amendment_billing_applied_at` datetime DEFAULT NULL,
+  `contract_amendment_billing_issue` varchar(500) DEFAULT NULL,
+  `contract_amendment_previous_scope` mediumtext NOT NULL,
+  `contract_amendment_new_scope` mediumtext NOT NULL,
+  `contract_amendment_reason` text DEFAULT NULL,
+  `contract_amendment_snapshot` mediumtext NOT NULL,
+  `contract_amendment_snapshot_hash` char(64) NOT NULL,
+  `contract_amendment_sent_at` datetime NOT NULL,
+  `contract_amendment_sent_by` int(11) NOT NULL,
+  `contract_amendment_client_signed_at` datetime DEFAULT NULL,
+  `contract_amendment_agent_signed_at` datetime DEFAULT NULL,
+  `contract_amendment_created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`contract_amendment_id`),
+  UNIQUE KEY `contract_amendment_number` (`contract_amendment_contract_id`,`contract_amendment_number`),
+  KEY `contract_amendment_status` (`contract_amendment_contract_id`,`contract_amendment_status`),
+  CONSTRAINT `contract_amendments_contract_fk` FOREIGN KEY (`contract_amendment_contract_id`) REFERENCES `contracts` (`contract_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Table structure for table `credential_tags`
@@ -1934,15 +1978,6 @@ CREATE TABLE `expenses` (
   `expense_amount` decimal(15,2) NOT NULL,
   `expense_tax_id` int(11) NOT NULL DEFAULT 0,
   `expense_tax_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
-  `expense_jcflow_environment` varchar(20) DEFAULT NULL,
-  `expense_jcflow_document_id` bigint(20) DEFAULT NULL,
-  `expense_jcflow_prefix` varchar(32) DEFAULT NULL,
-  `expense_jcflow_number` varchar(32) DEFAULT NULL,
-  `expense_jcflow_fiscal_id` varchar(160) DEFAULT NULL,
-  `expense_jcflow_status` varchar(64) DEFAULT NULL,
-  `expense_jcflow_qr_url` varchar(512) DEFAULT NULL,
-  `expense_jcflow_pdf_url` varchar(512) DEFAULT NULL,
-  `expense_jcflow_xml_url` varchar(512) DEFAULT NULL,
   `expense_currency_code` varchar(200) NOT NULL,
   `expense_date` date NOT NULL,
   `expense_reference` varchar(200) DEFAULT NULL,
@@ -2153,26 +2188,50 @@ CREATE TABLE `invoices` (
   `invoice_quote_id` int(11) NOT NULL DEFAULT 0,
   `invoice_project_milestone_id` int(11) DEFAULT NULL,
   `invoice_client_id` int(11) NOT NULL,
-  `invoice_jcflow_environment` varchar(16) DEFAULT NULL,
-  `invoice_jcflow_document_id` bigint(20) unsigned DEFAULT NULL,
-  `invoice_jcflow_prefix` varchar(32) DEFAULT NULL,
-  `invoice_jcflow_number` varchar(32) DEFAULT NULL,
-  `invoice_jcflow_fiscal_id` varchar(128) DEFAULT NULL,
-  `invoice_jcflow_fiscal_scheme` varchar(32) DEFAULT NULL,
-  `invoice_jcflow_qr_url` varchar(512) DEFAULT NULL,
-  `invoice_jcflow_status` varchar(64) DEFAULT NULL,
-  `invoice_jcflow_state_code` tinyint(3) unsigned DEFAULT NULL,
-  `invoice_jcflow_dian_track_id` varchar(128) DEFAULT NULL,
-  `invoice_jcflow_issued_at` datetime DEFAULT NULL,
-  `invoice_jcflow_pdf_file_id` int(11) DEFAULT NULL,
-  `invoice_jcflow_xml_file_id` int(11) DEFAULT NULL,
-  `invoice_jcflow_last_response` text DEFAULT NULL,
   PRIMARY KEY (`invoice_id`),
   UNIQUE KEY `invoice_project_milestone_id` (`invoice_project_milestone_id`),
   KEY `invoice_client_id` (`invoice_client_id`),
   KEY `invoice_status` (`invoice_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+-- A record of fiscal documents issued outside ITFlow. Uploading a file never
+-- asserts that DIAN validated it; this table is entered and maintained by staff.
+DROP TABLE IF EXISTS `external_fiscal_documents`;
+CREATE TABLE `external_fiscal_documents` (
+  `external_fiscal_document_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `client_id` int(11) NOT NULL,
+  `invoice_id` int(11) DEFAULT NULL,
+  `related_external_document_id` bigint(20) DEFAULT NULL,
+  `document_kind` enum('invoice','credit_note','debit_note') NOT NULL DEFAULT 'invoice',
+  `provider_name` varchar(160) NOT NULL,
+  `fiscal_prefix` varchar(40) DEFAULT NULL,
+  `fiscal_number` varchar(80) NOT NULL,
+  `cufe` varchar(160) DEFAULT NULL,
+  `issue_date` date NOT NULL,
+  `due_date` date DEFAULT NULL,
+  `currency_code` char(3) NOT NULL,
+  `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `discount_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `tax_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `withholding_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `outstanding_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `external_status` varchar(32) NOT NULL DEFAULT 'unknown',
+  `pdf_file_id` int(11) DEFAULT NULL,
+  `xml_file_id` int(11) DEFAULT NULL,
+  `validation_file_id` int(11) DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `created_by` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`external_fiscal_document_id`),
+  KEY `external_fiscal_client_date` (`client_id`,`issue_date`),
+  KEY `external_fiscal_invoice` (`invoice_id`),
+  KEY `external_fiscal_related_document` (`related_external_document_id`),
+  KEY `external_fiscal_number` (`fiscal_prefix`,`fiscal_number`),
+  CONSTRAINT `external_fiscal_invoice_fk` FOREIGN KEY (`invoice_id`) REFERENCES `invoices` (`invoice_id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Table structure for table `kb_article_client_tags`
@@ -5805,7 +5864,16 @@ DROP TABLE IF EXISTS `vendors`;
 CREATE TABLE `vendors` (
   `vendor_id` int(11) NOT NULL AUTO_INCREMENT,
   `vendor_name` varchar(200) NOT NULL,
+  `vendor_legal_name` varchar(255) DEFAULT NULL,
+  `vendor_trade_name` varchar(255) DEFAULT NULL,
+  `vendor_address` varchar(500) DEFAULT NULL,
+  `vendor_city` varchar(200) DEFAULT NULL,
+  `vendor_state` varchar(200) DEFAULT NULL,
+  `vendor_zip` varchar(40) DEFAULT NULL,
+  `vendor_country` varchar(200) DEFAULT NULL,
   `vendor_tax_id_number` varchar(50) DEFAULT NULL,
+  `vendor_tax_id_type` varchar(100) DEFAULT NULL,
+  `vendor_tax_id_jurisdiction` varchar(200) DEFAULT NULL,
   `vendor_dian_document_type` varchar(2) DEFAULT NULL,
   `vendor_tax_address` varchar(255) DEFAULT NULL,
   `vendor_dian_municipality_code` varchar(5) DEFAULT NULL,

@@ -79,7 +79,7 @@ $csrf = $_SESSION['csrf_token'];
         <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 d-flex flex-wrap flex-md-nowrap align-items-center gap-2" data-api-keys-address="<?= $address_taken ? 'taken' : 'refused' ?>">
             <i class="fas fa-fw fa-exclamation-triangle"></i>
             <div class="flex-grow-1 min-w-0">
-                <strong><?= $address_keys ?> key<?= $address_keys === 1 ? ' was' : 's were' ?> sent in the address</strong> in the last 30 days, as <span class="font-monospace">?api_key=</span>, so your web server's access log has <?= $address_keys === 1 ? 'it' : 'them' ?>.
+                <strong><?= $address_keys ?> key<?= $address_keys === 1 ? ' was' : 's were' ?> <?= escapeHtml(rekovT('sent in the address')) ?></strong> <?= escapeHtml(rekovT('in the last 30 days, as')) ?> <span class="font-monospace">?api_key=</span><?= escapeHtml(rekovT(', so your web server\'s access log has')) ?> <?= $address_keys === 1 ? 'it' : 'them' ?>.
                 <?php $address_one = $address_keys === 1; ?>
                 <?= $address_taken ? 'Move ' . ($address_one ? 'it' : 'each') . ' to the X-API-Key header and give it a new key, then stop taking keys in the address.'
                     : ($address_one ? 'It\'s' : 'They\'re') . ' turned away now - move ' . ($address_one ? 'it' : 'each') . ' to the X-API-Key header and give it a new key.' ?>
@@ -189,7 +189,7 @@ $csrf = $_SESSION['csrf_token'];
                                     <!-- On a phone, who it acts as and when it was used come along -->
                                     <div class="d-md-none mt-2"><?= $agent_html ?></div>
                                     <div class="d-lg-none mt-2"><?= $can_html ?></div>
-                                    <div class="d-sm-none small mt-1">Last used <?= $last_used ?></div>
+                                    <div class="d-sm-none small mt-1"><?= escapeHtml(rekovT('Last used')) ?> <?= $last_used ?></div>
                                 </div>
                             </div>
                         </td>
@@ -218,7 +218,7 @@ $csrf = $_SESSION['csrf_token'];
                                     <?php if (!$expired) { // revoked first, then deleted ?>
                                         <a class="dropdown-item text-danger confirm-link" href="post.php?revoke_api_key=<?= $api_key_id ?>&csrf_token=<?= $csrf ?>"
                                             data-confirm-title="Revoke <?= $name ?>?" data-confirm-text="It stops working now. Anything using it is turned away." data-confirm-button="Revoke">
-                                            <i class="fas fa-fw fa-ban me-2"></i>Revoke
+                                            <i class="fas fa-fw fa-ban me-2"></i><?= escapeHtml(rekovT('Revoke')) ?>
                                         </a>
                                     <?php } else { ?>
                                         <a class="dropdown-item text-danger fw-bold confirm-link" href="post.php?delete_api_key=<?= $api_key_id ?>&csrf_token=<?= $csrf ?>"

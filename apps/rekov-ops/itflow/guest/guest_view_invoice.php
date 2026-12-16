@@ -188,9 +188,9 @@ $paper = [
 
         <?php if (!empty($company['company_email']) || !empty($company['phone_display'])) { ?>
             <div class="small text-body-secondary px-1">
-                Questions about this invoice? Contact <?= escapeHtml($company['company_name']) ?>
-                <?php if (!empty($company['company_email'])) { ?> at <a href="mailto:<?= escapeHtml($company['company_email']) ?>?subject=<?= rawurlencode("Invoice $number") ?>"><?= escapeHtml($company['company_email']) ?></a><?php } ?>
-                <?php if (!empty($company['phone_display'])) { ?> or <?= escapeHtml($company['phone_display']) ?><?php } ?>.
+                <?= escapeHtml(rekovT('Questions about this invoice? Contact')) ?> <?= escapeHtml($company['company_name']) ?>
+                <?php if (!empty($company['company_email'])) { ?> <?= escapeHtml(rekovT('by email')) ?> <a href="mailto:<?= escapeHtml($company['company_email']) ?>?subject=<?= rawurlencode("Invoice $number") ?>"><?= escapeHtml($company['company_email']) ?></a><?php } ?>
+                <?php if (!empty($company['phone_display'])) { ?> <?= escapeHtml(rekovT(!empty($company['company_email']) ? 'or by phone' : 'by phone')) ?> <?= escapeHtml($company['phone_display']) ?><?php } ?>.
             </div>
         <?php } ?>
 

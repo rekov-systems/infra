@@ -121,29 +121,7 @@ ob_start();
     <?php } ?>
 
     <!-- At a glance -->
-    <?php if (!empty($row['expense_jcflow_document_id'])) { ?>
-        <div class="alert alert-success d-flex flex-column flex-md-row gap-2 justify-content-between align-items-md-center" role="status">
-            <div>
-                <strong><?= escapeHtml(rekovT('JCFlow support document')) ?>:</strong>
-                <?= escapeHtml(trim((string) ($row['expense_jcflow_prefix'] ?? '') . ' ' . (string) ($row['expense_jcflow_number'] ?? ''))) ?>
-                <span class="badge text-bg-secondary ms-1"><?= escapeHtml(rekovT(($row['expense_jcflow_environment'] ?? '') === 'production' ? 'Production DIAN' : 'Test')) ?></span>
-                <span class="d-block small mt-1"><?= escapeHtml(rekovT('CUDS')) ?>: <code class="user-select-all"><?= escapeHtml((string) ($row['expense_jcflow_fiscal_id'] ?? '')) ?></code> · <?= escapeHtml((string) ($row['expense_jcflow_status'] ?? '')) ?></span>
-                <?php if (!empty($row['expense_jcflow_qr_url']) && str_starts_with((string) $row['expense_jcflow_qr_url'], 'https://catalogo-vpfe')) { ?>
-                    <a class="small" href="<?= escapeHtml($row['expense_jcflow_qr_url']) ?>" target="_blank" rel="noopener noreferrer"><?= escapeHtml(rekovT('Check document with DIAN')) ?></a>
-                <?php } ?>
-                <?php
-                $jcflow_pdf_path = expenseJcflowArtifactPath($expense_id, $row['expense_jcflow_document_id'], 'pdf');
-                $jcflow_xml_path = expenseJcflowArtifactPath($expense_id, $row['expense_jcflow_document_id'], 'xml');
-                ?>
-                <span class="d-flex gap-2 mt-2">
-                    <?php if ($jcflow_pdf_path !== '') { ?><a class="btn btn-sm btn-outline-success" href="expense_jcflow_artifact.php?expense_id=<?= $expense_id ?>&amp;kind=pdf" target="_blank" rel="noopener"><?= escapeHtml(rekovT('Open JCFlow PDF')) ?></a><?php } ?>
-                    <?php if ($jcflow_xml_path !== '') { ?><a class="btn btn-sm btn-outline-secondary" href="expense_jcflow_artifact.php?expense_id=<?= $expense_id ?>&amp;kind=xml"><?= escapeHtml(rekovT('Download JCFlow XML')) ?></a><?php } ?>
-                    <?php if ($jcflow_pdf_path === '' || $jcflow_xml_path === '') { ?><span class="small text-body-secondary align-self-center"><?= escapeHtml(rekovT('Fiscal files will appear here after the accepted status is checked.')) ?></span><?php } ?>
-                </span>
-            </div>
-            <a class="btn btn-sm btn-outline-success" href="../admin/jcflow.php?support_expense_id=<?= $expense_id ?>"><?= escapeHtml(rekovT('View JCFlow record')) ?></a>
-        </div>
-    <?php } ?>
+
     <div class="row g-2 itflow-asset-glance">
         <div class="col-sm-6">
             <?php if (!$is_transfer && intval($row['expense_vendor_id'])) { ?>

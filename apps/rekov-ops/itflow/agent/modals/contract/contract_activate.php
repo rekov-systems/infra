@@ -23,7 +23,7 @@ if (!$contract || $contract['contract_status'] !== 'Draft') { ?>
     $start = $contract['contract_start_date'] ?: date('Y-m-d'); ?>
 
 <div class="modal-header bg-dark">
-    <h5 class="modal-title"><i class="fas fa-fw fa-check me-2"></i>Make <strong><?= escapeHtml($contract['contract_name']) ?></strong> active</h5>
+    <h5 class="modal-title"><i class="fas fa-fw fa-check me-2"></i>Make <strong><?= escapeHtml($contract['contract_name']) ?></strong> <?= escapeHtml(rekovT('active')) ?></h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= escapeHtml(rekovT('Close')) ?>"></button>
 </div>
 <form action="post.php" method="post" autocomplete="off">

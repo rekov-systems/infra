@@ -13,7 +13,7 @@ require_once __DIR__ . '/../../config.php';
 require_once __DIR__ . '/../../functions.php';
 require_once __DIR__ . '/../../includes/inc_set_timezone.php';
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 $managed_api_reply = function (int $status, array $answer) {

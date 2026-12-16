@@ -1096,7 +1096,10 @@ function productRepriceApply(array $changes, &$error = '') {
     try {
         foreach ($plan as [$line, $price]) {
             $kind = $line['kind'];
-            billingItemSetPrice($kind, $line['doc_id'], $line['item_id'], $price);
+            $price_error = '';
+            if (!billingItemSetPrice($kind, $line['doc_id'], $line['item_id'], $price, $price_error)) {
+                throw new DomainException($price_error ?: 'The new price would make the discount invalid - nothing was changed.');
+            }
             $from = billingMoney($line['item_price'], $line['currency']);
             $to = billingMoney($price, $line['currency']);
             billingLog($kind, $line['doc_id'], $kind === 'recurring' ? 'Price' : $line['status'], "{$line['item_name']} from $from to $to by $by - a catalog price change");
@@ -1107,6 +1110,10 @@ function productRepriceApply(array $changes, &$error = '') {
             $done['lines']++;
         }
         mysqli_commit($mysqli);
+    } catch (DomainException $e) {
+        mysqli_rollback($mysqli);
+        $error = $e->getMessage();
+        return null;
     } catch (Throwable $e) {
         mysqli_rollback($mysqli);
         throw $e;

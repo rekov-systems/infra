@@ -32,11 +32,15 @@
 /** The placeholders a contract's terms can use - what each becomes. */
 const CONTRACT_PLACEHOLDERS = [
     'Client' => "the client's name",
+    'Client Legal Name' => "the client's legal or registered name, when recorded",
+    'Client Trade Name' => "the client's trading name, when recorded",
+    'Client Tax ID' => "the client's NIT with check digit or other recorded tax ID",
     'Client Address' => "the client's main address, on one line",
     'Contact' => 'the contact on the contract',
     'Contact Title' => "the contact's job title",
     'Contact Email' => "the contact's email",
     'Company' => 'your company',
+    'Company Tax ID' => 'your company tax ID, including its Colombian NIT check digit when applicable',
     'Contract' => "the contract's name",
     'Type' => 'what kind of contract - Fully managed',
     'Start Date' => 'the day it starts',
@@ -165,12 +169,18 @@ function contractPlaceholderValues(array $row, $as_of = null, $old_wording = fal
         }
     }
     return [
-        'client' => (string) ($row['client_name'] ?? ''),
+        'client' => (string) ($bill_to['legal_name_display'] ?? $row['client_name'] ?? ''),
+        'client legal name' => (string) ($bill_to['legal_name_display'] ?? $row['client_name'] ?? ''),
+        'client trade name' => (string) ($bill_to['trade_name_display'] ?? ''),
+        'client tax id' => (string) ($bill_to['tax_id_display'] ?? ''),
         'client address' => formatAddress($bill_to['location_address'] ?? '', $bill_to['location_city'] ?? '', $bill_to['location_state'] ?? '', $bill_to['location_zip'] ?? '', $bill_to['location_country'] ?? '', ', '),
         'contact' => (string) ($contact['contact_name'] ?? ''),
         'contact title' => (string) ($contact['contact_title'] ?? ''),
         'contact email' => (string) ($contact['contact_email'] ?? ''),
-        'company' => (string) ($company['company_name'] ?? ''),
+        'company' => (string) ($company['company_legal_name_display'] ?? $company['company_name'] ?? ''),
+        'company trade name' => (string) ($company['company_trade_name_display'] ?? ''),
+        'company judicial address' => (string) ($company['company_judicial_address'] ?? ''),
+        'company tax id' => (string) ($company['company_tax_id_display'] ?? ''),
         'contract' => (string) $row['contract_name'],
         'type' => contractTypeLabel($row['contract_type']),
         'start date' => $day($start),
@@ -225,13 +235,18 @@ function contractDocumentHtml(array $row, $as_of = null, $old_wording = false) {
     };
 
     $from_lines = array_filter([
+        !empty($values['company trade name']) && $values['company trade name'] !== $values['company'] ? rekovT('Trade name') . ': ' . $values['company trade name'] : '',
+        !empty($values['company judicial address']) ? rekovT('Address for judicial notices') . ': ' . $values['company judicial address'] : '',
         formatAddress($company['company_address'] ?? '', $company['company_city'] ?? '', $company['company_state'] ?? '', $company['company_zip'] ?? '', $company['company_country'] ?? '', "\n"),
         implode(' · ', array_filter([$company['company_email'] ?? '', $company['phone_display'] ?? ''])),
+        !empty($values['company tax id']) ? rekovT('Tax ID') . ': ' . $values['company tax id'] : '',
     ]);
     $to_lines = array_filter([
         $values['client address'] !== '' ? formatAddress($bill_to['location_address'] ?? '', $bill_to['location_city'] ?? '', $bill_to['location_state'] ?? '', $bill_to['location_zip'] ?? '', $bill_to['location_country'] ?? '', "\n") : '',
+        $values['client trade name'] !== '' && $values['client trade name'] !== $values['client legal name'] ? rekovT('Trade name') . ': ' . $values['client trade name'] : '',
         $values['contact'] !== '' ? 'Attention: ' . $values['contact'] . ($values['contact title'] !== '' ? ', ' . $values['contact title'] : '') : '',
         $values['contact email'],
+        $values['client tax id'],
     ]);
 
     $html = '<div class="itflow-contract-doc">';
@@ -361,9 +376,11 @@ function contractDocumentIs(array $row, $as_of, $hash) {
 /** The columns a round is read with, and the contract and client it belongs to. */
 function contractSignatureSelectSql() {
     return "SELECT contract_signatures.*, contract_id, contract_name, contract_status, contract_client_id, contract_owner_id, contract_start_date, contract_end_date, contract_term_months,
-            client_name, client_archived_at, user_name AS owner_name, user_email AS owner_email
+            client_name, client_archived_at, user_name AS owner_name, user_email AS owner_email,
+            contract_amendment_title, contract_amendment_status
         FROM contract_signatures
         JOIN contracts ON contract_signature_contract_id = contract_id
+        LEFT JOIN contract_amendments ON contract_amendment_id = contract_signature_amendment_id
         LEFT JOIN clients ON contract_client_id = client_id
         LEFT JOIN users ON contract_owner_id = user_id";
 }
@@ -389,13 +406,15 @@ function contractSignatureByKey($contract_signature_id, $key) {
 }
 
 /** A contract's rounds, newest first. */
-function contractSignatureRounds($contract_id) {
+function contractSignatureRounds($contract_id, $amendment_id = 0) {
     global $mysqli;
     $rounds = [];
     if (!contractSignaturesReady()) {
         return $rounds;
     }
-    $sql = mysqli_query($mysqli, contractSignatureSelectSql() . " WHERE contract_signature_contract_id = " . intval($contract_id) . " ORDER BY contract_signature_id DESC");
+    $amendment_filter = intval($amendment_id) > 0 ? ' = ' . intval($amendment_id) : ' IS NULL';
+    $sql = mysqli_query($mysqli, contractSignatureSelectSql() . " WHERE contract_signature_contract_id = " . intval($contract_id)
+        . " AND contract_signature_amendment_id$amendment_filter ORDER BY contract_signature_id DESC");
     while ($row = mysqli_fetch_assoc($sql)) {
         $rounds[] = $row;
     }
@@ -576,17 +595,17 @@ function contractSignatureFromInput(array $in) {
  * contacts). Anything still waiting is withdrawn, replaced by this. The
  * email has $note in it when given. [round id, whether the email was queued].
  */
-function contractSignatureSend(array $row, $to_name, $to_email, $contact_id, $note, $user_id) {
+function contractSignatureSend(array $row, $to_name, $to_email, $contact_id, $note, $user_id, $document = null, $amendment_id = 0) {
     global $mysqli;
     $contract_id = intval($row['contract_id']);
-    foreach (contractSignatureRounds($contract_id) as $round) {
-        if (contractSignaturePending($round)) {
+    foreach (contractSignatureRounds($contract_id, $amendment_id) as $round) {
+        if (intval($round['contract_signature_amendment_id'] ?? 0) === intval($amendment_id) && contractSignaturePending($round)) {
             contractSignatureWithdraw($round, 'Replaced by a new request');
         }
     }
-    $document = contractDocumentHtml($row, date('Y-m-d'));
+    $document = $document ?? contractDocumentHtml($row, date('Y-m-d'));
     $key = bin2hex(random_bytes(24));
-    mysqli_query($mysqli, "INSERT INTO contract_signatures SET contract_signature_contract_id = $contract_id, contract_signature_url_key = '$key',
+    mysqli_query($mysqli, "INSERT INTO contract_signatures SET contract_signature_contract_id = $contract_id, contract_signature_amendment_id = " . (intval($amendment_id) ?: 'NULL') . ", contract_signature_url_key = '$key',
         contract_signature_document = '" . mysqli_real_escape_string($mysqli, $document) . "', contract_signature_document_hash = '" . contractDocumentHash($document) . "',
         contract_signature_contact_id = " . intval($contact_id) . ", contract_signature_sent_to_name = '" . escapeSql($to_name) . "',
         contract_signature_sent_to_email = '" . escapeSql($to_email) . "', contract_signature_sent_at = NOW(), contract_signature_sent_by = " . intval($user_id));
@@ -606,10 +625,10 @@ function contractSignatureRequestEmail(array $round, $note = '') {
         'email' => (string) $round['contract_signature_sent_to_email'],
         'name' => (string) $round['contract_signature_sent_to_name'],
         'footnote' => rekovT('You received this because') . " $company_name " . rekovT('asked you to sign on behalf of') . " {$round['client_name']}. " . rekovT('This link is private; please do not forward it.'),
-    ]], rekovT('Sign this contract') . ": {$round['contract_name']} - $company_name", [
+    ]], (!empty($round['contract_amendment_title']) ? 'Otrosí: ' . $round['contract_amendment_title'] : rekovT('Sign this contract')) . ": {$round['contract_name']} - $company_name", [
         'kind' => 'Contract', 'tone' => 'primary',
-        'title' => $company_name . ' ' . rekovT('sent you a contract to sign') . ': ' . $round['contract_name'],
-        'intro' => [rekovT('Please read and sign this contract online. It takes about one minute. After we countersign it, you will receive a copy with both signatures.')],
+        'title' => !empty($round['contract_amendment_title']) ? "$company_name te envió el Otrosí: {$round['contract_amendment_title']}" : $company_name . ' ' . rekovT('sent you a contract to sign') . ': ' . $round['contract_name'],
+        'intro' => [!empty($round['contract_amendment_title']) ? 'Revisa y firma el otrosí en línea. El contrato original no cambia; el ajuste entra en vigor en la fecha indicada después de la firma de ambas partes.' : rekovT('Please read and sign this contract online. It takes about one minute. After we countersign it, you will receive a copy with both signatures.')],
         'note' => trim((string) $note),
         'summary' => array_filter(['Contract' => (string) $round['contract_name'], 'For' => (string) $round['client_name'], 'Term' => $term, 'Sent by' => (string) $by]),
         'button' => ['label' => rekovT('Review and sign'), 'url' => contractSignatureUrl($round)],
@@ -709,6 +728,10 @@ function contractSignatureClientSign(array $round, array $f, $via, $contact_id =
     if (mysqli_affected_rows($mysqli) !== 1) {
         return false;
     }
+    if (intval($round['contract_signature_amendment_id'] ?? 0) > 0) {
+        mysqli_query($mysqli, "UPDATE contract_amendments SET contract_amendment_status = 'client_signed', contract_amendment_client_signed_at = NOW()
+            WHERE contract_amendment_id = " . intval($round['contract_signature_amendment_id']) . " AND contract_amendment_status = 'sent'");
+    }
     $name = escapeSql($f['name']);
     $where = $via === 'portal' ? 'in the client portal' : 'from its link';
     logAudit("Contract", "Sign", "$name signed contract " . escapeSql($round['contract_name']) . " for " . escapeSql($round['client_name']) . " $where", intval($round['contract_client_id']), intval($round['contract_id']));
@@ -743,6 +766,10 @@ function contractSignatureAgentSign(array $round, array $f, $user_id, $email = t
         AND contract_signature_agent_signed_at IS NULL AND contract_signature_withdrawn_at IS NULL AND " . contractSignatureOpenSql());
     if (mysqli_affected_rows($mysqli) !== 1) {
         return false;
+    }
+    if (intval($round['contract_signature_amendment_id'] ?? 0) > 0) {
+        mysqli_query($mysqli, "UPDATE contract_amendments SET contract_amendment_status = 'executed', contract_amendment_agent_signed_at = NOW()
+            WHERE contract_amendment_id = " . intval($round['contract_signature_amendment_id']) . " AND contract_amendment_status = 'client_signed'");
     }
     $row = contractRow($round['contract_id']);
     if ($row && $row['contract_status'] === 'Draft') {

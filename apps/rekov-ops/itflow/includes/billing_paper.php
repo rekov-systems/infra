@@ -43,18 +43,7 @@ $paper_status = $paper_type === 'recurring' ? (intval($paper_row['recurring_invo
 $paper_money = function ($amount) use ($paper_currency) {
     return escapeHtml(billingMoney($amount, $paper_currency));
 };
-$paper_has_jcflow_document = $paper_type === 'invoice' && !empty($paper_row['invoice_jcflow_document_id']);
-$paper_has_jcflow_number = $paper_has_jcflow_document
-    && trim((string) ($paper_row['invoice_jcflow_prefix'] ?? '') . (string) ($paper_row['invoice_jcflow_number'] ?? '')) !== '';
-$paper_display_number = $paper_has_jcflow_number
-    ? trim((string) $paper_row['invoice_jcflow_prefix'] . ' ' . (string) $paper_row['invoice_jcflow_number'])
-    : billingNumber($paper_type, $paper_row);
 $paper_title = rekovT(['invoice' => 'Internal billing document', 'quote' => 'Quote', 'recurring' => 'Recurring Invoice'][$paper_type]);
-if ($paper_type === 'invoice' && !empty($paper_row['invoice_jcflow_document_id'])) {
-    $paper_title = $paper_has_jcflow_number ? rekovT('JCFlow document record') : rekovT('JCFlow document processing');
-} elseif ($paper_type === 'invoice') {
-    $paper_title = rekovT('Internal billing document');
-}
 $paper_footer = $paper_type === 'quote' ? ($GLOBALS['config_quote_footer'] ?? '') : ($GLOBALS['config_invoice_footer'] ?? '');
 
 // A stamp across a document that is done with
@@ -108,16 +97,21 @@ $paper_post = function ($params) use ($paper_type, $paper_id, $paper) {
     return 'post.php?' . http_build_query(array_merge($params, ['type' => $paper_type, 'doc_id' => $paper_id, 'csrf_token' => $paper['csrf'] ?? '']));
 };
 $paper_company_lines = array_merge(array_filter([
+    !empty($paper_company['company_trade_name_display']) && $paper_company['company_trade_name_display'] !== ($paper_company['company_legal_name_display'] ?? '') ? rekovT('Trade name') . ': ' . $paper_company['company_trade_name_display'] : '',
+    !empty($paper_company['company_judicial_address']) ? rekovT('Address for judicial notices') . ': ' . $paper_company['company_judicial_address'] : '',
+    !empty($paper_company['company_trade_name_display']) && $paper_company['company_trade_name_display'] !== ($paper_company['company_legal_name_display'] ?? '') ? rekovT('Trade name') . ': ' . $paper_company['company_trade_name_display'] : '',
+    !empty($paper_company['company_judicial_address']) ? rekovT('Address for judicial notices') . ': ' . $paper_company['company_judicial_address'] : '',
     formatAddress($paper_company['company_address'] ?? '', $paper_company['company_city'] ?? '', $paper_company['company_state'] ?? '', $paper_company['company_zip'] ?? '', $paper_company['company_country'] ?? '', "\n"),
     implode(' · ', array_filter([$paper_company['company_email'] ?? '', $paper_company['phone_display'] ?? ''])),
     $paper_company['company_website'] ?? '',
-    !empty($GLOBALS['config_invoice_show_tax_id']) && !empty($paper_company['company_tax_id']) ? 'NIT: ' . $paper_company['company_tax_id'] : '',
+    (!empty($GLOBALS['config_invoice_show_tax_id']) || $paper_type === 'quote') && !empty($paper_company['company_tax_id_display']) ? rekovT('Tax ID') . ': ' . $paper_company['company_tax_id_display'] : '',
 ]), billingTaxRegistrationLines($paper_totals));
 $paper_bill_lines = array_filter([
+    !empty($paper_bill_to['trade_name_display']) && $paper_bill_to['trade_name_display'] !== ($paper_bill_to['legal_name_display'] ?? '') ? 'Nombre comercial: ' . ($paper_bill_to['trade_name_display']) : '',
     formatAddress($paper_bill_to['location_address'] ?? '', $paper_bill_to['location_city'] ?? '', $paper_bill_to['location_state'] ?? '', $paper_bill_to['location_zip'] ?? '', $paper_bill_to['location_country'] ?? '', "\n"),
     $paper_bill_to['contact_name'] ?? '',
     implode(' · ', array_filter([$paper_bill_to['contact_email'] ?? '', $paper_bill_to['contact_phone'] ?? ''])),
-    !empty($paper_bill_to['client_tax_id_number']) ? 'NIT: ' . $paper_bill_to['client_tax_id_number'] : '',
+    $paper_bill_to['tax_id_display'] ?? '',
     // Exempt - said only when nothing here is taxed, so an older taxed invoice doesn't contradict itself
     !empty($paper_bill_to['tax_exempt_text']) && $paper_totals['tax'] == 0 ? $paper_bill_to['tax_exempt_text'] : '',
 ]);
@@ -135,21 +129,19 @@ $paper_bill_lines = array_filter([
             <?php if (!empty($paper['logo_url']) && !empty($paper_company['logo_url'])) { ?>
                 <img class="itflow-paper-logo" src="<?= escapeHtml($paper['logo_url']) ?>" alt="<?= escapeHtml($paper_company['company_name'] ?? '') ?>">
             <?php } ?>
-            <div class="fw-semibold fs-5"><?= escapeHtml($paper_company['company_name'] ?? '') ?></div>
+            <div class="fw-semibold fs-5"><?= escapeHtml($paper_company['company_legal_name_display'] ?? $paper_company['company_name'] ?? '') ?></div>
             <div class="small text-body-secondary"><?= nl2br(escapeHtml(implode("\n", $paper_company_lines))) ?></div>
         </div>
         <div class="itflow-paper-what text-md-end">
             <div class="itflow-paper-title"><?= $paper_title ?></div>
-            <?php if ($paper_type === 'invoice' && !$paper_has_jcflow_number) { ?>
+            <?php if ($paper_type === 'invoice') { ?>
                 <div class="small text-body-secondary"><?= escapeHtml(rekovT('Internal reference')) ?></div>
-            <?php } elseif ($paper_has_jcflow_number) { ?>
-                <div class="small text-body-secondary"><?= escapeHtml(rekovT('JCFlow fiscal number')) ?></div>
             <?php } ?>
-            <div class="fs-5 fw-semibold font-monospace"><?= escapeHtml($paper_display_number) ?></div>
-            <?php if ($paper_type === 'invoice' && !$paper_has_jcflow_number) { ?>
-                <div class="small text-body-secondary mt-1"><?= escapeHtml(rekovT('This internal document is not the electronic invoice. JCFlow issues the official tax document.')) ?></div>
-            <?php } elseif ($paper_has_jcflow_number) { ?>
-                <div class="small text-body-secondary mt-1"><?= escapeHtml(rekovT('Informational record. The official graphic representation is provided by JCFlow.')) ?></div>
+            <div class="fs-5 fw-semibold font-monospace"><?= escapeHtml(billingNumber($paper_type, $paper_row)) ?></div>
+            <?php if (in_array($paper_type, ['invoice', 'quote', 'recurring'], true)) { ?>
+                <div class="small text-body-secondary mt-1"><?= escapeHtml(rekovT($paper_type === 'quote'
+                    ? 'This quote is a commercial offer, not an electronic sales invoice or fiscal equivalent.'
+                    : 'Internal administrative billing record, not an electronic sales invoice or fiscal equivalent.')) ?></div>
             <?php } ?>
             <dl class="itflow-paper-dates">
                 <?php foreach ($paper_dates as $label => $value) { ?>
@@ -159,23 +151,11 @@ $paper_bill_lines = array_filter([
         </div>
     </div>
 
-    <?php if ($paper_has_jcflow_document) { ?>
-        <div class="small text-body-secondary border-top pt-2 mt-2">
-            <span><?= escapeHtml(rekovT('JCFlow status')) ?>: <?= escapeHtml($paper_row['invoice_jcflow_status'] ?? '') ?></span>
-            <?php if (!empty($paper_row['invoice_jcflow_fiscal_scheme']) && !empty($paper_row['invoice_jcflow_fiscal_id'])) { ?>
-                <span class="ms-2"><?= escapeHtml($paper_row['invoice_jcflow_fiscal_scheme']) ?>: <span class="font-monospace"><?= escapeHtml($paper_row['invoice_jcflow_fiscal_id']) ?></span></span>
-            <?php } ?>
-            <?php if (!empty($paper_row['invoice_jcflow_qr_url']) && filter_var($paper_row['invoice_jcflow_qr_url'], FILTER_VALIDATE_URL) && in_array(parse_url($paper_row['invoice_jcflow_qr_url'], PHP_URL_HOST), ['catalogo-vpfe.dian.gov.co', 'catalogo-vpfe-hab.dian.gov.co'], true)) { ?>
-                <a class="ms-2" href="<?= escapeHtml($paper_row['invoice_jcflow_qr_url']) ?>" target="_blank" rel="noopener noreferrer"><?= escapeHtml(rekovT('Verify with DIAN')) ?></a>
-            <?php } ?>
-        </div>
-    <?php } ?>
-
     <!-- Who it is for, and what it comes to -->
     <div class="itflow-paper-parties">
         <div>
             <div class="itflow-paper-label"><?= escapeHtml(rekovT($paper_type === 'quote' ? 'Prepared for' : 'Bill to')) ?></div>
-            <div class="fw-semibold"><?= escapeHtml($paper_bill_to['client_name'] ?? $paper_row['client_name']) ?></div>
+            <div class="fw-semibold"><?= escapeHtml($paper_bill_to['legal_name_display'] ?? $paper_bill_to['client_name'] ?? $paper_row['client_name']) ?></div>
             <div class="small text-body-secondary"><?= nl2br(escapeHtml(implode("\n", $paper_bill_lines))) ?></div>
         </div>
         <div class="itflow-paper-due text-md-end"<?= $paper_live('due') ?>>
@@ -426,6 +406,9 @@ $paper_bill_lines = array_filter([
 
     <?php if (trim((string) $paper_footer) !== '') { ?>
         <div class="itflow-paper-footer"><?= nl2br(escapeHtml($paper_footer)) ?></div>
+    <?php } ?>
+    <?php if ($paper_type === 'quote' && ($paper_company['company_country'] ?? '') === 'Colombia') { ?>
+        <div class="itflow-paper-footer"><a href="https://www.sic.gov.co/denuncias-y-demandas-en-materia-de-proteccion-al-consumidor" target="_blank" rel="noopener noreferrer"><?= escapeHtml(rekovT('Colombian consumer protection authority (SIC)')) ?></a></div>
     <?php } ?>
 
 </div>

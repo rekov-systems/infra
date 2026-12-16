@@ -89,10 +89,11 @@ $next_year = $local_year + 1;
         <ul class="mb-0">
           <li><a href="https://micrositios.dian.gov.co/sistema-de-facturacion-electronica/documentacion-tecnica/" target="_blank" rel="noopener noreferrer">DIAN · <?= escapeHtml(rekovT('Electronic invoicing technical documentation')) ?></a> — <?= escapeHtml(rekovT('The current published sales-invoice technical annex is version 1.9.')) ?></li>
           <li><a href="https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0238_2025.htm" target="_blank" rel="noopener noreferrer">DIAN · Resolución 000238 de 2025</a> — <?= escapeHtml(rekovT('Sets 2026 UVT at COP 52,374.')) ?></li>
-          <li><a href="https://www.dian.gov.co/Prensa/Paginas/NN-Proyecto-de-Resolucion-25-11-2026.aspx" target="_blank" rel="noopener noreferrer">DIAN · <?= escapeHtml(rekovT('2027 UVT draft')) ?></a> — Proyecto publicado para comentarios hasta el 4 de diciembre de 2026; la propuesta no se trata como valor oficial y no se usa para liquidar.</li>
+          <li><a href="https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm" target="_blank" rel="noopener noreferrer">DIAN · Resolución 227 de 2025</a> — Resolución Única en materia tributaria; su Título 5 compila el sistema de facturación y sus modificaciones deben revisarse en la fuente oficial.</li>
+          <li><a href="https://www.dian.gov.co/Prensa/Paginas/NN-Proyecto-de-Resolucion-25-11-2026.aspx" target="_blank" rel="noopener noreferrer">DIAN · <?= escapeHtml(rekovT('2027 UVT draft')) ?></a> — La consulta pública cerró el 4 de diciembre de 2026. El proyecto sigue sin incorporarse como valor promulgado en este registro; no se usa para cálculos.</li>
           <li><a href="https://normograma.dian.gov.co/dian/compilacion/docs/oficio_dian_17683_2026.htm" target="_blank" rel="noopener noreferrer">DIAN · Concepto 017683 de 2026</a> — <?= escapeHtml(rekovT('Explains the effective timing of the 2026 withholding-rule changes.')) ?></li>
         </ul>
-        <div class="alert alert-warning mt-4 mb-0"><strong><?= escapeHtml(rekovT('Production checkpoint')) ?></strong> — <?= escapeHtml(rekovT('DIAN publishes technical annex 1.9, while the JCFlow API page still mentions annex 1.8 for some production behavior. Confirm JCFlow production alignment before issuing.')) ?></div>
+
       </div>
     </div>
   </div>

@@ -28,9 +28,7 @@ if (isset($_GET['invoice_id'])) {
     $where .= ' AND payment_invoice_id = ' . intval($_GET['invoice_id']);
 }
 
-$sql = mysqli_query($mysqli, "SELECT payments.*, invoice_client_id, account_name,
-        invoice_jcflow_document_id, invoice_jcflow_prefix, invoice_jcflow_number,
-        invoice_jcflow_status, invoice_jcflow_state_code
+$sql = mysqli_query($mysqli, "SELECT payments.*, invoice_client_id, account_name
     FROM payments
     JOIN invoices ON invoice_id = payment_invoice_id
     LEFT JOIN accounts ON account_id = payment_account_id

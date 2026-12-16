@@ -90,7 +90,7 @@ ob_start();
         </div>
         <?php if ($field === 'billable') { ?>
             <div class="mt-3" data-bulk-markup>
-                <label class="form-label">Markup</label>
+                <label class="form-label"><?= escapeHtml(rekovT('Markup')) ?></label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fas fa-fw fa-percent"></i></span>
                     <input type="text" class="form-control" name="markup" inputmode="decimal" value="<?= rtrim(rtrim(number_format(expenseMarkupDefault(), 2, '.', ''), '0'), '.') ?>" aria-label="Markup">

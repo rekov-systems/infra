@@ -18,7 +18,7 @@ require_once "../libs/totp/totp.php";
  */
 if (isset($_POST['invoice_bulk_set'])) {
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (lookupUserPermission('module_sales') < 2 && !invoiceBulkCan('pay')) {
         http_response_code(403);
         exit(json_encode(['error' => 'Bulk actions on invoices take Sales at Modify in your role.']));
@@ -34,7 +34,7 @@ if (isset($_POST['invoice_bulk_set'])) {
  */
 if (isset($_POST['passkey_create_options'])) {
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!passkeysOn()) {
         http_response_code(403);
         exit(json_encode(['error' => 'Passkeys are turned off.']));
@@ -53,7 +53,7 @@ if (isset($_POST['passkey_create_options'])) {
  */
 if (isset($_POST['vault_unlock'])) {
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     [$unlocked, $unlock_message] = vaultUnlock($session_user_id, (string) ($_POST['password'] ?? ''));
     echo json_encode($unlocked ? ['unlocked' => true] : ['error' => $unlock_message]);
     exit;
@@ -66,7 +66,7 @@ if (isset($_POST['vault_unlock'])) {
  * Changes nothing; answers {html}, or {markdown, kept, dropped}.
  */
 if (isset($_GET['markdown_to_html']) || isset($_GET['html_to_markdown'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $text = (string) ($_POST[isset($_GET['markdown_to_html']) ? 'markdown' : 'html'] ?? '');
     if (strlen($text) > 16 * 1024 * 1024) {
         exit(json_encode(['error' => 'That is too long to convert - over 16 MB.']));
@@ -87,7 +87,7 @@ if (isset($_GET['markdown_to_html']) || isset($_GET['html_to_markdown'])) {
 if (isset($_GET['certificate_check'])) {
     enforceUserPermission('module_support', 2);
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $input = trim((string) ($_GET['host'] ?? ''));
     $check_client_id = intval($_GET['client_id'] ?? 0);
@@ -155,7 +155,7 @@ if (isset($_GET['certificate_check'])) {
  * message is kept for the page the picker reloads, as a post handler's is.
  */
 if (isset($_GET['link_picker'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $answer = linkPickerOptions((string) ($_GET['from'] ?? ''), intval($_GET['id'] ?? 0), (string) ($_GET['to'] ?? ''));
     if (isset($answer['error'])) {
         http_response_code(403);
@@ -166,7 +166,7 @@ if (isset($_GET['link_picker'])) {
 
 if (isset($_POST['link_picker_save'])) {
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $answer = linkPickerSave((string) ($_POST['from'] ?? ''), intval($_POST['id'] ?? 0), (string) ($_POST['to'] ?? ''),
         (array) ($_POST['add'] ?? []), (array) ($_POST['remove'] ?? []));
     if (isset($answer['error'])) {
@@ -191,7 +191,7 @@ if (isset($_POST['link_picker_save'])) {
  */
 if (isset($_GET['tag_picker'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $entity = (string) ($_GET['entity'] ?? '');
     $config = tagEntity($entity);
@@ -243,7 +243,7 @@ if (isset($_POST['tag_picker_set']) || isset($_POST['tag_picker_create'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $entity = (string) ($_POST['entity'] ?? '');
     $config = tagEntity($entity);
@@ -345,7 +345,7 @@ if (isset($_POST['tag_picker_set']) || isset($_POST['tag_picker_create'])) {
  */
 if (isset($_GET['quick_pick_options'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     // A contact's location is the clients module's; everything else here is support's
     enforceUserPermission(($_GET['field'] ?? '') === 'contact_location' ? 'module_client' : 'module_support', 2);
 
@@ -402,7 +402,7 @@ if (isset($_POST['quick_pick_set'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $field = (string) ($_POST['field'] ?? '');
     $value = (string) ($_POST['value'] ?? '');
@@ -923,7 +923,7 @@ if (isset($_GET['ticket_add_view'])) {
  * Called upon loading a ticket, and every 2 mins thereafter
  */
 if (isset($_GET['ticket_query_views'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $ticket_id = intval($_GET['ticket_id'] ?? 0);
     $view_ticket = ticketRow($ticket_id);
@@ -952,7 +952,7 @@ if (isset($_GET['ticket_query_views'])) {
  * who can see one of the two clients and not the other.
  */
 if (isset($_GET['client_merge_access'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $from = intval($_GET['client_merge_access']);
     $into = intval($_GET['into'] ?? 0);
     $changes = [];
@@ -971,7 +971,7 @@ if (isset($_GET['client_merge_access'])) {
  * tickets. Text only - the page builds the card with textContent.
  */
 if (isset($_GET['client_card'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $card_client_id = intval($_GET['client_card']);
     if (lookupUserPermission('module_client') < 1 || !$card_client_id || !hasClientAccess($card_client_id)) {
@@ -1033,7 +1033,7 @@ if (isset($_GET['client_card'])) {
  */
 if (isset($_POST['files_rename'])) {
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (lookupUserPermission('module_support') < 2) {
         echo json_encode(['error' => "You can't rename files."]);
@@ -1070,7 +1070,7 @@ if (isset($_POST['files_rename'])) {
  * hovered (agent/js/ticket_reply_peek.js). With no replies yet, what the ticket says.
  */
 if (isset($_GET['ticket_reply_peek'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $ticket_id = intval($_GET['ticket_reply_peek']);
     $peek_ticket = ticketRow($ticket_id);
@@ -1114,7 +1114,7 @@ if (isset($_GET['ticket_reply_peek'])) {
  * first, so the asking never holds up the agent's other pages.
  */
 if (isset($_GET['phone_pop'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $phone_pop_made = (array) ($_SESSION['phone_pop_tickets'] ?? []);
     session_write_close();
@@ -1134,7 +1134,7 @@ if (isset($_GET['phone_pop'])) {
  * few of those ids, what they are.
  */
 if (isset($_GET['ticket_pulse'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (lookupUserPermission('module_support') < 1) {
         echo json_encode(['ok' => false]);
@@ -1215,7 +1215,7 @@ if (isset($_POST['share_create'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $type = (string) ($_POST['type'] ?? '');
     if (!shareCanMake($type)) {
@@ -1311,7 +1311,7 @@ if (isset($_POST['share_create'])) {
  * and filters it as you type. Names are raw; the script renders them as text.
  */
 if (isset($_GET['get_active_clients'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1350,7 +1350,7 @@ if (isset($_GET['get_active_clients'])) {
 if (isset($_GET['notifications_feed'])) {
     $notifications_view = ($_GET['view'] ?? '') === 'all' ? 'all' : 'unread';
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode([
         'unread_count' => notificationUnreadCount(),
         'items' => notificationsFetch($notifications_view, 20),
@@ -1359,7 +1359,7 @@ if (isset($_GET['notifications_feed'])) {
 }
 
 if (isset($_GET['notifications_count'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['unread_count' => notificationUnreadCount()]);
     exit;
 }
@@ -1377,7 +1377,7 @@ if (isset($_POST['notifications_mark'])) {
         notificationsMark($_POST['ids'] ?? [], ($_POST['state'] ?? 'read') !== 'unread');
     }
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['unread_count' => notificationUnreadCount()]);
     exit;
 }
@@ -1412,7 +1412,7 @@ if (isset($_GET['global_search'])) {
         $response['groups'] = globalSearch($global_search_query, 5);
     }
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
@@ -1431,7 +1431,7 @@ if (isset($_GET['global_search'])) {
  * draws it in the Document from template and New document for a client windows.
  */
 if (isset($_GET['document_template_asks'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $asks_template = documentTemplateRow($_GET['document_template_asks']);
     $asks_client_id = intval($_GET['client_id'] ?? 0);
@@ -1490,7 +1490,7 @@ if (isset($_GET['document_template_asks'])) {
 }
 
 if (isset($_GET['get_canned_response'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_support');
 
@@ -1548,7 +1548,7 @@ if (isset($_GET['get_canned_response'])) {
  * reach.
  */
 if (isset($_GET['kb_picker']) || isset($_GET['kb_article_reply'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (!kbCan(1)) {
         echo json_encode(['error' => kbClosedText(1)]);
@@ -1578,7 +1578,7 @@ if (isset($_GET['kb_picker']) || isset($_GET['kb_article_reply'])) {
  * is kept now, and the time on the agent's clock.
  */
 if (isset($_POST['ticket_reply_draft'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (intval(lookupUserPermission('module_support')) < 2 || !hash_equals($_SESSION['csrf_token'] ?? '', (string) ($_POST['csrf_token'] ?? ''))) {
         http_response_code(403);
@@ -1606,7 +1606,7 @@ if (isset($_POST['ticket_reply_draft'])) {
  * is kept.
  */
 if (isset($_GET['canned_response_unfill'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (intval(lookupUserPermission('module_support')) < 2 || !hash_equals($_SESSION['csrf_token'] ?? '', (string) ($_POST['csrf_token'] ?? ''))) {
         http_response_code(403);
@@ -1638,7 +1638,7 @@ if (isset($_GET['canned_response_unfill'])) {
  * and agent/document.php do it.
  */
 if (isset($_GET['get_document_content'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     // Whoever can open the files list can preview its documents in the grid
     enforceUserPermission('module_client');
@@ -1673,7 +1673,7 @@ if (isset($_GET['get_document_content'])) {
  * Returns ordered list of active contacts for a specified client
  */
 if (isset($_GET['get_client_contacts'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1714,7 +1714,7 @@ if (isset($_GET['get_client_contacts'])) {
 if (isset($_GET['ticket_also_open'])) {
     enforceUserPermission('module_support', 2);
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $client_id = intval($_GET['client_id'] ?? 0);
     if (!$client_id || !hasClientAccess($client_id)) {
@@ -1762,7 +1762,7 @@ if (isset($_GET['ticket_also_open'])) {
  * the agent can open come back.
  */
 if (isset($_GET['ticket_timer_tickets'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? '')))))), 0, 100);
     $timer_tickets = [];
@@ -1791,7 +1791,7 @@ if (isset($_GET['ticket_timer_tickets'])) {
  * nothing typed the agent's own, latest first. Only tickets the agent can open.
  */
 if (isset($_GET['ticket_timer_search'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $found = [];
     if (lookupUserPermission('module_support') >= 1) {
@@ -1827,7 +1827,7 @@ if (isset($_GET['ticket_timer_search'])) {
  * day their calendars do - for the top bar's timers panel (js/ticket_timers.js). In seconds.
  */
 if (isset($_GET['my_time_logged'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $first_day = intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT user_config_calendar_first_day FROM user_settings WHERE user_id = " . intval($session_user_id)))[0] ?? 0) === 1 ? 1 : 0;
     $today = date('Y-m-d');
@@ -1847,7 +1847,7 @@ if (isset($_GET['my_time_logged'])) {
  * Returns ordered list of active assets for a specified client
  */
 if (isset($_GET['get_client_assets'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1880,7 +1880,7 @@ if (isset($_GET['get_client_assets'])) {
  * Returns locations for a specified client
  */
 if (isset($_GET['get_client_locations'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1911,7 +1911,7 @@ if (isset($_GET['get_client_locations'])) {
  * Returns ordered list of vendors for a specified client
  */
 if (isset($_GET['get_client_vendors'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1946,7 +1946,7 @@ if (isset($_GET['get_client_vendors'])) {
  * own, then our internal ones
  */
 if (isset($_GET['get_client_projects'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client');
 
@@ -1977,7 +1977,7 @@ if (isset($_GET['get_client_projects'])) {
  * When provided with a login ID, checks permissions and returns the 6-digit code
  */
 if (isset($_GET['get_totp_token_via_id'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_credential');
 
@@ -2017,7 +2017,7 @@ if (isset($_GET['get_totp_token_via_id'])) {
 }
 
 if (isset($_GET['get_readable_pass'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     echo json_encode(generateReadablePassword());
 }
@@ -2039,7 +2039,7 @@ if (isset($_POST['update_kanban_status_position'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (lookupUserPermission('module_support') < 2 || intval($config_ticket_moving_columns) !== 1) {
         http_response_code(403);
@@ -2061,7 +2061,7 @@ if (isset($_POST['update_kanban_ticket'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $kanban_error = function ($message, $code = 422) {
         http_response_code($code);
@@ -2219,7 +2219,7 @@ if (isset($_POST['billing_items_order'])) {
 
     enforceUserPermission('module_sales', 2);
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $type = (string) ($_POST['type'] ?? '');
     $doc = billingType($type) ? billingRow($type, intval($_POST['doc_id'] ?? 0)) : null;
@@ -2257,7 +2257,7 @@ if (isset($_POST['billing_item_add']) || isset($_POST['billing_item_set'])) {
 
     enforceUserPermission('module_sales', 2);
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $type = (string) ($_POST['type'] ?? '');
     $doc_id = intval($_POST['doc_id'] ?? 0);
@@ -2297,7 +2297,7 @@ if (isset($_GET['recurring_seat_count'])) {
 
     enforceUserPermission('module_sales', 2);
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $recurring = billingRow('recurring', intval($_GET['recurring_invoice_id'] ?? 0));
     if (!$recurring || !hasClientAccess(intval($recurring['client_id']))) {
@@ -2334,7 +2334,7 @@ if (isset($_GET['recurring_seat_count'])) {
  * Advisory: saving doesn't refuse it - two records can be right, a replaced board say.
  */
 if (isset($_GET['asset_duplicate_check'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_support', 1);
 
@@ -2367,7 +2367,7 @@ if (isset($_GET['asset_duplicate_check'])) {
 }
 
 if (isset($_GET['client_duplicate_check'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client', 2);
 
@@ -2403,7 +2403,7 @@ if (isset($_GET['client_duplicate_check'])) {
  * rules to drift. It's advisory only; the handler still checks on submit.
  */
 if (isset($_GET['network_ip_check'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_support', 2);
 
@@ -2461,7 +2461,7 @@ if (isset($_GET['network_ip_check'])) {
  */
 if (isset($_GET['network_subnet_info'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     enforceUserPermission('module_support', 2);
 
     $client_id = intval($_GET['client_id'] ?? 0);
@@ -2510,7 +2510,7 @@ if (isset($_GET['network_subnet_info'])) {
 // The first address on a network nothing has - not documented, on no device, not the gateway, outside the DHCP range
 if (isset($_GET['network_next_free_ip'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     enforceUserPermission('module_support', 2);
 
     $network = networkRow($_GET['network_id'] ?? 0);
@@ -2534,7 +2534,7 @@ if (isset($_GET['network_next_free_ip'])) {
  */
 if (isset($_GET['interface_ip_check'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     enforceUserPermission('module_support', 2);
 
     $ip_typed = trim((string) ($_GET['ip'] ?? ''));
@@ -2589,7 +2589,7 @@ if (isset($_GET['interface_ip_check'])) {
 }
 
 if (isset($_GET['contact_email_check'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_client', 2);
 
@@ -2639,7 +2639,7 @@ $aiRefuse = function () {
 
 if (isset($_GET['ai_reword'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!aiCan()) {
         $aiRefuse();
     }
@@ -2754,7 +2754,7 @@ if (isset($_GET['ai_create_document_template'])) {
  * ticket's client, and Use AI.
  */
 $aiTicket = function ($ticket_id, $level) use ($aiRefuse) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!aiCan()) {
         $aiRefuse();
     }
@@ -2818,7 +2818,7 @@ if (isset($_GET['ai_ticket_kb_article'])) {
  * document - to change one, for a draft).
  */
 $aiClient = function ($client_id, $module, $level) use ($aiRefuse) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!aiCan()) {
         $aiRefuse();
     }
@@ -2856,7 +2856,7 @@ if (isset($_GET['ai_document_review'])) {
     $document_id = intval($_POST['document_id'] ?? 0);
     $document_client_id = getFieldById('documents', $document_id, 'document_client_id');
     if ($document_client_id === null) {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['error' => 'That document no longer exists.']);
         exit;
     }
@@ -2868,7 +2868,7 @@ if (isset($_GET['ai_document_review'])) {
 
 // A Knowledge Base article reviewed - what to fix or check, what shouldn't be shared, a summary for it, and the passwords written in it
 if (isset($_GET['ai_kb_article_review'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!aiCan()) {
         $aiRefuse();
     }
@@ -2901,7 +2901,7 @@ if (isset($_GET['ai_ticket_invoice_description'])) {
 
 // A quote or invoice written from a line on what it is for - its scope, lines and a note, for the agent to tick and change
 if (isset($_GET['ai_billing_draft'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!aiCan()) {
         $aiRefuse();
     }
@@ -2931,7 +2931,7 @@ if (isset($_GET['ai_billing_draft'])) {
  * of one that does, and whether the client has it already.
  */
 if (isset($_GET['domain_check'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_support', 2);
 
@@ -2988,7 +2988,7 @@ if (isset($_GET['domain_check'])) {
 
 // Get internal users/techs
 if (isset($_GET['get_internal_users'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_support');
 
@@ -3016,7 +3016,7 @@ if (isset($_GET['sms_reveal_code'])) {
     enforceUserPermission('module_credential');
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $row = smsMessageRow($_POST['id'] ?? 0);
     if (!$row || $row['sms_message_status'] !== 'code' || $row['sms_message_direction'] !== 'in') {
@@ -3043,7 +3043,7 @@ if (isset($_GET['sms_reveal_code'])) {
 if (isset($_GET['sms_latest_code'])) {
     enforceUserPermission('module_credential');
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $latest = 0;
     try {
@@ -3056,7 +3056,7 @@ if (isset($_GET['sms_latest_code'])) {
 }
 
 if (isset($_GET['get_credential_via_id'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     enforceUserPermission('module_credential');
 
@@ -3122,7 +3122,7 @@ if (isset($_GET['get_credential_via_id'])) {
 if (!moduleOn('calendar') && (array_intersect(['calendar_items', 'calendar_unscheduled', 'calendar_left_behind'], array_keys($_GET))
     || array_intersect(['calendar_move', 'calendar_state'], array_keys($_POST)))) {
     http_response_code(403);
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     exit(json_encode(['error' => moduleOffText('calendar')]));
 }
 
@@ -3134,7 +3134,7 @@ if (!moduleOn('calendar') && (array_intersect(['calendar_items', 'calendar_unsch
  */
 if (isset($_GET['calendar_items'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $from = calendarIsDate($_GET['from'] ?? '') ? $_GET['from'] . ' 00:00:00' : date('Y-m-01 00:00:00');
     $to = calendarIsDate($_GET['to'] ?? '') ? $_GET['to'] . ' 23:59:59' : date('Y-m-t 23:59:59');
@@ -3175,7 +3175,7 @@ if (isset($_POST['calendar_move'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $fail = function ($message, $code = 400) {
         http_response_code($code);
         echo json_encode(['error' => $message]);
@@ -3321,7 +3321,7 @@ if (isset($_GET['dispatch_queue']) || isset($_GET['dispatch_items']) || isset($_
     || isset($_POST['dispatch_book']) || isset($_POST['dispatch_unbook']) || isset($_POST['dispatch_assign']) || isset($_POST['dispatch_event_move']) || isset($_POST['dispatch_state'])
     || isset($_POST['dispatch_merge'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $fail = function ($message, $code = 400) {
         http_response_code($code);
         echo json_encode(['error' => $message]);
@@ -3410,7 +3410,7 @@ if (isset($_GET['dispatch_queue']) || isset($_GET['dispatch_items']) || isset($_
  */
 if (isset($_GET['calendar_unscheduled'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (!calendarCanScheduleTickets()) {
         echo json_encode(['tickets' => []]);
@@ -3456,7 +3456,7 @@ if (isset($_GET['calendar_unscheduled'])) {
  */
 if (isset($_GET['calendar_left_behind'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $client_id = intval($_GET['client_id'] ?? 0);
     if (!calendarCanScheduleTickets() || ($client_id && !hasClientAccess($client_id))) {
@@ -3476,7 +3476,7 @@ if (isset($_POST['calendar_state'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $raw = (string) ($_POST['state'] ?? '');
     $state = strlen($raw) <= 8192 ? json_decode($raw, true) : null;
     if (!is_array($state)) {
@@ -3496,7 +3496,7 @@ if (isset($_POST['calendar_state'])) {
  */
 if (isset($_GET['calendar_day'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     $date = calendarIsDate($_GET['date'] ?? '') ? $_GET['date'] : date('Y-m-d');
     $user_id = intval($_GET['user_id'] ?? 0);
@@ -3548,7 +3548,7 @@ if (isset($_POST['reconcile_tick'])) {
 
     validateCSRFToken();
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (lookupUserPermission('module_financial') < 2) {
         http_response_code(403);

@@ -38,6 +38,7 @@ while ($row = mysqli_fetch_assoc($sql)) {
 }
 
 $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
+$vendor_localization = settingsLocalizationArrays();
 
 ?>
 
@@ -107,6 +108,42 @@ $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
                 <input class="form-check-input" type="checkbox" role="switch" name="favorite" value="1" id="<?= $form_id ?>Favorite" <?= $vendor_favorite ? 'checked' : '' ?>>
                 <label class="form-check-label" for="<?= $form_id ?>Favorite"><i class="fas fa-star text-warning me-1"></i><?= escapeHtml(rekovT('Starred')) ?></label>
             </div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Razón social / nombre legal</label>
+            <input type="text" class="form-control" name="legal_name" maxlength="255" value="<?= $vendor_legal_name ?>" autocomplete="organization">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Nombre comercial</label>
+            <input type="text" class="form-control" name="trade_name" maxlength="255" value="<?= $vendor_trade_name ?>" autocomplete="organization">
+        </div>
+        <div class="col-12">
+            <label class="form-label">Dirección registrada</label>
+            <input type="text" class="form-control" name="address" maxlength="500" value="<?= $vendor_address ?>" autocomplete="street-address">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Ciudad</label>
+            <input type="text" class="form-control" name="city" maxlength="200" value="<?= $vendor_city ?>" autocomplete="address-level2">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Departamento / estado / provincia</label>
+            <input type="text" class="form-control" name="state" maxlength="200" value="<?= $vendor_state ?>" autocomplete="address-level1">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Código postal</label>
+            <input type="text" class="form-control" name="zip" maxlength="40" value="<?= $vendor_zip ?>" autocomplete="postal-code">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label"><?= escapeHtml(rekovT('Country')) ?></label>
+            <select class="form-select select2" name="country" autocomplete="country-name">
+                <option value=""><?= escapeHtml(rekovT('- Select a country -')) ?></option>
+                <?php foreach ($vendor_localization['countries'] as $country_name) { ?>
+                    <option value="<?= escapeHtml($country_name) ?>" data-iso2="<?= escapeHtml($vendor_localization['country_iso2'][$country_name] ?? '') ?>" <?= $vendor_country === $country_name ? 'selected' : '' ?>><?= escapeHtml($country_name) ?></option>
+                <?php } ?>
+                <?php if ($vendor_country !== '' && !in_array($vendor_country, $vendor_localization['countries'], true)) { ?>
+                    <option value="<?= $vendor_country ?>" selected><?= $vendor_country ?> · legado</option>
+                <?php } ?>
+            </select>
         </div>
         <div class="col-12">
             <label class="form-label"><?= escapeHtml(rekovT('Description')) ?></label>
@@ -259,19 +296,35 @@ $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
     </div>
 </div>
 
-<!-- Colombian supplier identification and reviewed invoice obligation -->
+<!-- Supplier identity for Colombia and other jurisdictions -->
 <div class="tab-pane fade" id="<?= $form_id ?>Fiscal">
     <div class="alert alert-info small">
-        <strong><?= escapeHtml(rekovT('For JCFlow support documents')) ?></strong>
-        <?= escapeHtml(rekovT('This profile only records supplier information. Rekov Ops does not infer whether a supplier is legally obliged to invoice.')) ?>
+        <strong>Datos de identificación del proveedor</strong>
+        Registra la identificación fiscal tal como fue informada y revisada. Los datos de otros países son administrativos; no verifican registros tributarios ni generan documentos fiscales.
     </div>
     <div class="row g-3">
-        <div class="col-md-6">
+        <div class="col-md-4">
+            <label class="form-label">País/jurisdicción de identificación fiscal</label>
+            <select class="form-select select2" name="tax_id_jurisdiction" data-tax-jurisdiction>
+                <option value=""><?= escapeHtml(rekovT('- Select a country -')) ?></option>
+                <?php foreach ($vendor_localization['countries'] as $country_name) { $iso2 = strtoupper((string) ($vendor_localization['country_iso2'][$country_name] ?? '')); if (preg_match('/^[A-Z]{2}$/', $iso2)) { ?>
+                    <option value="<?= escapeHtml($iso2) ?>" <?= $vendor_tax_id_jurisdiction === $iso2 ? 'selected' : '' ?>><?= escapeHtml($country_name) ?> (<?= escapeHtml($iso2) ?>)</option>
+                <?php } } ?>
+                <?php if ($vendor_tax_id_jurisdiction !== '' && !preg_match('/^[A-Z]{2}$/', $vendor_tax_id_jurisdiction)) { ?>
+                    <option value="<?= $vendor_tax_id_jurisdiction ?>" selected><?= $vendor_tax_id_jurisdiction ?> · revisar</option>
+                <?php } ?>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Tipo de identificación fiscal</label>
+            <input type="text" class="form-control" name="tax_id_type" maxlength="100" value="<?= $vendor_tax_id_type ?>" placeholder="VAT, EIN, GST, NIT">
+        </div>
+        <div class="col-md-4">
             <label class="form-label"><?= escapeHtml(rekovT('Tax identification')) ?></label>
             <input type="text" class="form-control" name="tax_id_number" maxlength="50" value="<?= $vendor_tax_id_number ?>" autocomplete="off">
         </div>
-        <div class="col-md-6">
-            <label class="form-label"><?= escapeHtml(rekovT('DIAN document type')) ?></label>
+        <div class="col-md-6" data-colombia-tax-fields>
+            <label class="form-label">Tipo de documento de identidad DIAN (Colombia)</label>
             <select class="form-select" name="dian_document_type">
                 <option value=""><?= escapeHtml(rekovT('- Select -')) ?></option>
                 <?php foreach (['13' => 'Cédula de ciudadanía', '22' => 'Cédula de extranjería', '31' => 'NIT', '41' => 'Pasaporte'] as $code => $label) { ?>
@@ -283,13 +336,18 @@ $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
             <label class="form-label"><?= escapeHtml(rekovT('Tax address')) ?></label>
             <input type="text" class="form-control" name="tax_address" maxlength="255" value="<?= $vendor_tax_address ?>">
         </div>
-        <div class="col-md-6">
+        <div class="col-md-6" data-colombia-tax-fields>
             <label class="form-label"><?= escapeHtml(rekovT('DANE municipality code')) ?></label>
             <input type="text" inputmode="numeric" pattern="[0-9]{5}" class="form-control" name="dian_municipality_code" maxlength="5" value="<?= $vendor_dian_municipality_code ?>">
         </div>
-        <div class="col-md-6">
-            <label class="form-label"><?= escapeHtml(rekovT('DIAN tax regime code')) ?></label>
+        <div class="col-md-6" data-colombia-tax-fields>
+            <label class="form-label">Código de responsabilidad tributaria informado</label>
             <input type="text" inputmode="numeric" pattern="[0-9]{2}" class="form-control" name="dian_regime_code" maxlength="2" value="<?= $vendor_dian_regime_code ?>" placeholder="49">
+        </div>
+        <div class="col-md-6" data-colombia-tax-fields>
+            <label class="form-label">Actividad económica CIIU</label>
+            <input type="text" inputmode="numeric" pattern="[0-9]{4,6}-?[0-9]?" class="form-control" name="economic_activity_ciiu" maxlength="10" value="<?= $vendor_economic_activity_ciiu ?>" placeholder="6201">
+            <div class="form-text">Dato del RUT, verificado por contabilidad; no se deduce del nombre ni del servicio.</div>
         </div>
         <div class="col-md-6">
             <label class="form-label"><?= escapeHtml(rekovT('Supplier invoice obligation')) ?></label>
@@ -297,6 +355,7 @@ $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
                 <option value="unknown" <?= $vendor_invoice_obligation === 'unknown' ? 'selected' : '' ?>><?= escapeHtml(rekovT('Not verified')) ?></option>
                 <option value="obligated" <?= $vendor_invoice_obligation === 'obligated' ? 'selected' : '' ?>><?= escapeHtml(rekovT('Obliged to issue an invoice')) ?></option>
                 <option value="not_obligated" <?= $vendor_invoice_obligation === 'not_obligated' ? 'selected' : '' ?>><?= escapeHtml(rekovT('Verified as not obliged')) ?></option>
+                <option value="not_applicable" <?= $vendor_invoice_obligation === 'not_applicable' ? 'selected' : '' ?>>No aplica: proveedor extranjero u otro motivo</option>
             </select>
         </div>
         <div class="col-12">
@@ -342,6 +401,18 @@ $form_id = 'vendorForm' . ($vendor_form_mode === 'edit' ? $vendor_id : 'New');
         }, true);
 
         // Starting from a template fills in everything it has
+        var jurisdiction = form.querySelector('[data-tax-jurisdiction]');
+        function toggleColombianTaxFields() {
+            var isColombia = jurisdiction && jurisdiction.value === 'CO';
+            form.querySelectorAll('[data-colombia-tax-fields]').forEach(function (field) {
+                field.hidden = !isColombia;
+            });
+        }
+        if (jurisdiction) {
+            jurisdiction.addEventListener('change', toggleColombianTaxFields);
+            toggleColombianTaxFields();
+        }
+
         var templates = <?= json_encode((object) $template_fields, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         var picker = form.querySelector('[data-vendor-template]');
         if (!picker) {

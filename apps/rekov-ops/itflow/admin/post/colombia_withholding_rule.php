@@ -55,7 +55,10 @@ if (isset($_POST['approve_colombia_withholding_rule']) || isset($_POST['suspend_
 $rule_key = trim((string) ($_POST['rule_key'] ?? ''));
 $name = trim((string) ($_POST['rule_name'] ?? ''));
 $type = trim((string) ($_POST['rule_type'] ?? ''));
-$jcflow_code = trim((string) ($_POST['jcflow_support_code'] ?? ''));
+$scope = trim((string) ($_POST['withholding_scope'] ?? ''));
+$beneficiary_ciiu = strtoupper(trim((string) ($_POST['beneficiary_ciiu'] ?? '')));
+$transaction_concept = trim((string) ($_POST['transaction_concept_code'] ?? ''));
+$legal_income_classification = trim((string) ($_POST['legal_income_classification'] ?? ''));
 $rate = trim((string) ($_POST['rate_percent'] ?? ''));
 $minimum_uvt = trim((string) ($_POST['minimum_base_uvt'] ?? '0'));
 $municipality = trim((string) ($_POST['municipality_code'] ?? ''));
@@ -66,7 +69,9 @@ $basis = trim((string) ($_POST['legal_basis'] ?? ''));
 $source = trim((string) ($_POST['source_url'] ?? ''));
 
 $valid_types = ['retefuente', 'reteiva', 'reteica', 'autorretefuente'];
-$valid_codes = ['retefuente' => '07', 'reteica' => '05', 'reteiva' => '', 'autorretefuente' => ''];
+$valid_scopes = ['supplier_payment', 'customer_payment', 'self_withholding'];
+$valid_income_classifications = ['general_service', 'honorarios', 'purchase', 'other', 'not_applicable'];
+$income_classification_required = in_array($type, ['retefuente', 'autorretefuente'], true);
 $number = static function ($value): bool {
     return $value !== '' && is_numeric($value) && is_finite((float) $value);
 };
@@ -77,7 +82,12 @@ $official_source = preg_match('/^(?:[a-z0-9-]+\.)*gov\.co$/', $source_host)
     || preg_match('/^(?:[a-z0-9-]+\.)+gov$/', $source_host);
 if (!preg_match('/^[a-z0-9][a-z0-9_.-]{1,63}$/', $rule_key)
     || $name === '' || !in_array($type, $valid_types, true)
-    || $jcflow_code !== $valid_codes[$type]
+    || !in_array($scope, $valid_scopes, true)
+    || !preg_match('/^\d{4,6}-?\d?$/', $beneficiary_ciiu)
+    || $transaction_concept === '' || mb_strlen($transaction_concept) > 80
+    || !in_array($legal_income_classification, $valid_income_classifications, true)
+    || ($income_classification_required && $legal_income_classification === 'not_applicable')
+    || (!$income_classification_required && $legal_income_classification !== 'not_applicable')
     || !$number($rate) || (float) $rate <= 0 || (float) $rate > 100
     || !$number($minimum_uvt) || (float) $minimum_uvt < 0
     || ($type === 'reteica' && !preg_match('/^\d{5}$/', $municipality))
@@ -85,7 +95,7 @@ if (!preg_match('/^[a-z0-9][a-z0-9_.-]{1,63}$/', $rule_key)
     || $summary === '' || !$date_from || $date_from->format('Y-m-d') !== $valid_from
     || ($valid_to !== '' && (!$date_to || $date_to->format('Y-m-d') !== $valid_to || $valid_to < $valid_from))
     || $basis === '' || !filter_var($source, FILTER_VALIDATE_URL) || parse_url($source, PHP_URL_SCHEME) !== 'https' || !$official_source) {
-    flashAlert('Completa los campos válidos. ReteICA requiere municipio DANE y toda regla requiere fundamento y una fuente oficial HTTPS de dominio gubernamental.', 'error');
+    flashAlert('Completa los campos válidos. Clasifica la naturaleza económica según la sustancia del pago y la revisión del asesor; ReteICA requiere municipio DANE, y toda regla requiere fundamento y fuente oficial HTTPS gubernamental.', 'error');
     redirect('colombia_withholding_rules.php');
 }
 
@@ -97,21 +107,21 @@ if ($rule_id > 0) {
         redirect('colombia_withholding_rules.php');
     }
     $version = intval($existing['rule_version']);
-    $stmt = mysqli_prepare($mysqli, "UPDATE colombia_withholding_rules SET rule_name=?,rule_type=?,jcflow_support_code=NULLIF(?,''),rate_percent=?,minimum_base_uvt=?,municipality_code=NULLIF(?,''),application_summary=?,valid_from=?,valid_to=NULLIF(?,''),legal_basis=?,source_url=? WHERE rule_id=? AND status='draft'");
+    $stmt = mysqli_prepare($mysqli, "UPDATE colombia_withholding_rules SET rule_name=?,rule_type=?,withholding_scope=?,beneficiary_ciiu=?,transaction_concept_code=?,legal_income_classification=?,rate_percent=?,minimum_base_uvt=?,municipality_code=NULLIF(?,''),application_summary=?,valid_from=?,valid_to=NULLIF(?,''),legal_basis=?,source_url=? WHERE rule_id=? AND status='draft'");
 } else {
     $version_row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT COALESCE(MAX(rule_version),0)+1 AS next_version FROM colombia_withholding_rules WHERE rule_key='" . escapeSql($rule_key) . "'"));
     $version = intval($version_row['next_version'] ?? 1);
     $created_by = intval($session_user_id);
-    $stmt = mysqli_prepare($mysqli, "INSERT INTO colombia_withholding_rules (rule_key,rule_version,rule_name,rule_type,jcflow_support_code,rate_percent,minimum_base_uvt,municipality_code,application_summary,valid_from,valid_to,legal_basis,source_url,created_by) VALUES (?,?,?,?,NULLIF(?,''),?,?,NULLIF(?,''),?,?,NULLIF(?,''),?,?,?)");
+    $stmt = mysqli_prepare($mysqli, "INSERT INTO colombia_withholding_rules (rule_key,rule_version,rule_name,rule_type,withholding_scope,beneficiary_ciiu,transaction_concept_code,legal_income_classification,rate_percent,minimum_base_uvt,municipality_code,application_summary,valid_from,valid_to,legal_basis,source_url,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,?,NULLIF(?,''),?,?,?)");
 }
 if (!$stmt) {
     flashAlert('No se pudo guardar el borrador de regla tributaria.', 'error');
     redirect('colombia_withholding_rules.php');
 }
 if ($rule_id > 0) {
-    mysqli_stmt_bind_param($stmt, 'sssddssssssi', $name, $type, $jcflow_code, $rate, $minimum_uvt, $municipality, $summary, $valid_from, $valid_to, $basis, $source, $rule_id);
+    mysqli_stmt_bind_param($stmt, 'ssssssddssssssi', $name, $type, $scope, $beneficiary_ciiu, $transaction_concept, $legal_income_classification, $rate, $minimum_uvt, $municipality, $summary, $valid_from, $valid_to, $basis, $source, $rule_id);
 } else {
-    mysqli_stmt_bind_param($stmt, 'sisssddssssssi', $rule_key, $version, $name, $type, $jcflow_code, $rate, $minimum_uvt, $municipality, $summary, $valid_from, $valid_to, $basis, $source, $created_by);
+    mysqli_stmt_bind_param($stmt, 'sissssssddssssssi', $rule_key, $version, $name, $type, $scope, $beneficiary_ciiu, $transaction_concept, $legal_income_classification, $rate, $minimum_uvt, $municipality, $summary, $valid_from, $valid_to, $basis, $source, $created_by);
 }
 if (!mysqli_stmt_execute($stmt)) {
     mysqli_stmt_close($stmt);

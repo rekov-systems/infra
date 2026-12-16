@@ -78,10 +78,10 @@ $action_link = function (array $item, $class) {
         <h3 class="card-title mt-1"><i class="fas fa-fw fa-bug me-2"></i>Debug</h3>
         <div class="card-tools">
             <button type="button" class="btn btn-outline-light clipboardjs" data-clipboard-target="#debugReport" title="Everything here as plain text, for a forum post or a support email - without host names, paths or keys" data-debug-copy>
-                <i class="far fa-fw fa-copy"></i><span class="d-none d-md-inline ms-2">Copy for Support</span>
+                <i class="far fa-fw fa-copy"></i><span class="d-none d-md-inline ms-2"><?= escapeHtml(rekovT('Copy for Support')) ?></span>
             </button>
             <a href="debug.php<?= $exact ? '?exact=1' : '' ?>" class="btn btn-outline-light ms-1" title="Check everything again">
-                <i class="fas fa-fw fa-redo-alt"></i><span class="d-none d-md-inline ms-2">Check Again</span>
+                <i class="fas fa-fw fa-redo-alt"></i><span class="d-none d-md-inline ms-2"><?= escapeHtml(rekovT('Check Again')) ?></span>
             </a>
         </div>
     </div>
@@ -92,7 +92,7 @@ $action_link = function (array $item, $class) {
         <?php if (!$summary['attention']) { ?>
             <div class="alert alert-success d-flex align-items-center gap-3 mb-4" data-debug-summary="ok">
                 <i class="fas fa-fw fa-check-circle fa-lg"></i>
-                <div><strong>Everything looks good.</strong> <?= $plural($checked, 'check', 'checks') ?>, nothing to put right.</div>
+                <div><strong><?= escapeHtml(rekovT('Everything looks good.')) ?></strong> <?= $plural($checked, 'check', 'checks') ?>, nothing to put right.</div>
             </div>
         <?php } else {
             $tone = $problems ? 'danger' : 'warning'; ?>
@@ -141,7 +141,7 @@ $action_link = function (array $item, $class) {
                             <?php if ($bad) { ?>
                                 <span class="badge rounded-pill text-bg-<?= $worst ?>"><?= $bad ?> to look at</span>
                             <?php } elseif ($section['key'] !== 'server') { ?>
-                                <i class="fas fa-check-circle text-success" title="All OK"></i>
+                                <i class="fas fa-check-circle text-success" title="<?= escapeHtml(rekovT('All OK')) ?>"></i>
                             <?php } ?>
                         </div>
                         <ul class="list-group list-group-flush">
@@ -181,7 +181,7 @@ $action_link = function (array $item, $class) {
                     </div>
                     <div class="card-body">
 
-                        <h3 class="h6 text-uppercase text-body-secondary fw-semibold small mb-2">Structure</h3>
+                        <h3 class="h6 text-uppercase text-body-secondary fw-semibold small mb-2"><?= escapeHtml(rekovT('Structure')) ?></h3>
                         <?php if ($differences === null) { ?>
                             <p class="text-body-secondary" data-debug-structure="none"><i class="fas fa-fw fa-info-circle me-1"></i>db.sql isn't here to compare with.</p>
                         <?php } elseif (!$differences) { ?>
@@ -217,7 +217,7 @@ $action_link = function (array $item, $class) {
                                         <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
                                         <button type="submit" name="repair_database_collation" class="btn btn-warning btn-sm confirm-link" data-confirm-title="Repair collations?" data-confirm-button="Repair"
                                             data-confirm-icon="question" data-confirm-text="<?= escapeHtml($collation_confirm) ?>">
-                                            <i class="fas fa-fw fa-wrench me-2"></i>Repair Collations
+                                            <i class="fas fa-fw fa-wrench me-2"></i><?= escapeHtml(rekovT('Repair Collations')) ?>
                                         </button>
                                     </form>
                                 </div>
@@ -244,7 +244,7 @@ $action_link = function (array $item, $class) {
                             </details>
                         <?php } ?>
 
-                        <h3 class="h6 text-uppercase text-body-secondary fw-semibold small mb-2 mt-3">Biggest tables</h3>
+                        <h3 class="h6 text-uppercase text-body-secondary fw-semibold small mb-2 mt-3"><?= escapeHtml(rekovT('Biggest tables')) ?></h3>
                         <div class="table-responsive">
                             <table class="table table-sm table-borderless table-hover mb-0" data-debug-tables>
                                 <thead class="text-body-secondary small">
@@ -269,13 +269,13 @@ $action_link = function (array $item, $class) {
                             </table>
                         </div>
                         <?php if (count($database_stats['tables']) > 10) { ?>
-                            <button type="button" class="btn btn-link btn-sm px-0" data-debug-show-tables>Show all <?= count($database_stats['tables']) ?> tables</button>
+                            <button type="button" class="btn btn-link btn-sm px-0" data-debug-show-tables><?= escapeHtml(rekovT('Show all')) ?> <?= count($database_stats['tables']) ?> tables</button>
                         <?php } ?>
                         <p class="small text-body-secondary mt-2 mb-0" data-debug-rows="<?= $exact ? 'exact' : 'estimate' ?>">
                             <?php if ($exact) { ?>
-                                Every table counted. <a href="debug.php">Back to estimates</a>
+                                Every table counted. <a href="debug.php"><?= escapeHtml(rekovT('Back to estimates')) ?></a>
                             <?php } else { ?>
-                                Row counts are the database's own estimate, so a big install opens this page quickly. <a href="debug.php?exact=1#debug-database">Count exactly</a> - slower on a big install.
+                                Row counts are the database's own estimate, so a big install opens this page quickly. <a href="debug.php?exact=1#debug-database"><?= escapeHtml(rekovT('Count exactly')) ?></a> - slower on a big install.
                             <?php } ?>
                         </p>
                     </div>
@@ -292,7 +292,7 @@ $action_link = function (array $item, $class) {
                     </div>
                     <div class="card-body">
                         <?php if (!$uploads['folders']) { ?>
-                            <p class="text-body-secondary mb-0">Nothing uploaded yet.</p>
+                            <p class="text-body-secondary mb-0"><?= escapeHtml(rekovT('Nothing uploaded yet.')) ?></p>
                         <?php } else { ?>
                             <div class="table-responsive">
                                 <table class="table table-sm table-borderless table-hover mb-0">

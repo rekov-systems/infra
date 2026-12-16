@@ -29,9 +29,7 @@ function billingPostDocument($type, $id) {
     $client_id = intval($row['client_id']);
     enforceClientAccess();
     if (!billingCanEditItems($type, $row)) {
-        $reason = billingFiscalLocked($type, $row)
-            ? rekovT('This invoice is locked because it has a JCFlow fiscal submission.')
-            : ($type === 'quote' ? 'it has been answered or invoiced.' : 'it is paid, cancelled or non-billable.');
+        $reason = $type === 'quote' ? 'it has been answered or invoiced.' : 'it is paid, cancelled or non-billable.';
         flashAlert(billingNumber($type, $row) . ' ' . escapeHtml($reason), 'error');
         redirect();
     }
@@ -247,9 +245,10 @@ if (isset($_GET['billing_item_delete'])) {
     $item_id = intval($_GET['billing_item_delete']);
     $row = billingPostDocument($type, $doc_id);
 
-    $item = billingItemDelete($type, $doc_id, $item_id);
+    $delete_error = '';
+    $item = billingItemDelete($type, $doc_id, $item_id, $delete_error);
     if (!$item) {
-        flashAlert('That line was already gone.', 'error');
+        flashAlert(escapeHtml($delete_error !== '' ? $delete_error : 'That line was already gone.'), 'error');
         billingPostBack($type, $doc_id);
     }
 

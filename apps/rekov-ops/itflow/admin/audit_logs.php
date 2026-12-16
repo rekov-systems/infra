@@ -106,7 +106,7 @@ $view_empty = [
                 <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-label="<?= escapeHtml(rekovT('More actions')) ?>"></button>
                 <div class="dropdown-menu dropdown-menu-end">
                     <a class="dropdown-item" href="/agent/reports/audit_activity.php">
-                        <i class="fas fa-fw fa-chart-bar text-secondary me-2"></i>Activity Report
+                        <i class="fas fa-fw fa-chart-bar text-secondary me-2"></i><?= escapeHtml(rekovT('Activity Report')) ?>
                     </a>
                     <a class="dropdown-item" href="settings_logs.php">
                         <i class="fas fa-fw fa-cog text-secondary me-2"></i><?= escapeHtml(rekovT('Keeping and Forwarding')) ?>

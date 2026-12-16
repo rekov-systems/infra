@@ -8,7 +8,8 @@ Este MCP forma parte de Rekov Ops. No se instala ni se publica por separado. El 
 - El MCP llama a la API de la copia integrada de ITFlow. Las credenciales API y su contraseña de descifrado se montan como secretos de Docker.
 - `MCP_API_KEY` autentica a ChatterMate; no es la clave de ITFlow.
 - La verificación de identidad por correo usa el canal interno de correo de ChatterMate. Las operaciones privadas toman el cliente del contacto verificado, nunca de un ID elegido por el modelo.
-- Los endpoints internos de JCFlow usan una clave distinta. La clave pública del MCP no puede administrar credenciales ni emitir documentos fiscales.
+- Para un contacto verificado, el perfil público puede consultar sus cotizaciones, contratos, cobros administrativos, pagos y facturas/notas externas registradas manualmente. La herramienta de documentos externos devuelve sólo datos comerciales permitidos; no comparte adjuntos ni notas internas y aclara que Rekov Ops no los ha validado.
+- El MCP no emite ni valida documentos fiscales. Los datos de facturas externas se registran manualmente en ITFlow.
 
 ## Desarrollo local
 

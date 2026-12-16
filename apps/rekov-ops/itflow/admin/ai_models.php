@@ -74,7 +74,7 @@ $csrf = $_SESSION['csrf_token'];
         <div class="card-tools">
             <a class="btn btn-outline-light me-1" href="ai_usage.php" title="<?= escapeHtml(rekovT('Each request - who, for what, and the tokens it took')) ?>"><i class="fas fa-fw fa-chart-bar"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Usage')) ?></span></a>
             <?php if ($any_provider) { ?>
-                <button type="button" class="btn btn-primary ajax-modal" data-modal-url="<?= $add_url ?>"><i class="fas fa-plus"></i><span class="d-none d-lg-inline ms-2">New Model</span></button>
+                <button type="button" class="btn btn-primary ajax-modal" data-modal-url="<?= $add_url ?>"><i class="fas fa-plus"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('New Model')) ?></span></button>
             <?php } ?>
         </div>
     </div>

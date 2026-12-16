@@ -9,7 +9,6 @@ mysqli_query($mysqli, "CREATE TABLE IF NOT EXISTS `colombia_withholding_rules` (
     `rule_version` int(11) NOT NULL,
     `rule_name` varchar(160) NOT NULL,
     `rule_type` enum('retefuente','reteiva','reteica','autorretefuente') NOT NULL,
-    `jcflow_support_code` varchar(2) DEFAULT NULL,
     `rate_percent` decimal(9,6) NOT NULL,
     `minimum_base_uvt` decimal(12,4) NOT NULL DEFAULT 0,
     `municipality_code` char(5) DEFAULT NULL,

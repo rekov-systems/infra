@@ -14,6 +14,11 @@ function colombiaWithholdingCalculate(
 ): array {
     $rule_id = intval($rule['rule_id'] ?? 0);
     $rule_type = (string) ($rule['rule_type'] ?? '');
+    $scope = (string) ($rule['withholding_scope'] ?? 'unclassified');
+    $beneficiary_ciiu = strtoupper(trim((string) ($rule['beneficiary_ciiu'] ?? '')));
+    $transaction_concept = trim((string) ($rule['transaction_concept_code'] ?? ''));
+    $legal_income_classification = (string) ($rule['legal_income_classification'] ?? 'unclassified');
+    $supplier_ciiu = strtoupper(trim((string) ($rule['supplier_ciiu'] ?? '')));
     $date = DateTimeImmutable::createFromFormat('!Y-m-d', $withholding_date);
     $valid_to = trim((string) ($rule['valid_to'] ?? ''));
     $valid_from = trim((string) ($rule['valid_from'] ?? ''));
@@ -23,6 +28,20 @@ function colombiaWithholdingCalculate(
 
     if (!$reviewed || $rule_id < 1) {
         throw new InvalidArgumentException('Solo se pueden aplicar reglas tributarias aprobadas y auditadas.');
+    }
+    if ($scope !== 'supplier_payment') {
+        throw new InvalidArgumentException('Esta regla no aplica a pagos de Rekov a proveedores; verifica la dirección de la retención.');
+    }
+    if ($beneficiary_ciiu === '' || !preg_match('/^\d{4,6}-?\d?$/', $beneficiary_ciiu)
+        || $supplier_ciiu === '' || $beneficiary_ciiu !== $supplier_ciiu || $transaction_concept === '') {
+        throw new InvalidArgumentException('La regla requiere un concepto y el CIIU verificado del proveedor debe coincidir.');
+    }
+    $income_classification_required = in_array($rule_type, ['retefuente', 'autorretefuente'], true);
+    $valid_income_classifications = $income_classification_required
+        ? ['general_service', 'honorarios', 'purchase', 'other']
+        : ['not_applicable'];
+    if (!in_array($legal_income_classification, $valid_income_classifications, true)) {
+        throw new InvalidArgumentException('La clasificación económica debe corresponder al tipo de retención y estar revisada; no se infiere automáticamente.');
     }
     if (!$date || $date->format('Y-m-d') !== $withholding_date) {
         throw new InvalidArgumentException('Selecciona la fecha válida del pago o abono en cuenta.');
@@ -55,6 +74,10 @@ function colombiaWithholdingCalculate(
         'rule_key' => (string) ($rule['rule_key'] ?? ''),
         'rule_version' => intval($rule['rule_version'] ?? 0),
         'rule_type' => $rule_type,
+        'withholding_scope' => $scope,
+        'beneficiary_ciiu' => $beneficiary_ciiu,
+        'transaction_concept_code' => $transaction_concept,
+        'legal_income_classification' => $legal_income_classification,
         'withholding_date' => $withholding_date,
         'base_cop' => round($base_cop, 2, PHP_ROUND_HALF_UP),
         'rate_percent' => round($rate, 6),

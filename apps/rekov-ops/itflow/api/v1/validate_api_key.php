@@ -7,15 +7,15 @@
  */
 
 // Includes
-require_once __DIR__ . '../../../functions.php';
-require_once __DIR__ . "../../../config.php";
+require_once __DIR__ . '/../../functions.php';
+require_once __DIR__ . '/../../config.php';
 
 // ITFlow's timezone on both clocks, as the pages and cron have it - what the API
 // stamps, the SLA times it works out and when a key expires all go by it
 require_once __DIR__ . "/../../includes/inc_set_timezone.php";
 
 // JSON header
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 // A managed instance its manager has made read-only or suspended (functions/managed.php)
 managedRequestGuard('api');

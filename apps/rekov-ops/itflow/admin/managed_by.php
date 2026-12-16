@@ -139,7 +139,7 @@ $lock = '<i class="fas fa-fw fa-lock text-body-secondary ms-1" title="Set by ' .
                     <div class="d-flex align-items-start gap-3">
                         <span class="itflow-asset-icon itflow-asset-icon-lg rounded-circle bg-<?= $tone ?>-subtle text-<?= $tone ?>-emphasis" aria-hidden="true"><i class="fas fa-handshake"></i></span>
                         <div class="flex-grow-1 min-w-0">
-                            <h2 class="h4 mb-1 text-break">Managed by <?= escapeHtml($manager) ?>
+                            <h2 class="h4 mb-1 text-break"><?= escapeHtml(rekovT('Managed by')) ?> <?= escapeHtml($manager) ?>
                                 <?php if ($mode !== 'active') { ?><span class="fs-6 align-middle"><?= managedModePill($mode) ?></span><?php } ?>
                             </h2>
                             <div class="small text-body-secondary mb-2 d-flex flex-wrap column-gap-3">

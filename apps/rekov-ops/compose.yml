@@ -34,7 +34,6 @@ services:
       ITFLOW_API_KEY_PASSWORD_FILE: /run/secrets/itflow_api_key_password
       ITFLOW_VERIFY_SSL: "false"
       MCP_API_KEY_FILE: /run/secrets/mcp_api_key
-      INTERNAL_JCFLOW_API_KEY_FILE: /run/secrets/internal_jcflow_api_key
       MCP_IDENTITY_SIGNING_SECRET_FILE: /run/secrets/mcp_identity_signing_secret
       MCP_HTTP_HOST: 0.0.0.0
       MCP_HTTP_PORT: 8700
@@ -43,11 +42,9 @@ services:
       MCP_TOOL_PROFILE: public
       MCP_VERIFICATION_STATE_PATH: /data/verification.sqlite3
       MCP_VERIFICATION_MAILER_URL: http://backend:8000/api/v1/internal/email-verification/send
-      JCFLOW_STATE_PATH: /data/jcflow-state.sqlite3
-      JCFLOW_ARTIFACTS_PATH: /data/jcflow-artifacts
     volumes:
       - mcp_data:/data
-    secrets: [itflow_api_key, itflow_api_key_password, mcp_api_key, mcp_identity_signing_secret, internal_jcflow_api_key]
+    secrets: [itflow_api_key, itflow_api_key_password, mcp_api_key, mcp_identity_signing_secret]
     networks: [operations, chattermate]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8700/health', timeout=4)"]
@@ -78,14 +75,12 @@ services:
       ITFLOW_ADMIN_EMAIL: ${ITFLOW_ADMIN_EMAIL:-ops@rekov.co}
       ITFLOW_ADMIN_NAME: ${ITFLOW_ADMIN_NAME:-Rekov Operations}
       MCP_API_KEY_FILE: /run/secrets/mcp_api_key
-      INTERNAL_JCFLOW_API_KEY_FILE: /run/secrets/internal_jcflow_api_key
-      REKOV_OPS_MCP_INTERNAL_URL: http://mcp:8700/internal/jcflow
       REKOV_OPS_LOCALE: es_CO
       REKOV_OPS_MANAGED: "1"
     volumes:
       - itflow_config:/var/lib/itflow
       - itflow_uploads:/var/www/html/uploads
-    secrets: [itflow_admin_password, itflow_db_password, itflow_api_key, itflow_api_key_password, mcp_api_key, internal_jcflow_api_key]
+    secrets: [itflow_admin_password, itflow_db_password, itflow_api_key, itflow_api_key_password, mcp_api_key]
     networks: [operations, chattermate]
     healthcheck:
       test: ["CMD", "php", "-r", "if (!is_file('/var/www/html/config.php')) exit(1); require '/var/www/html/config.php'; exit(isset($$mysqli) && $$mysqli instanceof mysqli && @mysqli_ping($$mysqli) ? 0 : 1);"]
@@ -110,14 +105,12 @@ services:
       ITFLOW_API_KEY_FILE: /run/secrets/itflow_api_key
       ITFLOW_API_KEY_PASSWORD_FILE: /run/secrets/itflow_api_key_password
       MCP_API_KEY_FILE: /run/secrets/mcp_api_key
-      INTERNAL_JCFLOW_API_KEY_FILE: /run/secrets/internal_jcflow_api_key
-      REKOV_OPS_MCP_INTERNAL_URL: http://mcp:8700/internal/jcflow
       REKOV_OPS_LOCALE: es_CO
       REKOV_OPS_MANAGED: "1"
     volumes:
       - itflow_config:/var/lib/itflow
       - itflow_uploads:/var/www/html/uploads
-    secrets: [itflow_admin_password, itflow_db_password, itflow_api_key, itflow_api_key_password, mcp_api_key, internal_jcflow_api_key]
+    secrets: [itflow_admin_password, itflow_db_password, itflow_api_key, itflow_api_key_password, mcp_api_key]
     command: ["sh", "-c", "while true; do php /var/www/html/cron/cron.php; sleep 60; done"]
     networks: [operations]
 
@@ -142,8 +135,6 @@ secrets:
     file: ${REKOV_OPS_SECRETS_DIR:-./secrets}/mcp_api_key
   mcp_identity_signing_secret:
     file: ${REKOV_OPS_SECRETS_DIR:-./secrets}/mcp_identity_signing_secret
-  internal_jcflow_api_key:
-    file: ${REKOV_OPS_SECRETS_DIR:-./secrets}/internal_jcflow_api_key
 
 networks:
   operations:

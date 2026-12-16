@@ -20,13 +20,16 @@ if ($vendor_pick_client) {
 $vendor_form_mode = 'add';
 $vendor_id = 0;
 $vendor_name = $vendor_description = $vendor_account_number = $vendor_code = '';
+$vendor_legal_name = $vendor_trade_name = $vendor_address = $vendor_city = $vendor_state = $vendor_zip = $vendor_country = '';
 $vendor_contact_name = $vendor_contact_phone_country_code = $vendor_contact_phone = $vendor_contact_email = '';
 $vendor_phone_country_code = $vendor_phone = $vendor_extension = $vendor_email = $vendor_website = $vendor_status_page = $vendor_portal = '';
 $vendor_hours = $vendor_sla = $vendor_notes = '';
 $vendor_favorite = 0;
 $vendor_template_id = 0;
 $vendor_tax_id_number = $vendor_dian_document_type = $vendor_tax_address = '';
+$vendor_tax_id_type = $vendor_tax_id_jurisdiction = '';
 $vendor_dian_municipality_code = $vendor_dian_regime_code = $vendor_invoice_obligation_basis = '';
+$vendor_economic_activity_ciiu = '';
 $vendor_invoice_obligation = 'unknown';
 $vendor_fiscal_reviewed_at = null;
 $vendor_tag_ids = [];

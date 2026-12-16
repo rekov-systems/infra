@@ -73,7 +73,7 @@ ob_start();
                 <?php if ($ticket) { ?>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="aiBillingTicket" checked data-ai-billing-use-ticket>
-                        <label class="form-check-label" for="aiBillingTicket">Use <?= escapeHtml(ticketReference($ticket)) ?> - <?= escapeHtml($ticket['ticket_subject']) ?></label>
+                        <label class="form-check-label" for="aiBillingTicket"><?= escapeHtml(rekovT('Use ticket')) ?> <?= escapeHtml(ticketReference($ticket)) ?> - <?= escapeHtml($ticket['ticket_subject']) ?></label>
                     </div>
                 <?php } ?>
                 <div class="form-check">

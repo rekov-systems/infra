@@ -71,7 +71,7 @@ if (!empty($recurring_invoice_id)) {
             $set[] = "recurring_invoice_discount_amount = " . round(floatval($discount), 2);
         }
         if (array_key_exists('auto_send', $_POST)) {
-            $auto_send = billingUsesJcflowForFiscalInvoices() ? 0 : (intval($_POST['auto_send']) ? 1 : 0);
+            $auto_send = intval($_POST['auto_send']) ? 1 : 0;
             $set[] = "recurring_invoice_auto_send = $auto_send";
         }
 

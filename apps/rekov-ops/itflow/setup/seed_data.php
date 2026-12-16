@@ -22,10 +22,10 @@ defined('FROM_SETUP') || die("Direct file access is not allowed");
  */
 function seedDefaultData($mysqli)
 {
-    // db.sql is the 4.4.14 schema snapshot. Leave later Rekov migrations
-    // pending so the managed container's database-only updater applies them
-    // on both first setup and subsequent releases.
-    $schema_snapshot_version = '4.4.14';
+    // The vendored SQL snapshot includes several later schema edits but omits
+    // tables and columns from earlier Rekov migrations. Start at 4.4.0 so the
+    // idempotent updater reconciles the snapshot before applying current work.
+    $schema_snapshot_version = '4.4.0';
     mysqli_query($mysqli,"INSERT INTO settings SET company_id = 1, config_enable_cron = 1, config_current_database_version = '$schema_snapshot_version', config_invoice_prefix = 'INV-', config_invoice_next_number = 1, config_recurring_invoice_prefix = 'REC-', config_quote_prefix = 'QUO-', config_quote_next_number = 1, config_default_net_terms = 30, config_ticket_next_number = 1, config_ticket_prefix = 'TCK-'");
 
     // Create Categories

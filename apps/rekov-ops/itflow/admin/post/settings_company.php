@@ -13,7 +13,7 @@ if (isset($_POST['edit_company'])) {
 
     validateCSRFToken();
 
-    $columns = ['company_name', 'company_tax_id', 'company_address', 'company_city', 'company_state', 'company_zip', 'company_country',
+    $columns = ['company_name', 'company_legal_name', 'company_trade_name', 'company_judicial_address', 'company_tax_id', 'company_tax_id_check_digit', 'company_address', 'company_city', 'company_state', 'company_zip', 'company_country',
         'company_phone_country_code', 'company_phone', 'company_email', 'company_website', 'company_logo'];
     $before = settingsCurrent($columns, 'companies');
     $before_settings = settingsCurrent(['config_internal_client_id']);
@@ -23,6 +23,10 @@ if (isset($_POST['edit_company'])) {
     foreach (['company_name', 'company_tax_id', 'company_address', 'company_city', 'company_state', 'company_zip', 'company_country', 'company_email'] as $column) {
         $after[$column] = mb_substr(trim((string) ($_POST[$column] ?? '')), 0, 200);
     }
+    foreach (['company_legal_name' => 255, 'company_trade_name' => 255, 'company_judicial_address' => 500] as $column => $max_length) {
+        $after[$column] = mb_substr(trim((string) ($_POST[$column] ?? '')), 0, $max_length);
+    }
+    $after['company_tax_id_check_digit'] = trim((string) ($_POST['company_tax_id_check_digit'] ?? ''));
     $after['company_website'] = mb_substr(settingsWebsite($_POST['company_website'] ?? ''), 0, 200);
     $after['company_phone'] = mb_substr(preg_replace('/[^0-9]/', '', (string) ($_POST['company_phone'] ?? '')), 0, 200);
     $after['company_phone_country_code'] = $after['company_phone'] === '' ? '' : mb_substr(preg_replace('/[^0-9]/', '', (string) ($_POST['company_phone_country_code'] ?? '')), 0, 10);
@@ -33,6 +37,10 @@ if (isset($_POST['edit_company'])) {
     }
     if ($after['company_country'] !== '' && !in_array($after['company_country'], $localization['countries'], true)) {
         $errors['company_country'] = 'Pick the country from the list.';
+    }
+    if ($after['company_tax_id_check_digit'] !== '' && ($after['company_country'] !== 'Colombia'
+        || !preg_match('/^\\d$/', $after['company_tax_id_check_digit']) || $after['company_tax_id'] === '')) {
+        $errors['company_tax_id_check_digit'] = 'Enter one verification digit only when the company tax ID is a Colombian NIT.';
     }
     if ($after['company_email'] !== '' && !filter_var($after['company_email'], FILTER_VALIDATE_EMAIL)) {
         $errors['company_email'] = 'That is not an email address.';

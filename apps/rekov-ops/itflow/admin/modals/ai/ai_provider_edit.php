@@ -97,7 +97,7 @@ ob_start();
             <?php if ($has_key) { ?>
                 <div class="form-check mt-1">
                     <input class="form-check-input" type="checkbox" name="clear_key" value="1" id="aiProviderClearKey">
-                    <label class="form-check-label small" for="aiProviderClearKey">Remove the saved key</label>
+                    <label class="form-check-label small" for="aiProviderClearKey"><?= escapeHtml(rekovT('Remove the saved key')) ?></label>
                 </div>
             <?php } ?>
         </div>
@@ -112,7 +112,7 @@ ob_start();
 
         <?php if ($offer_first_model) { ?>
             <div class="mb-3">
-                <label class="form-label" for="aiProviderFirstModel">Model to use</label>
+                <label class="form-label" for="aiProviderFirstModel"><?= escapeHtml(rekovT('Model to use')) ?></label>
                 <div class="input-group has-validation">
                     <span class="input-group-text"><i class="fas fa-fw fa-brain"></i></span>
                     <input type="text" class="form-control font-monospace" name="first_model" id="aiProviderFirstModel" maxlength="200" spellcheck="false" list="aiProviderModelList" placeholder="<?= escapeHtml($kind['example']) ?>" data-ai-first-model>

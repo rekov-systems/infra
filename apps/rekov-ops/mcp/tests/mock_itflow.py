@@ -88,8 +88,8 @@ async def _read(request: Request) -> JSONResponse:
         client_id = request.query_params.get("client_id")
         all_projects = [
             {"project_id": "101", "project_client_id": "41", "project_name": "ACME Migration", "project_start": "2026-01-01", "project_budget_hours": "secret", "stats": {"tickets": 4, "done": 1, "tasks": 2, "tasks_done": 1, "seconds": 99999}, "milestones": [
-                {"milestone_id": "501", "milestone_name": "Diseño aprobado", "milestone_description": "Entregar prototipo", "milestone_due_date": "2026-12-20", "milestone_product_name": "Diseño UX", "milestone_quantity": "1", "milestone_unit_price": "500000", "milestone_currency_code": "COP", "milestone_status": "invoice_draft_created", "milestone_acceptance_status": "accepted", "acceptance_client_name": "Private Signer", "acceptance_client_ip": "192.0.2.1", "acceptance_url_key": "private-token", "invoice_prefix": "RS", "invoice_number": "22", "invoice_status": "Draft", "invoice_jcflow_document_id": None, "invoice_jcflow_status": "pending", "invoice_jcflow_prefix": None, "invoice_jcflow_number": None, "invoice_jcflow_fiscal_id": None, "milestone_approval_note": "STAFF ONLY", "approved_by_name": "Private User"},
-                {"milestone_id": "502", "milestone_name": "Entrega final", "milestone_status": "invoice_draft_created", "invoice_prefix": "RS", "invoice_number": "23", "invoice_status": "Sent", "invoice_jcflow_document_id": "9001", "invoice_jcflow_status": "Aceptada", "invoice_jcflow_state_code": 2, "invoice_jcflow_prefix": "FE", "invoice_jcflow_number": "1004", "invoice_jcflow_fiscal_id": "123"},
+                {"milestone_id": "501", "milestone_name": "Diseño aprobado", "milestone_description": "Entregar prototipo", "milestone_due_date": "2026-12-20", "milestone_product_name": "Diseño UX", "milestone_quantity": "1", "milestone_unit_price": "500000", "milestone_currency_code": "COP", "milestone_status": "invoice_draft_created", "milestone_acceptance_status": "accepted", "acceptance_client_name": "Private Signer", "acceptance_client_ip": "192.0.2.1", "acceptance_url_key": "private-token", "invoice_prefix": "RS", "invoice_number": "22", "invoice_status": "Draft", "milestone_approval_note": "STAFF ONLY", "approved_by_name": "Private User"},
+                {"milestone_id": "502", "milestone_name": "Entrega final", "milestone_status": "invoice_draft_created", "invoice_prefix": "RS", "invoice_number": "23", "invoice_status": "Sent"},
             ]},
             {"project_id": "202", "project_client_id": "2", "project_name": "Globex Internal", "project_start": "2026-01-01", "project_budget_hours": "secret"},
         ]
@@ -98,9 +98,9 @@ async def _read(request: Request) -> JSONResponse:
         if project_id:
             data = [row for row in data if row["project_id"] == project_id]
         return JSONResponse({"success": "True", "message": "Success", "count": len(data), "data": data})
-    if module in {"quotes", "contracts", "invoices", "payments"}:
-        owner_key = {"quotes": "quote_client_id", "contracts": "contract_client_id", "invoices": "invoice_client_id", "payments": "invoice_client_id"}[module]
-        id_key = {"quotes": "quote_id", "contracts": "contract_id", "invoices": "invoice_id", "payments": "payment_id"}[module]
+    if module in {"quotes", "contracts", "invoices", "payments", "external_fiscal_documents"}:
+        owner_key = {"quotes": "quote_client_id", "contracts": "contract_client_id", "invoices": "invoice_client_id", "payments": "invoice_client_id", "external_fiscal_documents": "client_id"}[module]
+        id_key = {"quotes": "quote_id", "contracts": "contract_id", "invoices": "invoice_id", "payments": "payment_id", "external_fiscal_documents": "external_fiscal_document_id"}[module]
         rows = {
             "quotes": [
                 {"quote_id": "201", "quote_client_id": "41", "quote_prefix": "COT", "quote_number": "9", "quote_scope": "Desarrollo web", "quote_status": "Accepted", "quote_date": "2026-11-01", "quote_expire": "2026-12-01", "quote_amount": "250000", "quote_currency_code": "COP", "quote_note": "INTERNAL SECRET"},
@@ -111,19 +111,31 @@ async def _read(request: Request) -> JSONResponse:
                 {"contract_id": "302", "contract_client_id": "2", "contract_name": "Other", "contract_status": "Active"},
             ],
             "invoices": [
-                {"invoice_id": "401", "invoice_client_id": "41", "invoice_prefix": "RS", "invoice_number": "17", "invoice_status": "Sent", "invoice_date": "2026-12-01", "invoice_due": "2026-12-15", "invoice_scope": "Soporte mensual", "invoice_amount": "119000", "invoice_currency_code": "COP", "invoice_jcflow_status": "Aceptada", "invoice_jcflow_state_code": 2, "invoice_jcflow_document_id": "17790", "invoice_jcflow_prefix": "FE", "invoice_jcflow_number": "1004", "invoice_jcflow_issued_at": "2026-12-01 10:00:00", "invoice_jcflow_cufe": "cufe", "invoice_jcflow_fiscal_id": "cufe", "invoice_jcflow_fiscal_scheme": "CUFE-SHA384", "invoice_note": "INTERNAL SECRET"},
-                {"invoice_id": "403", "invoice_client_id": "41", "invoice_prefix": "RS", "invoice_number": "18", "invoice_status": "Draft", "invoice_scope": "INTERNAL DRAFT", "invoice_amount": "999", "invoice_currency_code": "COP", "invoice_jcflow_status": "", "invoice_jcflow_document_id": None, "invoice_note": "INTERNAL SECRET"},
+                {"invoice_id": "401", "invoice_client_id": "41", "invoice_prefix": "RS", "invoice_number": "17", "invoice_status": "Sent", "invoice_date": "2026-12-01", "invoice_due": "2026-12-15", "invoice_scope": "Soporte mensual", "invoice_amount": "119000", "invoice_currency_code": "COP", "invoice_note": "INTERNAL SECRET"},
+                {"invoice_id": "403", "invoice_client_id": "41", "invoice_prefix": "RS", "invoice_number": "18", "invoice_status": "Draft", "invoice_scope": "INTERNAL DRAFT", "invoice_amount": "999", "invoice_currency_code": "COP", "invoice_note": "INTERNAL SECRET"},
                 {"invoice_id": "402", "invoice_client_id": "2", "invoice_prefix": "OT", "invoice_number": "1", "invoice_status": "Sent", "invoice_amount": "9"},
             ],
             "payments": [
-                {"payment_id": "501", "invoice_client_id": "41", "payment_date": "2026-12-02", "payment_amount": "119000", "payment_currency_code": "COP", "payment_method": "Transfer", "invoice_jcflow_document_id": "17790", "invoice_jcflow_prefix": "FE", "invoice_jcflow_number": "1004", "invoice_jcflow_status": "Aceptada", "invoice_jcflow_state_code": 2, "account_name": "Bank account secret", "payment_reference": "secret"},
+                {"payment_id": "501", "invoice_client_id": "41", "payment_date": "2026-12-02", "payment_amount": "119000", "payment_currency_code": "COP", "payment_method": "Transfer", "account_name": "Bank account secret", "payment_reference": "secret"},
                 {"payment_id": "502", "invoice_client_id": "2", "payment_date": "2026-12-02", "payment_amount": "500", "invoice_prefix": "OT", "invoice_number": "1"},
+            ],
+            "external_fiscal_documents": [
+                {"external_fiscal_document_id": "601", "client_id": "41", "invoice_id": "401", "related_external_document_id": None,
+                 "document_kind": "invoice", "provider_name": "Proveedor externo", "fiscal_prefix": "FE", "fiscal_number": "FE-804",
+                 "cufe": "cufe-example", "issue_date": "2026-12-01", "due_date": "2026-12-15", "currency_code": "COP",
+                 "subtotal": "100000.00", "discount_amount": "0.00", "tax_amount": "19000.00", "withholding_amount": "0.00",
+                 "total_amount": "119000.00", "outstanding_amount": "35000.00", "external_status": "issued",
+                 "pdf_file_id": "11", "xml_file_id": "12", "validation_file_id": "13", "notes": "INTERNAL SECRET"},
+                {"external_fiscal_document_id": "602", "client_id": "2", "invoice_id": "402", "document_kind": "invoice",
+                 "provider_name": "Proveedor externo", "fiscal_number": "OTHER-1", "outstanding_amount": "0.00"},
             ],
         }[module]
         client_id = request.query_params.get("client_id")
         record_id = request.query_params.get(id_key)
+        invoice_id = request.query_params.get("invoice_id") if module == "external_fiscal_documents" else None
         data = [row for row in rows if (not client_id or row[owner_key] == client_id)
-                and (not record_id or row[id_key] == record_id)]
+                and (not record_id or row[id_key] == record_id)
+                and (not invoice_id or str(row.get("invoice_id", "")) == invoice_id)]
         return JSONResponse({"success": "True", "message": "Success", "count": len(data), "data": data})
     if module in {"tasks", "tickets"}:
         return JSONResponse({"success": "True", "message": "Success", "count": 0, "data": []})

@@ -21,10 +21,13 @@ class ConversationIdentity:
     channel: str
     subject: str
     session_id: str
+    actor_type: str = "customer"
+    staff_user_id: str = ""
 
     @property
     def key(self) -> str:
-        raw = "\0".join((self.org_id, self.channel, self.subject, self.session_id))
+        raw = "\0".join((self.org_id, self.channel, self.subject, self.session_id,
+                            self.actor_type, self.staff_user_id))
         return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -34,15 +37,21 @@ current_identity: contextvars.ContextVar[ConversationIdentity | None] = contextv
 
 
 def create_identity_token(*, secret: str, org_id: str, channel: str,
-                          subject: str, session_id: str, now: int | None = None) -> str:
-    """Sign context derived by ChatterMate for one conversation turn."""
+                          subject: str, session_id: str, actor_type: str = "customer",
+                          staff_user_id: str = "", now: int | None = None) -> str:
+    """Sign context derived by ChatterMate for one conversation turn.
+
+    ``actor_type=staff`` and ``staff_user_id`` must be added only by ChatterMate
+    after authenticating a Rekov staff account. Public visitors remain customers.
+    """
     now = int(time.time()) if now is None else now
     def enc(value: Any) -> str:
         return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
     header = enc({"alg": "HS256", "typ": "JWT"})
     claims = enc({"iss": "chattermate", "aud": "itflow-mcp", "iat": now,
                   "exp": now + 120, "org_id": str(org_id), "channel": str(channel),
-                  "subject": str(subject), "session_id": str(session_id)})
+                  "subject": str(subject), "session_id": str(session_id),
+                  "actor_type": str(actor_type), "staff_user_id": str(staff_user_id)})
     signing = f"{header}.{claims}".encode()
     signature = hmac.new(secret.encode(), signing, hashlib.sha256).digest()
     return f"{header}.{claims}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
@@ -76,7 +85,15 @@ def verify_identity_token(token: str, config: Config, now: int | None = None) ->
     values = [claims.get(k) for k in ("org_id", "channel", "subject", "session_id")]
     if any(not isinstance(v, str) or not v for v in values):
         raise ValueError("Identity token is missing its conversation binding")
-    return ConversationIdentity(*values)
+    actor_type = claims.get("actor_type", "customer")
+    staff_user_id = claims.get("staff_user_id", "")
+    if actor_type not in {"customer", "staff"}:
+        raise ValueError("Identity token has an unsupported actor type")
+    if actor_type == "staff" and (not isinstance(staff_user_id, str) or not staff_user_id):
+        raise ValueError("Staff identity token has no authenticated staff user")
+    if actor_type == "customer" and staff_user_id:
+        raise ValueError("Customer identity token cannot include a staff user")
+    return ConversationIdentity(*values, actor_type, staff_user_id)
 
 
 def require_identity() -> ConversationIdentity:
@@ -84,3 +101,9 @@ def require_identity() -> ConversationIdentity:
     if identity is None:
         raise ToolError("This action requires a ChatterMate conversation")
     return identity
+
+
+def is_staff_identity() -> bool:
+    """True only for a valid ChatterMate-signed authenticated staff context."""
+    identity = current_identity.get()
+    return bool(identity and identity.actor_type == "staff" and identity.staff_user_id)

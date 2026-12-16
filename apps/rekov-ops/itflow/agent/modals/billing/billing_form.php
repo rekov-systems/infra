@@ -86,7 +86,7 @@ $form_scope_placeholder = [
         <div class="form-text">
         Describe brevemente el servicio o alcance; aparecerá en el documento y en los listados.
             <?php if ($form_type === 'recurring') { ?>
-                Put <code>{month}</code>, <code>{quarter}</code>, <code>{year}</code> or <code>{period}</code> in it - here, in the notes or on a line - and each invoice says the period it covers: "Managed services - {month}" reads "Managed services - November 2026".
+                <?= escapeHtml(rekovT('Use')) ?> <code>{month}</code>, <code>{quarter}</code>, <code>{year}</code> <?= escapeHtml(rekovT('or')) ?> <code>{period}</code> <?= escapeHtml(rekovT('in the scope, notes or an invoice line. Each invoice then shows the period it covers.')) ?>
             <?php } ?>
         </div>
     </div>
@@ -169,7 +169,7 @@ $form_scope_placeholder = [
     <?php } ?>
 
     <?php if ($form_type === 'quote') { ?>
-        <div class="col-12"><hr class="my-1"><h6 class="mb-0">Propuesta comercial</h6><div class="form-text">Estos datos describen la oferta y no reemplazan la factura electrónica emitida por JCFlow.</div></div>
+        <div class="col-12"><hr class="my-1"><h6 class="mb-0">Propuesta comercial</h6><div class="form-text">Documento administrativo interno. No constituye factura electrónica de venta ni documento equivalente fiscal.</div></div>
         <?php foreach ([
             'object' => ['Objeto de la propuesta', 'Servicio o solución que se ofrece.'],
             'requirements' => ['Requisitos y responsabilidades del cliente', 'Accesos, información, infraestructura o actividades que debe aportar el cliente.'],
@@ -202,19 +202,6 @@ $form_scope_placeholder = [
 
     <?php if ($form_type === 'recurring') { ?>
         <div class="col-sm-6">
-            <?php if (billingUsesJcflowForFiscalInvoices()) { ?>
-                <input type="hidden" name="auto_send" value="0">
-                <label class="form-label" for="<?= $form_id ?>_jcflow_environment">Emisión fiscal de cada periodo</label>
-                <div class="form-check mb-2">
-                    <input class="form-check-input" type="checkbox" name="jcflow_auto" value="1" id="<?= $form_id ?>_jcflow_auto" <?= $form_value('jcflow_auto', '0') === '1' ? 'checked' : '' ?>>
-                    <label class="form-check-label" for="<?= $form_id ?>_jcflow_auto">Enviar automáticamente a JCFlow al generar el periodo</label>
-                </div>
-                <select class="form-select mb-2" name="jcflow_environment" id="<?= $form_id ?>_jcflow_environment">
-                    <option value="test" <?= $form_value('jcflow_environment', 'test') === 'test' ? 'selected' : '' ?>>Pruebas / habilitación</option>
-                    <option value="production" <?= $form_value('jcflow_environment', 'test') === 'production' ? 'selected' : '' ?>>Producción DIAN</option>
-                </select>
-                <div class="form-text">Desmarcado, cada periodo crea un borrador para revisar en Administración → JCFlow DIAN. Marcado, Rekov Ops prepara y transmite el documento con la API de JCFlow; producción sigue protegida por la habilitación administrativa. No se envía un PDF interno como factura fiscal.</div>
-            <?php } else { ?>
                 <label class="form-label">When it is made</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="fas fa-fw fa-paper-plane"></i></span>
@@ -225,7 +212,6 @@ $form_scope_placeholder = [
                 </div>
             <?php if (empty($config_recurring_auto_send_invoice)) { ?>
                 <div class="form-text text-warning-emphasis">Emailing the invoices recurring invoices make is off in Settings &gt; Notifications - they are made as drafts.</div>
-            <?php } ?>
             <?php } ?>
         </div>
         <?php if (recurringAheadReady()) {

@@ -317,7 +317,7 @@ if (!$network || ($client_url && intval($network['network_client_id']) !== intva
                             <dt>In <?= escapeHtml($platform_short) ?></dt><dd><?= escapeHtml($platform_row['rmm_network_name']) ?></dd>
                         </dl>
                         <?php if ($platform_row['rmm_network_removed_at'] !== null) { ?>
-                            <p class="text-body-secondary small mt-2 mb-0"><i class="fas fa-fw fa-ghost me-1"></i><?= escapeHtml($platform_name) ?> stopped listing it <?= escapeHtml(timeAgo($platform_row['rmm_network_removed_at'])) ?> - it is kept here as it was.</p>
+                            <p class="text-body-secondary small mt-2 mb-0"><i class="fas fa-fw fa-ghost me-1"></i><?= escapeHtml($platform_name) ?> <?= escapeHtml(rekovT('stopped listing it')) ?> <?= escapeHtml(timeAgo($platform_row['rmm_network_removed_at'])) ?> - it is kept here as it was.</p>
                         <?php } else { ?>
                             <div class="small text-body-secondary mt-2" title="<?= escapeHtml((string) $platform_row['rmm_network_synced_at']) ?>">Kept up from <?= escapeHtml($platform_short) ?> - a detail you change here stays as you set it. As <?= escapeHtml($platform_short) ?> said <?= escapeHtml(timeAgo($platform_row['rmm_network_synced_at'])) ?>.</div>
                         <?php } ?>

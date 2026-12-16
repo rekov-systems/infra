@@ -217,7 +217,7 @@ $add_type = in_array($view, ['product', 'hardware', 'stocked', 'reorder'], true)
                             </a>
                         <?php } ?>
                         <a class="dropdown-item" href="products_reprice.php">
-                            <i class="fas fa-fw fa-tags text-secondary me-2"></i><?= escapeHtml(rekovT('Update Prices')) ?><?php if ($reprice['lines']) { ?><span class="badge rounded-pill text-bg-warning ms-2" title="Lines at an old price"><?= intval($reprice['lines']) ?></span><?php } ?>
+                            <i class="fas fa-fw fa-tags text-secondary me-2"></i><?= escapeHtml(rekovT('Update Prices')) ?><?php if ($reprice['lines']) { ?><span class="badge rounded-pill text-bg-warning ms-2" title="<?= escapeHtml(rekovT('Lines at an old price')) ?>"><?= intval($reprice['lines']) ?></span><?php } ?>
                         </a>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item ajax-modal" href="#" data-modal-size="lg" data-modal-url="modals/import/import.php?kind=products">

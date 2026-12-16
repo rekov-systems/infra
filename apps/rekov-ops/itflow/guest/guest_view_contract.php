@@ -40,7 +40,9 @@ $signature_pad = [
     'id' => 'sign',
     'name' => (string) $round['contract_signature_sent_to_name'],
     'title' => intval($round['contract_signature_contact_id']) ? (string) (mysqli_fetch_row(mysqli_query($mysqli, "SELECT contact_title FROM contacts WHERE contact_id = " . intval($round['contract_signature_contact_id'])))[0] ?? '') : '',
-    'agree' => rekovT('I have read this contract and agree to it for') . ' ' . $round['client_name'] . rekovT(', and to signing it electronically'),
+    'agree' => !empty($round['contract_amendment_title'])
+        ? 'He leído este otrosí, acepto su contenido en nombre de ' . $round['client_name'] . ' y acepto firmarlo electrónicamente.'
+        : rekovT('I have read this contract and agree to it for') . ' ' . $round['client_name'] . rekovT(', and to signing it electronically'),
 ];
 
 ?>
@@ -58,12 +60,12 @@ $signature_pad = [
     <div class="col-lg-4 d-print-none" id="sign">
         <div class="card mb-3" data-contract-sign-panel>
             <div class="card-body">
-                <div class="itflow-billing-stat-label"><?= escapeHtml(rekovT('Contract')) ?></div>
-                <div class="fs-5 fw-semibold mb-1"><?= escapeHtml($round['contract_name']) ?></div>
+                <div class="itflow-billing-stat-label"><?= !empty($round['contract_amendment_title']) ? 'Otrosí del contrato' : escapeHtml(rekovT('Contract')) ?></div>
+                <div class="fs-5 fw-semibold mb-1"><?= escapeHtml(!empty($round['contract_amendment_title']) ? $round['contract_amendment_title'] : $round['contract_name']) ?></div>
                 <div class="small text-body-secondary mb-3"><?= escapeHtml(rekovT('For')) ?> <?= escapeHtml($round['client_name']) ?> · <?= escapeHtml(rekovT('From')) ?> <?= escapeHtml($company['company_name'] ?? '') ?></div>
 
                 <?php if ($waiting) { ?>
-                    <p class="small mb-3"><?= escapeHtml(rekovT('Read it through, then sign below - it takes a minute. We countersign after, and you get a copy signed by both of us.')) ?></p>
+                    <p class="small mb-3"><?= escapeHtml(!empty($round['contract_amendment_title']) ? 'Revisa el otrosí, confirma el alcance, el precio y la fecha de vigencia y firma abajo. Rekov lo firmará después; recibirás una copia con ambas firmas.' : rekovT('Read it through, then sign below - it takes a minute. We countersign after, and you get a copy signed by both of us.')) ?></p>
                     <form action="guest_post.php" method="post" autocomplete="off" data-contract-sign-form>
                         <input type="hidden" name="contract_signature_id" value="<?= intval($round['contract_signature_id']) ?>">
                         <input type="hidden" name="key" value="<?= escapeHtml($round['contract_signature_url_key']) ?>">
@@ -109,8 +111,8 @@ $signature_pad = [
         <?php if (!empty($company['company_email']) || !empty($company['phone_display'])) { ?>
             <div class="small text-body-secondary px-1">
                 <?= escapeHtml(rekovT('Questions about this contract? Contact')) ?> <?= escapeHtml($company['company_name']) ?>
-                <?php if (!empty($company['company_email'])) { ?> at <a href="mailto:<?= escapeHtml($company['company_email']) ?>?subject=<?= rawurlencode('Contract: ' . $round['contract_name']) ?>"><?= escapeHtml($company['company_email']) ?></a><?php } ?>
-                <?php if (!empty($company['phone_display'])) { ?> or <?= escapeHtml($company['phone_display']) ?><?php } ?>.
+                <?php if (!empty($company['company_email'])) { ?> <?= escapeHtml(rekovT('by email')) ?> <a href="mailto:<?= escapeHtml($company['company_email']) ?>?subject=<?= rawurlencode('Contract: ' . $round['contract_name']) ?>"><?= escapeHtml($company['company_email']) ?></a><?php } ?>
+                <?php if (!empty($company['phone_display'])) { ?> <?= escapeHtml(rekovT(!empty($company['company_email']) ? 'or by phone' : 'by phone')) ?> <?= escapeHtml($company['phone_display']) ?><?php } ?>.
             </div>
         <?php } ?>
     </div>

@@ -40,7 +40,7 @@ jobs:
           REKOV_OPS_SECRETS_DIR: ${{ runner.temp }}/rekov-ops-dummy-secrets
         run: |
           mkdir -p "$REKOV_OPS_SECRETS_DIR"
-          for secret in itflow_admin_password itflow_db_password itflow_db_root_password itflow_api_key itflow_api_key_password mcp_api_key mcp_identity_signing_secret internal_jcflow_api_key; do
+          for secret in itflow_admin_password itflow_db_password itflow_db_root_password itflow_api_key itflow_api_key_password mcp_api_key mcp_identity_signing_secret; do
             printf validation-only > "$REKOV_OPS_SECRETS_DIR/$secret"
           done
           docker compose -f apps/rekov-ops/compose.yml config --quiet
@@ -60,7 +60,6 @@ jobs:
           printf '%s' 'fake-itflow-api-key-password-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/itflow_api_key_password"
           printf '%s' 'fake-mcp-api-key-for-smoke-only-1234567890abcd' > "$REKOV_OPS_SECRETS_DIR/mcp_api_key"
           printf '%s' '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' > "$REKOV_OPS_SECRETS_DIR/mcp_identity_signing_secret"
-          printf '%s' 'fake-internal-jcflow-key-for-smoke-only' > "$REKOV_OPS_SECRETS_DIR/internal_jcflow_api_key"
           docker network create "$REKOV_OPS_EXTERNAL_NETWORK"
           cleanup() {
             docker compose -p rekov-ops-ci -f apps/rekov-ops/compose.yml down --volumes --remove-orphans || true
@@ -142,8 +141,3 @@ jobs:
           for test in apps/rekov-ops/itflow/tests/*.php; do
             php "$test"
           done
-      - name: Validate JCFlow adjustment note integration syntax
-        run: |
-          php -l apps/rekov-ops/itflow/admin/database_updates/4.4.9.php
-          php -l apps/rekov-ops/itflow/api/v1/invoices/jcflow_note_sync.php
-          php -l apps/rekov-ops/itflow/agent/invoice.php

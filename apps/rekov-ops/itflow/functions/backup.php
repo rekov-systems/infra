@@ -41,11 +41,11 @@ function backupTypeLabel(string $type): string
 {
     switch ($type) {
         case BACKUP_TYPE_FULL:
-            return "Full Backup";
+            return rekovT("Full Backup");
         case BACKUP_TYPE_DATABASE:
-            return "Database Only";
+            return rekovT("Database Only");
         case BACKUP_TYPE_MASTER_KEY:
-            return "Master Key";
+            return rekovT("Master Key");
     }
     return $type;
 }

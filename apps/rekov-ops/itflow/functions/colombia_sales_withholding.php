@@ -1,6 +1,6 @@
 <?php
 
-/* Customer-certified withholdings on issued sales invoices; never cash or JCFlow payload fields. */
+/* Customer-certified withholdings recorded for internal receivables; never cash. */
 
 function colombiaSalesWithholdingTypes(): array
 {

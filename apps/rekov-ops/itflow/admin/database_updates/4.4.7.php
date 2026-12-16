@@ -1,6 +1,6 @@
 <?php
 
-/* Rekov Ops: supplier fiscal profile for JCFlow support documents. */
+/* Rekov Ops: Colombian supplier identity and tax profile. */
 defined('FROM_DB_UPDATER') || die("Direct file access is not allowed");
 
 $columns = [

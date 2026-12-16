@@ -201,7 +201,7 @@ $devices_in = intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*) FRO
                 <tr data-rmm-client-id="<?= $rmm_client_id ?>" class="<?= $removed ? 'text-body-secondary' : '' ?>">
                     <td class="ps-3">
                         <div class="fw-semibold"><?= escapeHtml($row['rmm_client_name']) ?>
-                            <?php if ($removed) { ?><span class="badge rounded-pill text-bg-secondary fw-normal ms-1" title="<?= escapeHtml($name) ?> stopped listing it <?= escapeHtml(timeAgo($row['rmm_client_removed_at'])) ?>">Gone from <?= escapeHtml($short) ?></span><?php } ?>
+                            <?php if ($removed) { ?><span class="badge rounded-pill text-bg-secondary fw-normal ms-1" title="<?= escapeHtml($name) ?> <?= escapeHtml(rekovT('stopped listing it')) ?> <?= escapeHtml(timeAgo($row['rmm_client_removed_at'])) ?>">Gone from <?= escapeHtml($short) ?></span><?php } ?>
                         </div>
                         <div class="small text-body-secondary"><?php if ($words['client'] === 'client') { ?><?= $sites ?> site<?= $sites === 1 ? '' : 's' ?><span class="d-md-none"> &middot; </span><?php } ?><span class="d-md-none"><?= intval($row['rmm_client_devices']) ?> devices</span></div>
                     </td>
@@ -222,7 +222,7 @@ $devices_in = intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*) FRO
                                 <?php if ($row['client_archived_at'] !== null) { ?><span class="badge rounded-pill text-bg-secondary fw-normal" title="Nothing is brought in for an archived client"><?= escapeHtml(rekovT('Archived')) ?></span><?php } ?>
                             </div>
                         <?php } elseif ($client_id) { ?>
-                            <span class="text-warning-emphasis" title="Its client was deleted in ITFlow - link it again"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Its client was deleted</span>
+                            <span class="text-warning-emphasis" title="<?= escapeHtml(rekovT('Its client was deleted in ITFlow - link it again')) ?>"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Its client was deleted')) ?></span>
                         <?php } elseif ($removed) { ?>
                             <span class="text-body-secondary">-</span>
                         <?php } else { ?>

@@ -119,7 +119,7 @@ if (isset($_POST['upload_files'])) {
 
     // A folder goes up in parts from the upload window, which adds up what each part says
     if (!empty($_POST['upload_json'])) {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['uploaded' => count($uploaded), 'skipped' => array_values(array_map('strval', $skipped)), 'folders' => $folders_made]);
         exit;
     }
@@ -159,7 +159,7 @@ if (isset($_POST['upload_folder_done'])) {
         flashAlert('Nothing uploaded - not an allowed type, empty or too big' . ($skipped ? ': ' . implode(', ', $skipped) : ''), 'error');
     }
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['ok' => true]);
     exit;
 

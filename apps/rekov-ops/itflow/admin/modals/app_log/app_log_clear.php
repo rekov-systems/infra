@@ -28,7 +28,7 @@ ob_start();
 ?>
 
 <div class="modal-header bg-dark">
-    <h5 class="modal-title"><i class="fas fa-fw fa-trash me-2"></i>Clear App Logs</h5>
+    <h5 class="modal-title"><i class="fas fa-fw fa-trash me-2"></i><?= escapeHtml(rekovT('Clear App Logs')) ?></h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= escapeHtml(rekovT('Close')) ?>"></button>
 </div>
 

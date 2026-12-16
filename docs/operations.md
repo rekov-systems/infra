@@ -31,7 +31,7 @@ por OIDC):
   y configurar esa instancia desde API.
 - `SUPABASE_DASHBOARD_PASSWORD` y `SUPABASE_DB_PASSWORD`.
 - `TENANT_SECRETS_ENCRYPTION_KEY`, valor base64 que decodifique exactamente a
-  32 bytes; cifra las credenciales Meta y JCFlow guardadas por negocio.
+  32 bytes; cifra las credenciales Meta guardadas por negocio.
 - `META_APP_ID` y `WHATSAPP_EMBEDDED_CONFIG_ID`, identificadores públicos de
   la App Desk ya aprobada y su configuración Embedded Signup. No son secretos,
   aunque el despliegue los carga desde Infisical.
@@ -57,8 +57,8 @@ como `META_WEBHOOK_VERIFY_TOKEN`. Usa los valores que ya tiene Desk para `META_A
 App como `https://api.desk.rekov.co/functions/v1/meta-whatsapp-webhook` y
 suscribe `messages`. Embedded Signup se inicia desde Configuración en Desk; el
 negocio no debe pegar tokens.
-Las credenciales Meta resultantes y las claves API JCFlow se guardan cifradas
-por sucursal/negocio en RMS; no se guardan en Infisical.
+Las credenciales Meta resultantes se guardan cifradas por sucursal/negocio en
+RMS; no se guardan en Infisical.
 
 La IA de pedidos conserva el agente y herramientas nativos del RMS, y llama el
 endpoint oficial Workers AI con el mismo modelo de Desk. Requiere

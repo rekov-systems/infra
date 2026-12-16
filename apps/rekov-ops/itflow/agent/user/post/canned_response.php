@@ -31,7 +31,7 @@ if (isset($_POST['add_your_canned_response']) || isset($_POST['edit_your_canned_
     // Saved from a reply on a ticket - answered in JSON, the page stays as it is
     $json = !empty($_POST['respond_json']);
     $answer = function (array $data) {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode($data);
         exit;
     };

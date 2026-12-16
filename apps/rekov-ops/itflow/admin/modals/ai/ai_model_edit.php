@@ -65,7 +65,7 @@ ob_start();
     <div class="modal-body">
 
         <?php if (!$providers) { ?>
-            <div class="alert alert-info py-2 small"><i class="fas fa-fw fa-info-circle me-1"></i>Add an AI provider first - a model is on one.</div>
+            <div class="alert alert-info py-2 small"><i class="fas fa-fw fa-info-circle me-1"></i><?= escapeHtml(rekovT('Add an AI provider first - a model is on one.')) ?></div>
         <?php } ?>
 
         <div class="mb-3">

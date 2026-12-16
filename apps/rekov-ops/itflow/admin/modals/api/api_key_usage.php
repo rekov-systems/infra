@@ -51,7 +51,7 @@ if (!$row) { ?>
     </div>
 
     <!-- Each day's calls, oldest on the left -->
-    <div class="small fw-semibold text-uppercase text-body-secondary mb-1">Calls a day</div>
+    <div class="small fw-semibold text-uppercase text-body-secondary mb-1"><?= escapeHtml(rekovT('Calls a day')) ?></div>
     <div class="d-flex align-items-end gap-1 border-bottom mb-1" style="height: 6rem;" data-api-usage-days>
         <?php foreach ($daily as $date => $calls) { ?>
             <div class="flex-fill rounded-top <?= $calls ? 'bg-primary' : 'bg-body-secondary' ?>" style="height: <?= $calls ? max(4, round($calls / $peak * 100)) : 2 ?>%;" title="<?= escapeHtml(date('D, M j', strtotime($date))) ?>: <?= number_format($calls) ?> call<?= $calls === 1 ? '' : 's' ?>"></div>
@@ -64,7 +64,7 @@ if (!$row) { ?>
 
     <div class="row g-3">
         <div class="col-md-7">
-            <div class="small fw-semibold text-uppercase text-body-secondary mb-1">Endpoints</div>
+            <div class="small fw-semibold text-uppercase text-body-secondary mb-1"><?= escapeHtml(rekovT('Endpoints')) ?></div>
             <?php if ($endpoints) { ?>
                 <table class="table table-sm align-middle mb-0" data-api-usage-endpoints>
                     <tbody>
@@ -78,7 +78,7 @@ if (!$row) { ?>
                     </tbody>
                 </table>
             <?php } else { ?>
-                <div class="small text-body-secondary">Not used in the last 30 days.</div>
+                <div class="small text-body-secondary"><?= escapeHtml(rekovT('Not used in the last 30 days.')) ?></div>
             <?php } ?>
         </div>
         <div class="col-md-5">

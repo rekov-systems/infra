@@ -18,6 +18,12 @@ if (isset($_POST['add_quote'])) {
 
     enforceClientAccess();
 
+    $commercial_error = '';
+    if (!billingQuoteDraftAmountsCheck([], $quote_discount, $commercial_error)) {
+        flashAlert(escapeHtml($commercial_error), 'error');
+        redirect();
+    }
+
     // Atomically increment and get the new quote number
     mysqli_query($mysqli, "
         UPDATE settings
@@ -32,7 +38,7 @@ if (isset($_POST['add_quote'])) {
     //Generate a unique URL key for clients to access
     $quote_url_key = randomString(32);
 
-    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = $quote_discount, quote_amount = " . (0 - $quote_discount) . ", quote_currency_code = '$session_company_currency', quote_category_id = $category, quote_status = 'Draft', quote_url_key = '$quote_url_key', quote_client_id = $client_id");
+    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = 0, quote_amount = 0, quote_currency_code = '$session_company_currency', quote_category_id = $category, quote_status = 'Draft', quote_url_key = '$quote_url_key', quote_client_id = $client_id");
 
     $quote_id = mysqli_insert_id($mysqli);
 
@@ -344,6 +350,12 @@ if (isset($_POST['edit_quote'])) {
     $client_id = intval($row['quote_client_id']);
 
     enforceClientAccess();
+
+    $commercial_error = '';
+    if (!billingQuoteDraftAmountsCheck(billingItems('quote', $quote_id), $quote_discount, $commercial_error)) {
+        flashAlert(escapeHtml($commercial_error), 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
 
     mysqli_query($mysqli,"UPDATE quotes SET quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = $quote_discount, quote_category_id = $category WHERE quote_id = $quote_id");
 

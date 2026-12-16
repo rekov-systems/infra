@@ -70,7 +70,7 @@ if (isset($_GET['move_ticket_status'])) {
 if (isset($_POST['reorder_ticket_statuses'])) {
 
     // Dragged into order on Admin > Ticket Statuses - answers with JSON, as the page saves it in the background
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!hash_equals((string) ($_SESSION['csrf_token'] ?? ''), (string) ($_POST['csrf_token'] ?? ''))) {
         echo json_encode(['ok' => false, 'error' => 'The page is out of date - reload it']);
         exit;

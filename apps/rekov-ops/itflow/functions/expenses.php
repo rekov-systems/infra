@@ -307,11 +307,6 @@ function expenseSave(array $in, $expense_id = 0, &$error = '') {
         $error = 'That is money paid back to ' . $existing['reimbursed_to_name'] . ' - undo the reimbursement to change it';
         return 0;
     }
-    if ($existing && !empty($existing['expense_jcflow_document_id'])) {
-        $error = 'This expense is linked to an issued JCFlow support document and is locked. Correct the fiscal document through the applicable JCFlow adjustment process.';
-        return 0;
-    }
-
     $date = trim((string) ($in['date'] ?? ''));
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !checkdate(intval(substr($date, 5, 2)), intval(substr($date, 8, 2)), intval(substr($date, 0, 4)))) {
         $error = 'Enter the date it was paid';
@@ -450,10 +445,6 @@ function expenseDelete($expense_id, &$error = '') {
         $error = 'That is money paid back to ' . $row['reimbursed_to_name'] . ' - undo the reimbursement instead';
         return null;
     }
-    if (!empty($row['expense_jcflow_document_id'])) {
-        $error = 'This expense is linked to an issued JCFlow support document and cannot be deleted. Correct the fiscal document through the applicable JCFlow adjustment process.';
-        return null;
-    }
     $expense_id = intval($row['expense_id']);
     if (!reconcileCheckDelete('expense', $expense_id, $error)) {
         return null;
@@ -480,86 +471,6 @@ function expenseReceiptPath($file_name) {
     }
     return $path;
 }
-
-/** Resolve a JCFlow artifact for a company expense without exposing uploads. */
-function expenseJcflowArtifactPath($expense_id, $document_id, $kind) {
-    $expense_id = intval($expense_id);
-    $document_id = intval($document_id);
-    if ($expense_id < 1 || $document_id < 1 || !in_array($kind, ['pdf', 'xml'], true)) {
-        return '';
-    }
-    $base = realpath(dirname(__DIR__) . '/uploads/expenses');
-    $path = realpath(dirname(__DIR__) . "/uploads/expenses/jcflow/$expense_id/jcflow-$document_id.$kind");
-    if ($base === false || $path === false || strpos($path, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) {
-        return '';
-    }
-    return $path;
-}
-
-/** Store validated JCFlow artifacts under the private expenses upload tree. */
-function expenseJcflowArtifactStore($expense_id, $document_id, $kind, $contents, &$error = '') {
-    $error = '';
-    $expense_id = intval($expense_id);
-    $document_id = intval($document_id);
-    if ($expense_id < 1 || $document_id < 1 || !in_array($kind, ['pdf', 'xml'], true) || !is_string($contents) || $contents === '') {
-        $error = 'Invalid fiscal artifact';
-        return false;
-    }
-    if (strlen($contents) > 10 * 1024 * 1024) {
-        $error = 'Fiscal artifact exceeds 10 MiB';
-        return false;
-    }
-    if ($kind === 'pdf') {
-        if (!str_starts_with($contents, '%PDF-')) {
-            $error = 'JCFlow PDF signature is invalid';
-            return false;
-        }
-    } else {
-        if (!class_exists(DOMDocument::class)) {
-            $error = 'XML validation is unavailable';
-            return false;
-        }
-        $previous = libxml_use_internal_errors(true);
-        $xml = new DOMDocument();
-        $valid = $xml->loadXML($contents, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT);
-        $root = $valid && $xml->documentElement ? $xml->documentElement->localName : '';
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-        if (!$valid || !in_array($root, ['AttachedDocument', 'Invoice', 'CreditNote', 'DebitNote'], true)) {
-            $error = 'JCFlow XML document is invalid';
-            return false;
-        }
-    }
-
-    $root = dirname(__DIR__) . '/uploads/expenses/jcflow';
-    $dir = "$root/$expense_id";
-    if (is_link($root) || is_link($dir)) {
-        $error = 'Fiscal-artifact storage path must not be a symbolic link';
-        return false;
-    }
-    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
-        $error = 'Could not create private fiscal-artifact storage';
-        return false;
-    }
-    @chmod($root, 0750);
-    @chmod($dir, 0750);
-    $path = "$dir/jcflow-$document_id.$kind";
-    $tmp = $path . '.tmp-' . bin2hex(random_bytes(8));
-    if (file_put_contents($tmp, $contents, LOCK_EX) !== strlen($contents)) {
-        @unlink($tmp);
-        $error = 'Could not write fiscal artifact';
-        return false;
-    }
-    @chmod($tmp, 0640);
-    if (!rename($tmp, $path)) {
-        @unlink($tmp);
-        $error = 'Could not finalize fiscal artifact';
-        return false;
-    }
-    return true;
-}
-
-/** What a browser can show of the receipt in a page: 'image', 'pdf' or ''. */
 function expenseReceiptKind($file_name) {
     $ext = strtolower(pathinfo((string) $file_name, PATHINFO_EXTENSION));
     if ($ext === 'pdf') {

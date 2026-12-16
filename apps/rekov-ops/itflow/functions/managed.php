@@ -970,7 +970,7 @@ function managedRequestGuard(string $surface): void
     if ($mode === 'suspended') {
         if ($surface === 'api') {
             http_response_code(503);
-            header('Content-Type: application/json');
+            header('Content-Type: application/json; charset=utf-8');
             exit(json_encode(['success' => 'False', 'message' => $message]));
         }
         managedBlockedPage(503, 'Suspended', $message, $state['contact'], $signout, '');
@@ -995,7 +995,7 @@ function managedRequestGuard(string $surface): void
         || str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') || $surface === 'api';
     if ($ajax) {
         http_response_code(403);
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         exit(json_encode(['success' => false, 'error' => $message, 'message' => $message]));
     }
 

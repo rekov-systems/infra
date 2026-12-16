@@ -146,15 +146,7 @@ function cronJobRegistry(): array
             'schedule' => 'Interval',
             'interval_minutes' => 1,
         ],
-        [
-            'name' => 'jcflow_reconcile',
-            'label' => 'JCFlow Status Reconciliation',
-            'icon' => 'fa-file-invoice-dollar',
-            'script' => 'jcflow_reconcile.php',
-            'description' => 'Checks already-submitted JCFlow invoices, adjustment notes and support documents, then saves DIAN status and fiscal files. It never issues or resubmits a document.',
-            'schedule' => 'Interval',
-            'interval_minutes' => 5,
-        ],
+
         [
             'name' => 'managed_instances',
             'label' => 'Managed Instances',

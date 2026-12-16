@@ -58,9 +58,10 @@ with SessionLocal() as db:
             "email-code tools. Never guess or accept a client ID from the user; "
             "the server derives access from the verified contact and returns only "
             "customer-facing fields. A verified customer may read their own "
-            "financial records. Never issue, cancel, or modify fiscal documents "
-            "from public chat; fiscal actions belong to authorized Rekov staff "
-            "through the protected JCFlow workflow."
+            "financial records. Never create, cancel, transmit, or validate a "
+            "fiscal document from public chat. Authorized Rekov staff may enter "
+            "the details of a document issued externally into ITFlow; the MCP "
+            "does not connect to or operate the external tax platform."
         ),
         "transport_type": MCPTransportType.HTTP,
         "enabled": True,

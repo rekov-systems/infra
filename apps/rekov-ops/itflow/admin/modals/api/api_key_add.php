@@ -58,7 +58,7 @@ ob_start();
             </div>
 
             <div class="tab-pane fade" id="pills-api-keys">
-                <div class="alert alert-warning small py-2"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Copy both now - they aren't shown again.</div>
+                <div class="alert alert-warning small py-2"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Copy both now - they aren\'t shown again.')) ?></div>
                 <div class="mb-3">
                     <label class="form-label"><?= escapeHtml(rekovT('API key')) ?></label>
                     <div class="input-group">
@@ -70,7 +70,7 @@ ob_start();
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Credential decryption password</label>
+                    <label class="form-label"><?= escapeHtml(rekovT('Credential decryption password')) ?></label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="fas fa-fw fa-unlock-alt"></i></span>
                         <input type="text" class="form-control font-monospace" value="<?= $decryptPW ?>" readonly>

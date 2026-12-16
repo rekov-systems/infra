@@ -110,7 +110,7 @@ $csrf = $_SESSION['csrf_token'];
                         <i class="fas fa-fw fa-chart-bar text-secondary me-2"></i><?= escapeHtml(rekovT('How They Are Used')) ?>
                     </a>
                     <a class="dropdown-item" href="starter_content.php">
-                        <i class="fas fa-fw fa-seedling text-secondary me-2"></i>Starter Document Templates
+                        <i class="fas fa-fw fa-seedling text-secondary me-2"></i><?= escapeHtml(rekovT('Starter Document Templates')) ?>
                     </a>
                 </div>
             </div>

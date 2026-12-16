@@ -5,6 +5,9 @@
     // $time_start = microtime(true);
 
 header("X-Frame-Options: DENY");
+// Declare the response encoding explicitly; the HTML meta tag alone does not
+// override a conflicting charset sent by Apache/PHP and causes mojibake.
+header('Content-Type: text/html; charset=UTF-8');
 
 // Localize the completed staff-facing HTML once. JSON, scripts, styles,
 // editable fields and customer-authored content are excluded by the translator.

@@ -1,5 +1,21 @@
 <?php
 
+/** Normalize customer tax identity; only Colombian IDs retain DIAN-specific fields. */
+function clientTaxIdentity(array $post) {
+    $jurisdiction = preg_match('/^[A-Za-z]{2}$/', (string) ($post['tax_id_jurisdiction'] ?? ''))
+        ? strtoupper((string) $post['tax_id_jurisdiction']) : '';
+    $document_type = in_array((string) ($post['dian_document_type'] ?? ''), ['13', '22', '31', '41'], true)
+        && $jurisdiction === 'CO' ? (string) $post['dian_document_type'] : '';
+    return [
+        'tax_id_type' => mb_substr(trim(strip_tags((string) ($post['tax_id_type'] ?? ''))), 0, 100),
+        'tax_id_jurisdiction' => $jurisdiction,
+        'dian_document_type' => $document_type,
+        'tax_id_check_digit' => $document_type === '31' && preg_match('/^[0-9]$/', (string) ($post['tax_id_check_digit'] ?? '')) ? (string) $post['tax_id_check_digit'] : '',
+        'dian_organization_type' => $jurisdiction === 'CO' && in_array((string) ($post['dian_organization_type'] ?? ''), ['1', '2'], true) ? (string) $post['dian_organization_type'] : '',
+        'dian_municipality_code' => $jurisdiction === 'CO' && preg_match('/^[0-9]{5}$/', (string) ($post['dian_municipality_code'] ?? '')) ? (string) $post['dian_municipality_code'] : '',
+    ];
+}
+
 /*
  * ITFlow - client-wide actions: archiving a client (Archive Client and Offboard), and what
  * offboarding one stops (agent/modals/client/client_offboard.php, offboard_client).

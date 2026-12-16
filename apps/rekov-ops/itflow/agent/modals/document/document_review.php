@@ -47,7 +47,7 @@ ob_start();
             <div class="text-body-secondary"><i class="fas fa-spinner fa-spin me-2"></i><?= escapeHtml(rekovT('AI is reading it...')) ?></div>
         </div>
         <div class="d-none mt-3" data-ai-review-summary-box>
-            <div class="small text-body-secondary mb-1">A summary for it</div>
+            <div class="small text-body-secondary mb-1"><?= escapeHtml(rekovT('A summary for it')) ?></div>
             <div class="p-2 border rounded bg-body-tertiary" data-ai-review-summary></div>
             <?php if (trim((string) $row['document_description']) !== '') { ?>
                 <div class="small text-body-secondary mt-1">Now: <?= escapeHtml($row['document_description']) ?></div>

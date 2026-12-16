@@ -25,7 +25,6 @@ ENV_BASE_URL = "ITFLOW_BASE_URL"
 ENV_API_KEY = "ITFLOW_API_KEY"
 ENV_API_KEY_PASSWORD = "ITFLOW_API_KEY_PASSWORD"
 ENV_MCP_API_KEY = "MCP_API_KEY"
-ENV_INTERNAL_JCFLOW_API_KEY = "INTERNAL_JCFLOW_API_KEY"
 ENV_VERIFY_SSL = "ITFLOW_VERIFY_SSL"
 ENV_TIMEOUT = "ITFLOW_TIMEOUT"
 ENV_MAX_RETRIES = "ITFLOW_MAX_RETRIES"
@@ -38,8 +37,6 @@ ENV_TOOL_PROFILE = "MCP_TOOL_PROFILE"
 ENV_IDENTITY_SIGNING_SECRET = "MCP_IDENTITY_SIGNING_SECRET"
 ENV_VERIFICATION_STATE_PATH = "MCP_VERIFICATION_STATE_PATH"
 ENV_VERIFICATION_MAILER_URL = "MCP_VERIFICATION_MAILER_URL"
-ENV_JCFLOW_STATE_PATH = "JCFLOW_STATE_PATH"
-ENV_JCFLOW_ARTIFACTS_PATH = "JCFLOW_ARTIFACTS_PATH"
 
 # Tool permission levels, in escalating order. Each level gates a set of
 # tools based on what the underlying ITFlow call does to an object:
@@ -109,8 +106,6 @@ class Config:
     itflow_base_url: str
     itflow_api_key: str
     itflow_api_key_password: str = ""
-    jcflow_state_path: str = "/data/jcflow-issuances.sqlite3"
-    jcflow_artifacts_path: str = "/data/jcflow-artifacts"
     mcp_api_key: str = ""
     verify_ssl: bool = True
     timeout_seconds: float = 30.0
@@ -124,7 +119,6 @@ class Config:
     identity_signing_secret: str = ""
     verification_state_path: str = "/data/email-verification.sqlite3"
     verification_mailer_url: str = "http://backend:8000/api/v1/internal/email-verification/send"
-    internal_jcflow_api_key: str = ""
 
     def allows_action(self, action: str) -> bool:
         """Whether a tool whose action tier is ``action`` (read/write/delete) is permitted."""
@@ -218,8 +212,6 @@ def load_config() -> Config:
         itflow_base_url=base_url,
         itflow_api_key=_env_str(ENV_API_KEY, "") or "",
         itflow_api_key_password=_env_str(ENV_API_KEY_PASSWORD, "") or "",
-        jcflow_state_path=_env_str(ENV_JCFLOW_STATE_PATH, "/data/jcflow-issuances.sqlite3") or "/data/jcflow-issuances.sqlite3",
-        jcflow_artifacts_path=_env_str(ENV_JCFLOW_ARTIFACTS_PATH, "/data/jcflow-artifacts") or "/data/jcflow-artifacts",
         mcp_api_key=mcp_key,
         verify_ssl=_env_bool(ENV_VERIFY_SSL, True),
         timeout_seconds=_env_float(ENV_TIMEOUT, 30.0),
@@ -233,5 +225,4 @@ def load_config() -> Config:
         identity_signing_secret=identity_secret,
         verification_state_path=_env_str(ENV_VERIFICATION_STATE_PATH, "/data/email-verification.sqlite3") or "/data/email-verification.sqlite3",
         verification_mailer_url=_env_str(ENV_VERIFICATION_MAILER_URL, "http://backend:8000/api/v1/internal/email-verification/send") or "http://backend:8000/api/v1/internal/email-verification/send",
-        internal_jcflow_api_key=_env_str(ENV_INTERNAL_JCFLOW_API_KEY, "") or "",
     )

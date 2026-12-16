@@ -44,5 +44,5 @@ $gs_todo = $gs_progress['total'] - $gs_progress['done'];
 </ul>
 
 <div class="d-flex flex-wrap justify-content-center gap-2">
-    <a href="/agent/dashboard.php" class="btn btn-primary" data-gs-finish>Go to the dashboard<i class="fas fa-arrow-right ms-2"></i></a>
+    <a href="/agent/dashboard.php" class="btn btn-primary" data-gs-finish><?= escapeHtml(rekovT('Go to the dashboard')) ?><i class="fas fa-arrow-right ms-2"></i></a>
 </div>

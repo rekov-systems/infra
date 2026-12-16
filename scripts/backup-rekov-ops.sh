@@ -32,10 +32,14 @@ docker compose --env-file "$env_file" -f "$compose_file" exec -T itflow \
   tar -C /var/www/html/uploads -cf - . > "$stage/uploads.tar"
 docker compose --env-file "$env_file" -f "$compose_file" exec -T mcp \
   tar -C /data -cf - . > "$stage/mcp-data.tar"
-tar -C "$secrets_dir" -cf "$stage/secrets.tar" .
+secret_files=(itflow_admin_password itflow_db_password itflow_db_root_password itflow_api_key itflow_api_key_password mcp_api_key mcp_identity_signing_secret)
+for secret_file in "${secret_files[@]}"; do
+  [[ -s "$secrets_dir/$secret_file" ]] || { echo "Missing required runtime secret: $secret_file" >&2; exit 1; }
+done
+tar -C "$secrets_dir" -cf "$stage/secrets.tar" "${secret_files[@]}"
 
 cp "$env_file" "$stage/rekov-ops.env"
 tar -C "$stage" -czf "$archive" database.sql itflow-config.tar uploads.tar mcp-data.tar secrets.tar rekov-ops.env
 chmod 0600 "$archive"
-echo 'The backup contains database credentials, customer records, uploaded files, JCFlow keys, and MCP identity state; encrypt it before copying off-server.' >&2
+echo 'The backup contains database credentials, customer records, uploaded files, and MCP identity state; encrypt it before copying off-server.' >&2
 printf '%s\n' "$archive"

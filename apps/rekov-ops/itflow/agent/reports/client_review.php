@@ -552,7 +552,7 @@ $header = [
                     <?php $tone = $coverage['score'] >= 90 ? 'success' : ($coverage['score'] >= 70 ? 'warning' : 'danger'); ?>
                     <div class="progress itflow-report-meter" style="width: 10rem" role="presentation"><div class="progress-bar bg-<?= $tone ?>" style="width: <?= round($coverage['score']) ?>%"></div></div>
                     <?php if ($coverage['missing']) { ?>
-                        <span class="small text-body-secondary">Missing</span>
+                        <span class="small text-body-secondary"><?= escapeHtml(rekovT('Missing')) ?></span>
                         <?= reportCoverageMissingHtml($coverage) ?>
                     <?php } else { ?>
                         <span class="small text-success-emphasis"><i class="fas fa-check-circle me-1"></i>Everything we check is documented</span>

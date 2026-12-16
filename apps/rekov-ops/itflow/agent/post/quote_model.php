@@ -8,7 +8,7 @@ $scope = escapeSql($_POST['scope'] ?? '');
 $quote_discount = round(floatval($_POST['quote_discount'] ?? 0), 2);
 
 // Bound and SQL-escape proposal text at the request boundary. These are
-// commercial terms, never fiscal fields; JCFlow remains the invoice issuer.
+// commercial terms only; fiscal documents are registered separately when issued externally.
 $quote_text = function ($key) use ($mysqli) {
     $value = trim((string) ($_POST[$key] ?? ''));
     if (strlen($value) > 20000) {

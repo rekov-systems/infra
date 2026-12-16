@@ -118,7 +118,7 @@ $invoices_url = 'invoices.php?' . ($client_page ? "client_id=$client_id&" : '') 
             <div class="itflow-billing-stat-value text-success-emphasis"><?= $money($stats['month']) ?></div>
             <div class="itflow-billing-stat-note">
                 <?php if ($stats['change'] !== null) { ?>
-                    <span class="<?= $stats['change'] >= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $stats['change'] >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($stats['change']) ?>%</span> on the same days of <?= date('F', strtotime($stats['last_start'])) ?>
+                    <span class="<?= $stats['change'] >= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $stats['change'] >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($stats['change']) ?>%</span> <?= escapeHtml(rekovT('on the same days of')) ?> <?= date('F', strtotime($stats['last_start'])) ?>
                 <?php } else { ?>
                     Nothing in by now last month
                 <?php } ?>

@@ -24,21 +24,9 @@ $update_count = false;
 
 if (!empty($invoice_id)) {
 
-    if (billingUsesJcflowForFiscalInvoices()) {
-        http_response_code(409);
-        echo json_encode(['success' => 'False', 'message' => 'Fiscal invoices must be issued through JCFlow.']);
-        exit();
-    }
-
-    $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_id, invoice_prefix, invoice_number, invoice_jcflow_document_id, invoice_jcflow_status FROM invoices WHERE invoice_id = $invoice_id AND invoice_client_id = $client_id LIMIT 1"));
+    $invoice = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT invoice_id, invoice_prefix, invoice_number FROM invoices WHERE invoice_id = $invoice_id AND invoice_client_id = $client_id LIMIT 1"));
 
     if ($invoice) {
-
-        if (billingFiscalLocked('invoice', $invoice)) {
-            http_response_code(409);
-            echo json_encode(['success' => 'False', 'message' => 'This invoice is already being issued through JCFlow.']);
-            exit();
-        }
 
         // The app's fixed list
         $sent_method = (string) ($_POST['sent_method'] ?? '');

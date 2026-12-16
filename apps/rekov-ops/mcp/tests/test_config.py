@@ -16,12 +16,3 @@ def test_explicit_identity_signing_key_takes_precedence(monkeypatch):
     monkeypatch.setenv("MCP_API_KEY", "m" * 40)
     monkeypatch.setenv("MCP_IDENTITY_SIGNING_SECRET", "s" * 64)
     assert load_config().identity_signing_secret == "s" * 64
-
-
-def test_internal_jcflow_key_is_independent_from_public_mcp_key(monkeypatch):
-    monkeypatch.setenv("MCP_API_KEY", "public-agent-key")
-    monkeypatch.setenv("INTERNAL_JCFLOW_API_KEY", "internal-finance-key")
-    config = load_config()
-    assert config.mcp_api_key == "public-agent-key"
-    assert config.internal_jcflow_api_key == "internal-finance-key"
-    assert config.internal_jcflow_api_key != config.mcp_api_key

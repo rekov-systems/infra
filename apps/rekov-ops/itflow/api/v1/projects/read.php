@@ -39,8 +39,7 @@ if (isset($_GET['project_id'])) {
             $milestones = mysqli_query($mysqli, "SELECT m.milestone_id, m.milestone_name, m.milestone_description,
                     m.milestone_due_date, m.milestone_product_name, m.milestone_quantity, m.milestone_unit_price,
                     m.milestone_currency_code, m.milestone_status, i.invoice_prefix, i.invoice_number,
-                    i.invoice_status, i.invoice_jcflow_status, i.invoice_jcflow_prefix, i.invoice_jcflow_number,
-                    i.invoice_jcflow_document_id, i.invoice_jcflow_fiscal_id, i.invoice_jcflow_state_code,
+                    i.invoice_status,
                     (SELECT CASE WHEN a.acceptance_withdrawn_at IS NULL THEN a.acceptance_response ELSE NULL END FROM project_milestone_acceptances a WHERE a.acceptance_milestone_id = m.milestone_id ORDER BY a.acceptance_id DESC LIMIT 1) AS milestone_acceptance_status
                 FROM project_milestones m
                 LEFT JOIN invoices i ON i.invoice_project_milestone_id = m.milestone_id

@@ -239,14 +239,14 @@ $sort_link = function ($column, $label) use ($sort_first) {
 };
 
 $status_looks = [
-    'queued' => ['label' => 'Queued', 'tone' => 'warning'],
-    'running' => ['label' => 'Running', 'tone' => 'primary'],
-    'lost' => ['label' => "Didn't finish", 'tone' => 'danger'],
-    'completed' => ['label' => 'Completed', 'tone' => 'success'],
-    'failed' => ['label' => 'Failed', 'tone' => 'danger'],
-    'skipped' => ['label' => 'Skipped', 'tone' => 'secondary'],
-    'paused' => ['label' => 'Paused', 'tone' => 'warning'],
-    'never' => ['label' => 'Not run yet', 'tone' => 'secondary'],
+    'queued' => ['label' => 'En cola', 'tone' => 'warning'],
+    'running' => ['label' => 'En curso', 'tone' => 'primary'],
+    'lost' => ['label' => 'Interrumpida', 'tone' => 'danger'],
+    'completed' => ['label' => 'Completada', 'tone' => 'success'],
+    'failed' => ['label' => 'Fallida', 'tone' => 'danger'],
+    'skipped' => ['label' => 'Omitida', 'tone' => 'secondary'],
+    'paused' => ['label' => 'En pausa', 'tone' => 'warning'],
+    'never' => ['label' => 'Aún no ejecutada', 'tone' => 'secondary'],
 ];
 
 ?>
@@ -265,62 +265,61 @@ $status_looks = [
 
                         <?php if ($state === 'never') { ?>
                             <p class="mb-2 text-body-secondary">
-                                ITFlow does its background work from one cron job on the server - sending email, turning email into tickets, recurring invoices, reminders, backups - and it hasn't heard from it yet.
-                                Add this line to the crontab of the user that owns ITFlow's files<?= $owner_note ?>, or as a cron job that runs every minute in your hosting control panel:
+                                <?= escapeHtml(rekovT('ITFlow runs background work through a scheduled task on the server: it sends email, creates tickets from incoming messages, generates recurring invoices and reminders, and makes backups. It has not received a signal from that task yet.')) ?>
+                                <?= escapeHtml(rekovT('Add this line to the crontab of the user who owns ITFlow files')) ?><?= $owner_note ?><?= escapeHtml(rekovT(', or configure it as a task that runs every minute in your hosting control panel:')) ?>
                             </p>
                             <?= $command_block() ?>
-                            <p class="mb-0 small text-body-secondary">This page says so by itself once it has run - give it a minute.</p>
+                            <p class="mb-0 small text-body-secondary"><?= escapeHtml(rekovT('This page says so by itself once it has run - give it a minute.')) ?></p>
 
                         <?php } elseif ($state === 'stopped') { ?>
                             <p class="mb-2 text-body-secondary">
-                                ITFlow last heard from it <?= $ago($cron_last_dispatch_at) ?>. Until it runs again no email is sent, no email becomes a ticket, and nothing is invoiced or backed up.
-                                Check that the server's cron service is running, and that this line is still in the crontab of the user that owns ITFlow's files<?= $owner_note ?>:
+                                <?= escapeHtml(rekovT('ITFlow last received a signal')) ?> <?= $ago($cron_last_dispatch_at) ?>. <?= escapeHtml(rekovT('Until it runs again, email will not be sent, incoming messages will not become tickets, and invoices or backups will not be generated.')) ?>
+                                <?= escapeHtml(rekovT('Check that the server task scheduler is running and that this line remains in the crontab of the user who owns ITFlow files')) ?><?= $owner_note ?>:
                             </p>
                             <?= $command_block() ?>
-                            <p class="mb-0 small text-body-secondary">This page says so by itself when it's back.</p>
+                            <p class="mb-0 small text-body-secondary"><?= escapeHtml(rekovT('This page will update when the task runs again.')) ?></p>
 
                         <?php } elseif ($state === 'off') { ?>
                             <p class="mb-0 text-body-secondary">
-                                The server still calls it every minute, but each job stops itself straight away - no email is sent, no email becomes a ticket, and nothing is invoiced or backed up.
-                                That's right for a restored backup or a test copy, which mustn't email your clients or charge their cards. Anywhere else, turn it back on - every job's schedule is as it was left.
+                                <?= escapeHtml(rekovT('The server still starts the scheduler every minute, but each task stops immediately. No email is sent, incoming messages do not become tickets, and no invoices or backups are generated.')) ?>
+                                <?= escapeHtml(rekovT('This is appropriate for a restored backup or test copy, which must not email clients or charge their cards. Otherwise, turn it back on; each task keeps its existing schedule.')) ?>
                             </p>
 
                         <?php } elseif ($state === 'paused') { ?>
                             <p class="mb-0 text-body-secondary">
-                                <?= escapeHtml(ucfirst(managedManagerName())) ?> has made this ITFlow <?= $managed_mode === 'suspended' ? 'suspended' : 'read-only' ?>.
-                                <?= $job_names(array_intersect_key($jobs, array_flip($managed_kept))) ?> keep running; the rest wait, and run when it's active again.
+                                <?= escapeHtml(ucfirst(managedManagerName())) ?> <?= escapeHtml(rekovT('has set this ITFlow instance to')) ?> <?= escapeHtml(rekovT($managed_mode === 'suspended' ? 'suspended' : 'read-only')) ?>.
+                                <?= $job_names(array_intersect_key($jobs, array_flip($managed_kept))) ?> <?= escapeHtml(rekovT('will keep running; the other tasks will wait until the instance is active again.')) ?>
                             </p>
 
                         <?php } elseif ($state === 'failed') { ?>
                             <p class="mb-0 text-body-secondary">
-                                Cron itself is running - it last ran <?= $ago($cron_last_dispatch_at) ?> - but <?= $job_names($jobs_failed) ?> didn't finish <?= $failed_count === 1 ? 'its' : 'their' ?> last run.
-                                What went wrong is under <?= $failed_count === 1 ? 'it' : 'each' ?> below.
+                                <?= escapeHtml(rekovT('The scheduler is running; its last execution was')) ?> <?= $ago($cron_last_dispatch_at) ?>, <?= $job_names($jobs_failed) ?> <?= escapeHtml(rekovT('did not complete their last run. See each task below for details.')) ?>
                             </p>
 
                         <?php } else { ?>
                             <p class="mb-0 text-body-secondary">
-                                It last ran <?= $ago($cron_last_dispatch_at) ?>. <?= count($jobs_on) ?> job<?= count($jobs_on) === 1 ? ' is' : 's are' ?> on<?= $jobs_off ? ", $jobs_off off" : '' ?>, and none failed on its last run.
+                                <?= escapeHtml(rekovT('Last execution:')) ?> <?= $ago($cron_last_dispatch_at) ?>. <?= count($jobs_on) ?> <?= escapeHtml(rekovT(count($jobs_on) === 1 ? 'task is enabled' : 'tasks are enabled')) ?><?= $jobs_off ? ', ' . $jobs_off . ' ' . escapeHtml(rekovT('disabled')) : '' ?>. <?= escapeHtml(rekovT('No task failed during the last run.')) ?>
                                 <?php if ($next_job) { ?>
-                                    Next is <?= $job_names([$next_job]) ?>, <?= $next_job['next_run'] <= date('Y-m-d H:i:s') ? 'within a minute' : $ago($next_job['next_run']) ?>.
+                                    <?= escapeHtml(rekovT('Next:')) ?> <?= $job_names([$next_job]) ?>, <?= $next_job['next_run'] <= date('Y-m-d H:i:s') ? escapeHtml(rekovT('within one minute')) : $ago($next_job['next_run']) ?>.
                                 <?php } ?>
                             </p>
                         <?php } ?>
 
                         <?php if ($jobs_recovered && in_array($state, ['failed', 'running'], true)) { ?>
                             <p class="mb-0 mt-2 small text-body-secondary" data-cron-recovered>
-                                <i class="fas fa-fw fa-history me-1"></i><?= $job_names($jobs_recovered) ?> failed earlier and <?= count($jobs_recovered) === 1 ? 'has' : 'have' ?> run since - what went wrong is kept below until you dismiss it.
+                                <i class="fas fa-fw fa-history me-1"></i><?= $job_names($jobs_recovered) ?> <?= escapeHtml(rekovT('failed earlier and have run since. The error details remain below until you dismiss them.')) ?>
                             </p>
                         <?php } ?>
 
                         <?php if ($jobs_busy && $cron_heard) { ?>
                             <p class="mb-0 mt-2 small text-body-secondary" data-cron-busy>
-                                <i class="fas fa-fw fa-circle-notch fa-spin me-1"></i><?= $job_names($jobs_busy) ?> <?= count($jobs_busy) === 1 ? 'is' : 'are' ?> on <?= count($jobs_busy) === 1 ? 'its' : 'their' ?> way - this page keeps itself up to date.
+                                <i class="fas fa-fw fa-circle-notch fa-spin me-1"></i><?= $job_names($jobs_busy) ?> <?= escapeHtml(rekovT('are running; this page updates automatically.')) ?>
                             </p>
                         <?php } ?>
 
                         <?php if (!$cron_on) { ?>
                             <?php if ($state !== 'off') { ?>
-                                <p class="mb-0 mt-2 small text-warning-emphasis"><i class="fas fa-fw fa-exclamation-circle me-1"></i>Cron is switched off here as well, so its jobs do nothing when it runs until it's turned on.</p>
+                                <p class="mb-0 mt-2 small text-warning-emphasis"><i class="fas fa-fw fa-exclamation-circle me-1"></i><?= escapeHtml(rekovT('Cron is switched off here as well, so its jobs do nothing when it runs until it\'s turned on.')) ?></p>
                             <?php } ?>
                             <div class="d-flex flex-wrap gap-2 mt-3">
                                 <a class="btn <?= $state === 'off' ? 'btn-primary' : 'btn-outline-primary' ?>" href="post.php?enable_cron=1&amp;csrf_token=<?= $csrf ?>" data-cron-switch="on">
@@ -364,7 +363,7 @@ $status_looks = [
                             <td class="border-bottom-0 pt-3 pb-1 text-nowrap">
                                 <span class="fw-semibold<?= $job['enabled'] ? '' : ' text-body-secondary' ?>"><?= escapeHtml($job['label']) ?></span>
                                 <?php if (!$job['enabled']) { ?>
-                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis ms-1" title="It doesn't run on its schedule. Run now still works."><?= escapeHtml(rekovT('Off')) ?></span>
+                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis ms-1" title="<?= escapeHtml(rekovT('It doesn\'t run on its schedule. Run now still works.')) ?>"><?= escapeHtml(rekovT('Off')) ?></span>
                                 <?php } ?>
                             </td>
                             <td class="border-bottom-0 pt-3 pb-1 text-nowrap d-none d-md-table-cell<?= $job['enabled'] ? '' : ' text-body-secondary' ?>">
@@ -377,7 +376,7 @@ $status_looks = [
                                 <?php if ($job['last_run_at']) { ?>
                                     <?= $ago($job['last_run_at']) ?>
                                     <?php if ($job['last_duration'] !== null && !in_array($job['state'], ['running', 'lost'], true)) { ?>
-                                        <div class="small text-body-secondary">Took <?= escapeHtml($took($job['last_duration'])) ?></div>
+                                        <div class="small text-body-secondary"><?= escapeHtml(rekovT('Took')) ?> <?= escapeHtml($took($job['last_duration'])) ?></div>
                                     <?php } ?>
                                 <?php } else { ?>
                                     <span class="text-body-secondary">-</span>
@@ -399,10 +398,10 @@ $status_looks = [
                                                 </a>
                                             <?php } ?>
                                             <button class="dropdown-item ajax-modal" type="button" data-modal-url="modals/cron/cron_edit.php?id=<?= $job['id'] ?>" data-cron-edit>
-                                                <i class="fas fa-fw fa-clock text-secondary me-2"></i>Change the Schedule
+                                                <i class="fas fa-fw fa-clock text-secondary me-2"></i><?= escapeHtml(rekovT('Change the Schedule')) ?>
                                             </button>
                                             <button type="button" class="dropdown-item clipboardjs" data-clipboard-text="<?= escapeHtml($by_hand($job['script'])) ?>" title="For running it yourself on the server, where it shows what it does as it goes">
-                                                <i class="fas fa-fw fa-terminal text-secondary me-2"></i>Copy the Command to Run It
+                                                <i class="fas fa-fw fa-terminal text-secondary me-2"></i><?= escapeHtml(rekovT('Copy the Command to Run It')) ?>
                                             </button>
                                             <div class="dropdown-divider"></div>
                                             <?php if ($job['enabled']) { ?>
@@ -429,11 +428,11 @@ $status_looks = [
                                 </div>
 
                                 <?php if ($job['state'] === 'queued') { ?>
-                                    <div class="small text-body-secondary mt-1"><i class="fas fa-fw fa-hourglass-half me-1"></i>Asked to run now - <?= $cron_heard ? 'cron picks it up within a minute' : 'it runs as soon as cron does' ?>.</div>
+                                    <div class="small text-body-secondary mt-1"><i class="fas fa-fw fa-hourglass-half me-1"></i><?= escapeHtml(rekovT('Asked to run now -')) ?> <?= escapeHtml(rekovT($cron_heard ? 'cron picks it up within a minute' : 'it runs as soon as cron does')) ?>.</div>
                                 <?php } elseif ($job['state'] === 'lost') { ?>
-                                    <div class="small text-danger-emphasis mt-1"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('It started')) ?> <?= $ago($job['last_run_at']) ?> and never said how it ended - most likely cut off by a restart or a time limit. It runs again when it's next due, or sooner with Run now.</div>
+                                    <div class="small text-danger-emphasis mt-1"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('It started')) ?> <?= $ago($job['last_run_at']) ?> <?= escapeHtml(rekovT('and never reported how it ended - it may have been interrupted by a restart or time limit. It will run again at its next scheduled time, or sooner if you choose Run now.')) ?></div>
                                 <?php } elseif ($job['state'] === 'skipped' && $job['reason'] === '') { ?>
-                                    <div class="small text-body-secondary mt-1"><i class="fas fa-fw fa-info-circle me-1"></i>It stopped early without saying why - <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a> may have it.</div>
+                                    <div class="small text-body-secondary mt-1"><i class="fas fa-fw fa-info-circle me-1"></i><?= escapeHtml(rekovT('It stopped early without explaining why -')) ?> <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a> <?= escapeHtml(rekovT('may have the details.')) ?></div>
                                 <?php } elseif ($reason !== '') { ?>
                                     <div class="small text-body-secondary mt-1 text-break" data-cron-reason><i class="fas fa-fw fa-info-circle me-1"></i><?= escapeHtml($reason) ?></div>
                                 <?php } ?>
@@ -443,11 +442,11 @@ $status_looks = [
                                         <i class="fas fa-fw fa-exclamation-triangle mt-1" aria-hidden="true"></i>
                                         <div class="flex-grow-1 min-w-0">
                                             <div class="fw-semibold">
-                                                <?= escapeHtml(rekovT('Failed')) ?> <?= $job['last_error_at'] ? $ago($job['last_error_at']) : 'earlier' ?><?= $failing ? '' : ' <span class="fw-normal">- it has run since</span>' ?>
+                                                <?= escapeHtml(rekovT('Failed')) ?> <?= $job['last_error_at'] ? $ago($job['last_error_at']) : escapeHtml(rekovT('earlier')) ?><?= $failing ? '' : ' <span class="fw-normal">' . escapeHtml(rekovT('- it has run since')) . '</span>' ?>
                                             </div>
                                             <div class="text-break"><?= escapeHtml($job['last_error']) ?></div>
                                         </div>
-                                        <a class="flex-shrink-0 link-danger" href="post.php?clear_cron_error=<?= $job['id'] ?>&amp;csrf_token=<?= $csrf ?>" data-cron-dismiss>Dismiss</a>
+                                        <a class="flex-shrink-0 link-danger" href="post.php?clear_cron_error=<?= $job['id'] ?>&amp;csrf_token=<?= $csrf ?>" data-cron-dismiss><?= escapeHtml(rekovT('Dismiss')) ?></a>
                                     </div>
                                 <?php } ?>
                             </td>
@@ -457,7 +456,7 @@ $status_looks = [
                 </table>
             </div>
             <div class="card-footer small text-body-secondary">
-                <strong><?= escapeHtml(rekovT('Run Now')) ?></strong> doesn't run a job in your browser - cron picks it up within a minute, and this page shows how it went. What each job did is in <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a>.
+                <strong><?= escapeHtml(rekovT('Run Now')) ?></strong> <?= escapeHtml(rekovT('doesn\'t run a task in your browser - the scheduler picks it up within a minute, and this page shows the result. Each task\'s activity is in')) ?> <a href="app_logs.php"><?= escapeHtml(rekovT('App Logs')) ?></a>.
             </div>
         </div>
 
@@ -472,37 +471,37 @@ $status_looks = [
             </div>
             <ul class="list-group list-group-flush small" data-cron-glance>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Cron</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Cron')) ?></span>
                     <span class="<?= $cron_heard && $cron_on ? 'text-success-emphasis' : 'text-danger-emphasis' ?>">
-                        <i class="fas fa-fw fa-<?= $cron_heard && $cron_on ? 'check-circle' : 'times-circle' ?> me-1"></i><?= !$cron_heard ? 'Not running' : ($cron_on ? 'Running' : 'Switched off') ?>
+                        <i class="fas fa-fw fa-<?= $cron_heard && $cron_on ? 'check-circle' : 'times-circle' ?> me-1"></i><?= escapeHtml(rekovT(!$cron_heard ? 'Not running' : ($cron_on ? 'Running' : 'Switched off'))) ?>
                     </span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Last ran</span>
-                    <span class="text-end fw-semibold<?= $cron_heard ? '' : ' text-danger-emphasis' ?>"><?= empty($cron_last_dispatch_at) ? 'Never' : $ago($cron_last_dispatch_at) ?></span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Last ran')) ?></span>
+                    <span class="text-end fw-semibold<?= $cron_heard ? '' : ' text-danger-emphasis' ?>"><?= empty($cron_last_dispatch_at) ? escapeHtml(rekovT('Never')) : $ago($cron_last_dispatch_at) ?></span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
                     <span class="text-body-secondary"><?= escapeHtml(rekovT('Jobs')) ?></span>
-                    <span class="text-end fw-semibold"><?= count($jobs_on) ?> on<?= $jobs_off ? ", $jobs_off off" : '' ?></span>
+                    <span class="text-end fw-semibold"><?= count($jobs_on) ?> <?= escapeHtml(rekovT(count($jobs_on) === 1 ? 'active scheduled task' : 'active scheduled tasks')) ?><?= $jobs_off ? ', ' . $jobs_off . ' ' . escapeHtml(rekovT('disabled')) : '' ?></span>
                 </li>
                 <li class="list-group-item d-flex justify-content-between gap-3">
                     <span class="text-body-secondary"><?= escapeHtml(rekovT('Failed')) ?></span>
-                    <span class="text-end fw-semibold<?= $jobs_failed ? ' text-danger-emphasis' : '' ?>"><?= $jobs_failed ? $job_names($jobs_failed) : 'None' ?></span>
+                    <span class="text-end fw-semibold<?= $jobs_failed ? ' text-danger-emphasis' : '' ?>"><?= $jobs_failed ? $job_names($jobs_failed) : escapeHtml(rekovT('None')) ?></span>
                 </li>
                 <?php if ($next_job) { ?>
                     <li class="list-group-item d-flex justify-content-between gap-3">
                         <span class="text-body-secondary"><?= escapeHtml(rekovT('Next')) ?></span>
                         <span class="text-end">
                             <span class="fw-semibold"><?= escapeHtml($next_job['label']) ?></span>
-                            <span class="d-block text-body-secondary" title="<?= escapeHtml($next_job['next_run']) ?>"><?= $next_job['next_run'] <= date('Y-m-d H:i:s') ? 'within a minute' : escapeHtml(timeAgo($next_job['next_run'])) ?></span>
+                            <span class="d-block text-body-secondary" title="<?= escapeHtml($next_job['next_run']) ?>"><?= $next_job['next_run'] <= date('Y-m-d H:i:s') ? escapeHtml(rekovT('within a minute')) : escapeHtml(timeAgo($next_job['next_run'])) ?></span>
                         </span>
                     </li>
                 <?php } ?>
                 <li class="list-group-item d-flex justify-content-between gap-3">
-                    <span class="text-body-secondary">Times are in</span>
+                    <span class="text-body-secondary"><?= escapeHtml(rekovT('Times are in')) ?></span>
                     <span class="text-end">
                         <a href="settings_localization.php" class="fw-semibold"><?= escapeHtml($session_timezone) ?></a>
-                        <span class="d-block text-body-secondary"><?= date('g:i A') ?> now</span>
+                        <span class="d-block text-body-secondary"><?= date('g:i A') ?> <?= escapeHtml(rekovT('now')) ?></span>
                     </span>
                 </li>
             </ul>
@@ -521,26 +520,26 @@ $status_looks = [
             </div>
             <div class="card-body small">
                 <p class="text-body-secondary">
-                    When a job fails, gets stuck or falls behind, the Cron Watch job emails about it - when it starts, once a day while it lasts, and when it's fixed.
+                    <?= escapeHtml(rekovT('When a task fails, gets stuck or falls behind, Cron Watch sends an email when the problem starts, once a day while it continues, and when it is fixed.')) ?>
                 </p>
                 <?php if (!$watch_on) { ?>
-                    <p class="text-warning-emphasis" data-cron-watch-off><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Cron Watch is off, so no alerts are emailed - turn it on in Jobs.</p>
+                    <p class="text-warning-emphasis" data-cron-watch-off><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Cron Watch is off, so no alerts are sent. Turn it on in Scheduled Tasks.')) ?></p>
                 <?php } elseif (!emailReady()) { ?>
-                    <p class="text-warning-emphasis" data-cron-alerts-no-mail><i class="fas fa-fw fa-exclamation-triangle me-1"></i>No mail server is set up, so no alerts are emailed - <a href="settings_mail.php">Settings &gt; Mail</a>.</p>
+                    <p class="text-warning-emphasis" data-cron-alerts-no-mail><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('No mail server is configured, so alert emails cannot be sent.')) ?> <a href="settings_mail.php"><?= escapeHtml(rekovT('Settings')) ?> &gt; <?= escapeHtml(rekovT('Mail')) ?></a>.</p>
                 <?php } ?>
                 <form action="post.php" method="post" autocomplete="off">
                     <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" role="switch" id="cronAlertEmail" name="cron_alert_email" value="1" <?= intval($alert_settings['config_cron_alert_email'] ?? 1) === 1 ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="cronAlertEmail">Email alerts</label>
+                        <label class="form-check-label" for="cronAlertEmail"><?= escapeHtml(rekovT('Email alerts')) ?></label>
                     </div>
                     <label class="form-label" for="cronAlertTo"><?= escapeHtml(rekovT('Send to')) ?></label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="fas fa-fw fa-envelope"></i></span>
-                        <input type="text" class="form-control" id="cronAlertTo" name="cron_alert_to" maxlength="500" placeholder="Every active admin" value="<?= escapeHtml($alert_to) ?>">
+                        <input type="text" class="form-control" id="cronAlertTo" name="cron_alert_to" maxlength="500" placeholder="<?= escapeHtml(rekovT('Every active admin')) ?>" value="<?= escapeHtml($alert_to) ?>">
                     </div>
                     <div class="form-text">
-                        Email addresses, with commas between. Left empty, they go to every active admin<?= $alert_admins ? ' - ' . escapeHtml(implode(', ', array_keys($alert_admins))) : '' ?>.
+                        <?= escapeHtml(rekovT('Email addresses, with commas between. Left empty, they go to every active admin')) ?><?= $alert_admins ? ' - ' . escapeHtml(implode(', ', array_keys($alert_admins))) : '' ?>.
                     </div>
                     <div class="d-flex flex-wrap gap-2 mt-3">
                         <button type="submit" name="edit_cron_alerts" class="btn btn-sm btn-primary"><i class="fas fa-fw fa-check me-1"></i><?= escapeHtml(rekovT('Save')) ?></button>
@@ -548,21 +547,20 @@ $status_looks = [
                     </div>
                 </form>
                 <hr>
-                <h4 class="h6"><i class="fas fa-fw fa-satellite-dish me-2"></i>Uptime monitor</h4>
+                <h4 class="h6"><i class="fas fa-fw fa-satellite-dish me-2"></i><?= escapeHtml(rekovT('Uptime monitor')) ?></h4>
                 <p class="text-body-secondary">
-                    An email can't say cron has stopped - it's cron that sends it. Point an uptime monitor (Uptime Kuma, UptimeRobot...) at this address every 5 minutes:
-                    it answers <code>OK</code> while all is well, and an error (HTTP 503) when cron isn't running or a job is in trouble. Keep it private - it shows which jobs are failing.
+                    <?= escapeHtml(rekovT('Email alone cannot report that the scheduler stopped, because the scheduler sends the email. Configure an uptime monitor (such as Uptime Kuma or UptimeRobot) to check this address every five minutes: it returns')) ?> <code>OK</code> <?= escapeHtml(rekovT('when everything is healthy, and an error (HTTP 503) when the scheduler is stopped or a task has a problem. Keep this address private; it reveals which tasks are failing.')) ?>
                 </p>
                 <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="fas fa-fw fa-link"></i></span>
-                    <input type="text" class="form-control font-monospace" value="<?= escapeHtml($health_url) ?>" readonly aria-label="Health address" data-cron-health-url>
-                    <button type="button" class="btn btn-light border clipboardjs" title="Copy" data-clipboard-text="<?= escapeHtml($health_url) ?>"><i class="far fa-fw fa-copy"></i></button>
-                    <a class="btn btn-light border text-danger confirm-link" href="post.php?renew_cron_health_key=1&amp;csrf_token=<?= $csrf ?>" title="Make a new address"
-                        data-confirm-title="Make a new health address?" data-confirm-text="The old address stops working - give your uptime monitor the new one." data-confirm-button="Make a new one">
+                    <input type="text" class="form-control font-monospace" value="<?= escapeHtml($health_url) ?>" readonly aria-label="<?= escapeHtml(rekovT('Health address')) ?>" data-cron-health-url>
+                    <button type="button" class="btn btn-light border clipboardjs" title="<?= escapeHtml(rekovT('Copy')) ?>" data-clipboard-text="<?= escapeHtml($health_url) ?>"><i class="far fa-fw fa-copy"></i></button>
+                    <a class="btn btn-light border text-danger confirm-link" href="post.php?renew_cron_health_key=1&amp;csrf_token=<?= $csrf ?>" title="<?= escapeHtml(rekovT('Make a new address')) ?>"
+                        data-confirm-title="<?= escapeHtml(rekovT('Make a new health address?')) ?>" data-confirm-text="<?= escapeHtml(rekovT('The old address stops working - give your uptime monitor the new one.')) ?>" data-confirm-button="<?= escapeHtml(rekovT('Make a new one')) ?>">
                         <i class="fas fa-fw fa-sync-alt"></i>
                     </a>
                 </div>
-                <div class="form-text">Or send the key in an <code>X-Health-Key</code> header to <code>/health.php</code>, which keeps it out of the web server's log.</div>
+                <div class="form-text"><?= escapeHtml(rekovT('You can also send the key in an')) ?> <code>X-Health-Key</code> <?= escapeHtml(rekovT('header to')) ?> <code>/health.php</code>; <?= escapeHtml(rekovT('this keeps it out of the web server log.')) ?></div>
             </div>
         </div>
         <?php } ?>
@@ -571,12 +569,12 @@ $status_looks = [
         <!-- The one crontab line everything on this page runs from -->
         <div class="card mb-3">
             <div class="card-header py-3">
-                <h3 class="card-title"><i class="fas fa-fw fa-terminal me-2"></i>The cron job</h3>
+                <h3 class="card-title"><i class="fas fa-fw fa-terminal me-2"></i><?= escapeHtml(rekovT('Scheduled task command')) ?></h3>
             </div>
             <div class="card-body small">
-                <p class="text-body-secondary">Everything on this page runs from one line in the server's crontab - that of the user that owns ITFlow's files<?= $owner_note ?>:</p>
+                <p class="text-body-secondary"><?= escapeHtml(rekovT('All tasks on this page are launched by one line in the server crontab, under the user who owns ITFlow files')) ?><?= $owner_note ?>:</p>
                 <?= $command_block() ?>
-                <p class="text-body-secondary mb-0">It runs every minute and works out which jobs are due, so changing a job's schedule here never means changing it. On a hosting control panel, it's a cron job that runs every minute.</p>
+                <p class="text-body-secondary mb-0"><?= escapeHtml(rekovT('This command runs every minute and determines which tasks are due. Changing a task schedule here does not require changing this command. In a hosting control panel, configure a scheduled task that runs every minute.')) ?></p>
             </div>
         </div>
         <?php } ?>
@@ -591,7 +589,7 @@ $status_looks = [
                 <p class="text-body-secondary">Stops every job at once, without touching their schedules. It's for a restored backup or a test copy, which would otherwise email your clients and charge their cards. Turning it back on picks up exactly where this leaves off.</p>
                 <a class="btn btn-sm btn-light border text-danger confirm-link" href="post.php?disable_cron=1&amp;csrf_token=<?= $csrf ?>" data-cron-switch="off"
                     data-confirm-title="Turn cron off?" data-confirm-text="No email is sent, no email becomes a ticket, and nothing is invoiced or backed up until it's turned back on." data-confirm-button="Turn it off">
-                    <i class="fas fa-fw fa-power-off me-2"></i>Turn Cron Off
+                    <i class="fas fa-fw fa-power-off me-2"></i><?= escapeHtml(rekovT('Turn Cron Off')) ?>
                 </a>
             </div>
         </div>

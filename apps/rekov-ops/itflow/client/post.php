@@ -35,7 +35,7 @@ if (portalViewingAs() && !isset($_GET['export_statement_pdf']) && !isset($_GET['
  * whoever can write a document; it changes nothing. Answers {html}, or {markdown, kept, dropped}.
  */
 if (isset($_GET['markdown_to_html']) || isset($_GET['html_to_markdown'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     if (!($config_module_enable_itdoc && contactCan('itdoc')) || !documentMarkdownReady()) {
         exit(json_encode(['error' => 'Markdown isn\'t available here.']));
     }
@@ -57,7 +57,7 @@ if (isset($_GET['markdown_to_html']) || isset($_GET['html_to_markdown'])) {
  * when viewing the portal as a contact too.
  */
 if (isset($_GET['kb_suggest'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $kb_rows = kbOn() ? kbFind((string) $_GET['kb_suggest'], kbClientSql($session_client_id), 3) : [];
     echo json_encode(array_map(function ($row) {
         return ['title' => $row['kb_article_title'], 'summary' => kbArticleExcerpt($row, 120), 'url' => 'kb_article.php?id=' . intval($row['kb_article_id'])];
@@ -667,7 +667,7 @@ if (isset($_POST['portal_password_change'])) {
 if (isset($_POST['passkey_create_options'])) {
 
     validateCSRFToken();
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     if (!passkeysOn() || $session_auth_method !== 'local') {
         http_response_code(403);

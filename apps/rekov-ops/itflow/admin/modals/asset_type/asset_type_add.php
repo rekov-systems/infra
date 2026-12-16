@@ -18,7 +18,7 @@ ob_start();
 ?>
 
 <div class="modal-header bg-dark">
-    <h5 class="modal-title"><i class="fas fa-fw fa-layer-group me-2"></i>New Asset Type<?php if ($t_from !== '') { ?> <span class="fw-normal text-white-50 ms-1">from <?= escapeHtml($t_from) ?></span><?php } ?></h5>
+    <h5 class="modal-title"><i class="fas fa-fw fa-layer-group me-2"></i><?= escapeHtml(rekovT('New Asset Type')) ?><?php if ($t_from !== '') { ?> <span class="fw-normal text-white-50 ms-1">from <?= escapeHtml($t_from) ?></span><?php } ?></h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="<?= escapeHtml(rekovT('Close')) ?>"></button>
 </div>
 <form action="post.php" method="post" autocomplete="off">

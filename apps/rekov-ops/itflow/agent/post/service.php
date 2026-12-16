@@ -95,7 +95,7 @@ if (isset($_POST['service_set_notes'])) {
     logAudit("Service", "Edit", "$session_name updated the notes of service " . escapeSql($row['service_name']), $client_id, intval($row['service_id']));
 
     if (!empty($_POST['ajax'])) {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok' => true]);
         exit;
     }

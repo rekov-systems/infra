@@ -40,6 +40,111 @@ function contractSignaturePostRound($id) {
     return $round;
 }
 
+if (isset($_POST['send_contract_amendment'])) {
+    validateCSRFToken();
+    enforceUserPermission('module_sales', 2);
+    $row = contractPostRow($_POST['contract_id'] ?? 0);
+    $contract_id = intval($row['contract_id']);
+    $client_id = intval($row['contract_client_id']);
+    if (!contractSignaturesReady() || $row['contract_status'] !== 'Active'
+        || !empty(getFieldById('clients', $client_id, 'client_archived_at'))) {
+        flashAlert('El contrato debe estar vigente y la firma electrónica habilitada para enviar un otrosí.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+    }
+    $title = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($_POST['amendment_title'] ?? '')))), 0, 255);
+    $frequency = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($_POST['price_frequency'] ?? '')))), 0, 80);
+    $previous_scope = trim(strip_tags((string) ($_POST['previous_scope'] ?? '')));
+    $new_scope = trim(strip_tags((string) ($_POST['new_scope'] ?? '')));
+    $reason = trim(strip_tags((string) ($_POST['reason'] ?? '')));
+    $effective_date = (string) ($_POST['effective_date'] ?? '');
+    $valid_date = DateTime::createFromFormat('!Y-m-d', $effective_date);
+    $price = [];
+    foreach (['previous_price', 'new_price'] as $field) {
+        $raw = str_replace(',', '.', trim((string) ($_POST[$field] ?? '')));
+        if ($raw === '' || !is_numeric($raw) || !is_finite((float) $raw) || (float) $raw < 0 || (float) $raw > 9999999999999.99) {
+            flashAlert('Ingresa valores monetarios válidos y no negativos.', 'error');
+            redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+        }
+        $price[$field] = number_format((float) $raw, 2, '.', '');
+    }
+    if ($title === '' || $frequency === '' || $previous_scope === '' || $new_scope === '' || mb_strlen($previous_scope) > 12000 || mb_strlen($new_scope) > 12000 || mb_strlen($reason) > 12000
+        || !$valid_date || $valid_date->format('Y-m-d') !== $effective_date
+        || (!empty($row['contract_start_date']) && $effective_date < $row['contract_start_date'])) {
+        flashAlert('Completa el título, los dos alcances, la periodicidad del precio y una fecha válida desde el inicio del contrato.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+    }
+
+    $recurring_item_id = intval($_POST['recurring_item_id'] ?? 0);
+    $recurring_invoice_id = intval($row['contract_recurring_invoice_id'] ?? 0);
+    $recurring_item_name = '';
+    if ($recurring_item_id > 0) {
+        $recurring = $recurring_invoice_id ? billingRow('recurring', $recurring_invoice_id, false) : null;
+        $line = null;
+        foreach ($recurring ? billingItems('recurring', $recurring_invoice_id) : [] as $candidate) {
+            if (intval($candidate['item_id']) === $recurring_item_id) { $line = $candidate; break; }
+        }
+        if (!$recurring || intval($recurring['recurring_invoice_client_id']) !== $client_id || !$line
+            || strtoupper((string) ($recurring['recurring_invoice_currency_code'] ?? '')) !== strtoupper((string) ($row['client_currency_code'] ?? $session_company_currency))
+            || !contractAmendmentFrequencyMatchesRecurring($frequency, $recurring['recurring_invoice_frequency'] ?? '')
+            || abs((float) $line['item_price'] - (float) $price['previous_price']) >= 0.005) {
+            flashAlert('La línea recurrente debe corresponder al contrato y coincidir con moneda, periodicidad y precio actual. Actualiza los datos y vuelve a crear el otrosí.', 'error');
+            redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+        }
+        $recurring_item_name = (string) $line['item_name'];
+        $pending = mysqli_query($mysqli, "SELECT contract_amendment_id FROM contract_amendments WHERE contract_amendment_recurring_item_id = $recurring_item_id AND contract_amendment_status NOT IN ('withdrawn', 'declined') AND contract_amendment_billing_applied_at IS NULL LIMIT 1");
+        if ($pending && mysqli_num_rows($pending)) {
+            flashAlert('Ya hay un otrosí pendiente para cambiar el precio de esa línea recurrente.', 'error');
+            redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+        }
+    }
+
+    $contact_id = intval($_POST['contact_id'] ?? 0);
+    if ($contact_id > 0) {
+        $contact = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT contact_name, contact_email FROM contacts WHERE contact_id = $contact_id AND contact_client_id = $client_id AND contact_archived_at IS NULL LIMIT 1"));
+        $to_name = trim((string) ($contact['contact_name'] ?? ''));
+        $to_email = trim((string) ($contact['contact_email'] ?? ''));
+    } else {
+        $to_name = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($_POST['to_name'] ?? '')))), 0, 200);
+        $to_email = trim((string) ($_POST['to_email'] ?? ''));
+    }
+    if ($to_name === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL) || strlen($to_email) > 255) {
+        flashAlert('Selecciona un contacto con correo o escribe el nombre y correo de quien firmará por el cliente.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+    }
+    $amendment_number = intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COALESCE(MAX(contract_amendment_number), 0) + 1 FROM contract_amendments WHERE contract_amendment_contract_id = $contract_id"))[0] ?? 1);
+    $fields = ['title' => $title, 'effective_date' => $effective_date, 'price_frequency' => $frequency,
+        'previous_price' => $price['previous_price'], 'new_price' => $price['new_price'], 'previous_scope' => $previous_scope,
+        'new_scope' => $new_scope, 'reason' => $reason, 'recurring_item_name' => $recurring_item_name, 'recurring_item_id' => $recurring_item_id];
+    $snapshot = contractAmendmentDocument($row, $fields, $amendment_number);
+    $quote = static fn($value) => "'" . mysqli_real_escape_string($mysqli, (string) $value) . "'";
+    mysqli_query($mysqli, "INSERT INTO contract_amendments SET contract_amendment_contract_id = $contract_id,
+        contract_amendment_number = $amendment_number, contract_amendment_title = " . $quote($title) . ",
+        contract_amendment_status = 'sent', contract_amendment_effective_date = " . $quote($effective_date) . ",
+        contract_amendment_currency_code = " . $quote($row['client_currency_code'] ?? $session_company_currency) . ",
+        contract_amendment_price_frequency = " . $quote($frequency) . ", contract_amendment_previous_price = '{$price['previous_price']}',
+        contract_amendment_new_price = '{$price['new_price']}', contract_amendment_recurring_item_id = " . ($recurring_item_id > 0 ? $recurring_item_id : 'NULL') . ",
+        contract_amendment_recurring_item_name = " . ($recurring_item_id > 0 ? $quote($recurring_item_name) : 'NULL') . ", contract_amendment_previous_scope = " . $quote($previous_scope) . ",
+        contract_amendment_new_scope = " . $quote($new_scope) . ", contract_amendment_reason = " . ($reason !== '' ? $quote($reason) : 'NULL') . ",
+        contract_amendment_snapshot = " . $quote($snapshot) . ", contract_amendment_snapshot_hash = '" . hash('sha256', $snapshot) . "',
+        contract_amendment_sent_at = NOW(), contract_amendment_sent_by = " . intval($session_user_id));
+    $amendment_id = intval(mysqli_insert_id($mysqli));
+    if (!$amendment_id || !empty($mysqli->error)) {
+        logApp('Contract amendment', 'error', 'Could not create an amendment snapshot: ' . $mysqli->error);
+        flashAlert('No se pudo guardar el otrosí. Comprueba que la migración de base de datos esté aplicada.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+    }
+    $note = 'Te enviamos el Otrosí ' . $amendment_number . ' del contrato ' . $row['contract_name'] . '. Revisa el alcance, el precio y la fecha de vigencia antes de firmar.';
+    [$round_id, $queued] = contractSignatureSend($row, $to_name, $to_email, $contact_id, $note, $session_user_id, $snapshot, $amendment_id);
+    if (!$round_id) {
+        mysqli_query($mysqli, "UPDATE contract_amendments SET contract_amendment_status = 'withdrawn' WHERE contract_amendment_id = $amendment_id");
+        flashAlert('El otrosí quedó registrado, pero no se pudo crear su solicitud de firma. Revisa el registro de errores.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+    }
+    logAudit('Contract', 'Amendment', "$session_name sent amendment $amendment_number for " . escapeSql($row['contract_name']) . " to " . escapeSql("$to_name <$to_email>"), $client_id, $contract_id);
+    flashAlert($queued ? 'El otrosí fue enviado para firma. El contrato original no se modificó.' : 'El otrosí quedó listo para firma, pero no se pudo enviar el correo. Abre el documento y comparte el enlace de firma.', $queued ? 'success' : 'warning');
+    redirect("contract.php?client_id=$client_id&contract_id=$contract_id#contract-amendments");
+}
+
 if (isset($_POST['add_contract']) || isset($_POST['edit_contract'])) {
 
     validateCSRFToken();

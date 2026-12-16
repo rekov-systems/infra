@@ -1074,22 +1074,22 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
 
                     <div class="mb-2 text-center">
                         <button type="submit" class="btn btn-dark w-100 mb-2" name="role_choice" value="agent">
-                            Log in as Agent
+                            <?= escapeHtml(rekovT('Log in as Agent')) ?>
                         </button>
                         <button type="submit" class="btn btn-light w-100" name="role_choice" value="client">
-                            Log in as Client
+                            <?= escapeHtml(rekovT('Log in as Client')) ?>
                         </button>
                     </div>
                 <?php endif; ?>
 
                 <?php if ($show_mfa_form): ?>
                     <!-- STEP 3: MFA only - the code goes in six boxes and signs in on the last digit, so Remember comes first -->
-                    <p class="small text-body-secondary mb-2">Enter the 6-digit code from your authenticator app.</p>
+                    <p class="small text-body-secondary mb-2"><?= escapeHtml(rekovT('Enter the 6-digit code from your authenticator app.')) ?></p>
 
                     <div class="mb-3">
                         <div class="form-check">
                             <input type="checkbox" class="form-check-input" id="remember_me" name="remember_me">
-                            <label class="form-check-label" for="remember_me">Remember this browser for <?= $config_login_remember_me_expire ?> day<?= $config_login_remember_me_expire === 1 ? '' : 's' ?></label>
+                            <label class="form-check-label" for="remember_me"><?= escapeHtml(rekovT(sprintf($config_login_remember_me_expire === 1 ? 'Remember this browser for %d day' : 'Remember this browser for %d days', $config_login_remember_me_expire))) ?></label>
                         </div>
                     </div>
 
@@ -1098,7 +1098,7 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
                     <input type="hidden" name="pending_mfa_token"
                            value="<?= htmlspecialchars($_SESSION['pending_mfa_login']['token'] ?? '', ENT_QUOTES) ?>">
 
-                    <button type="submit" class="btn btn-dark w-100 mb-3" name="mfa_login">Verify & Sign In</button>
+                    <button type="submit" class="btn btn-dark w-100 mb-3" name="mfa_login"><?= escapeHtml(rekovT('Verify & Sign In')) ?></button>
                 <?php endif; ?>
 
             </form>
@@ -1109,7 +1109,7 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
                 <!-- Signing in through an identity provider (login_provider.php) -->
                 <div data-login-providers>
                     <div class="d-flex align-items-center gap-2 mb-3 small text-body-secondary">
-                        <hr class="flex-grow-1 my-0"><span>or</span><hr class="flex-grow-1 my-0">
+                        <hr class="flex-grow-1 my-0"><span><?= escapeHtml(rekovT('or')) ?></span><hr class="flex-grow-1 my-0">
                     </div>
                     <?php foreach ($login_providers as $login_provider) {
                         $login_provider_kind = identityProviderKind($login_provider);
@@ -1125,11 +1125,11 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
                 <!-- Sign in with a passkey (js/passkey.js, login_passkey.php) - shown once the browser is known to do passkeys -->
                 <div data-passkey-sign-in data-endpoint="login_passkey.php" hidden>
                     <div class="d-flex align-items-center gap-2 mb-3 small text-body-secondary">
-                        <hr class="flex-grow-1 my-0"><span>or</span><hr class="flex-grow-1 my-0">
+                        <hr class="flex-grow-1 my-0"><span><?= escapeHtml(rekovT('or')) ?></span><hr class="flex-grow-1 my-0">
                     </div>
                     <div data-passkey-message></div>
                     <button type="button" class="btn btn-outline-primary w-100 mb-3" data-passkey-button>
-                        <i class="fas fa-fingerprint me-2"></i>Sign in with a passkey
+                        <i class="fas fa-fingerprint me-2"></i><?= escapeHtml(rekovT('Sign in with a passkey')) ?>
                     </button>
                     <form method="post" data-passkey-form>
                         <input type="hidden" name="passkey_login" value="1">
@@ -1142,11 +1142,11 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
                 <hr>
                 <div class="d-flex flex-wrap justify-content-between gap-2">
                     <?php if (!empty($config_smtp_provider)) { ?>
-                        <a href="client/login_reset.php">Forgot password?</a>
+                        <a href="client/login_reset.php"><?= escapeHtml(rekovT('Forgot password?')) ?></a>
                     <?php } ?>
                     <?php if (portalSignupOpen()) { ?>
                         <!-- People at a client that lets them can make their own portal account (functions/portal_invite.php) -->
-                        <a href="client/signup.php" data-login-signup><i class="fas fa-user-plus me-1"></i>Create an account</a>
+                        <a href="client/signup.php" data-login-signup><i class="fas fa-user-plus me-1"></i><?= escapeHtml(rekovT('Create an account')) ?></a>
                     <?php } ?>
                 </div>
             <?php } ?>
@@ -1154,7 +1154,7 @@ $show_login_form = (!$show_role_choice && !$show_mfa_form);
             <?php if (kbPublicOn()) { ?>
                 <!-- The public help center - the Knowledge Base articles anyone can read (functions/kb.php) -->
                 <div class="text-center mt-3">
-                    <a href="guest/kb.php"><i class="fas fa-book me-1"></i>Help center</a>
+                    <a href="guest/kb.php"><i class="fas fa-book me-1"></i><?= escapeHtml(rekovT('Help center')) ?></a>
                 </div>
             <?php } ?>
 
@@ -1173,6 +1173,7 @@ if (!$config_whitelabel_enabled) {
 <script src="<?= staticFileUrl('/libs/adminlte/js/adminlte.min.js') ?>"></script>
 <script src="<?= staticFileUrl('/js/login_prevent_resubmit.js') ?>"></script>
 <script src="<?= staticFileUrl('/js/otp_input.js') ?>"></script>
+<script src="<?= staticFileUrl('/js/rekov_i18n.js') ?>"></script>
 <?php if ($show_login_form && $config_login_passkeys === 1) { ?>
     <script src="<?= staticFileUrl('/js/passkey.js') ?>"></script>
 <?php } ?>

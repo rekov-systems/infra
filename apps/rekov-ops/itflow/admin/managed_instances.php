@@ -78,7 +78,7 @@ $csrf = $_SESSION['csrf_token'];
                 <button type="button" class="btn btn-outline-light ajax-modal me-1" data-modal-url="modals/managed_instance/managed_instance_tickets.php"
                     title="<?= $ticket_level === '' ? 'Problems open no tickets' : escapeHtml(managerTicketLevels()[$ticket_level]) . ' open tickets' ?>"><i class="fas fa-fw fa-ticket-alt"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Problem Tickets')) ?><?= $ticket_level === '' ? ' - Off' : '' ?></span></button>
             <?php } ?>
-            <button type="button" class="btn btn-primary ajax-modal" data-modal-url="modals/managed_instance/managed_instance_form.php"><i class="fas fa-plus me-2"></i>New Instance</button>
+            <button type="button" class="btn btn-primary ajax-modal" data-modal-url="modals/managed_instance/managed_instance_form.php"><i class="fas fa-plus me-2"></i><?= escapeHtml(rekovT('New Instance')) ?></button>
         </div>
     </div>
     <div class="card-header py-3">
@@ -208,7 +208,7 @@ $csrf = $_SESSION['csrf_token'];
                                     <div class="text-body-secondary"><?= $agents_30d ?><?= !empty($agents['active']) ? ' of ' . intval($agents['active']) : '' ?> agent<?= $agents_30d === 1 && empty($agents['active']) ? '' : 's' ?> signed in</div>
                                 <?php } ?>
                                 <?php if ($signed_in) { ?><div class="text-body-secondary" title="<?= date('M j, Y g:i A', $signed_in) ?>">Last sign-in <?= escapeHtml(timeAgo(date('Y-m-d H:i:s', $signed_in))) ?></div><?php } ?>
-                                <?php if ($usage['api_calls']) { ?><div class="text-body-secondary"><?= number_format($usage['api_calls']) ?> API calls</div><?php } ?>
+                                <?php if ($usage['api_calls']) { ?><div class="text-body-secondary"><?= number_format($usage['api_calls']) ?> <?= escapeHtml(rekovT('API calls')) ?></div><?php } ?>
                             <?php } ?>
                         </td>
                     <?php } ?>

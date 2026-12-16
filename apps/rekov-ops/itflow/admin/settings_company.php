@@ -12,7 +12,7 @@
 
 require_once "includes/inc_all_admin.php";
 
-$company = settingsCurrent(['company_name', 'company_tax_id', 'company_address', 'company_city', 'company_state', 'company_zip', 'company_country',
+$company = settingsCurrent(['company_name', 'company_legal_name', 'company_trade_name', 'company_judicial_address', 'company_tax_id', 'company_tax_id_check_digit', 'company_address', 'company_city', 'company_state', 'company_zip', 'company_country',
     'company_phone_country_code', 'company_phone', 'company_email', 'company_website', 'company_logo'], 'companies');
 $localization = settingsLocalizationArrays();
 
@@ -46,8 +46,17 @@ echo settingsPageStart('company');
 
             <?= settingsSectionStart('company', 'Your company', 'As it is named on invoices, quotes and the emails ITFlow sends.') ?>
                 <?= settingsInput('company_name', $company['company_name'], ['icon' => 'fa-building', 'required' => true, 'maxlength' => 200, 'placeholder' => 'Company name', 'autocomplete' => 'organization']) ?>
+                <?= settingsInput('company_legal_name', $company['company_legal_name'], ['label' => 'Registered legal name', 'icon' => 'fa-file-signature', 'maxlength' => 255, 'placeholder' => 'Registered legal name', 'autocomplete' => 'organization', 'help' => 'Use the exact legal name from the certificate of existence. Leave blank until confirmed.']) ?>
+                <?= settingsInput('company_trade_name', $company['company_trade_name'], ['label' => 'Trade name (if different)', 'icon' => 'fa-store', 'maxlength' => 255, 'placeholder' => 'Trade name (if different)']) ?>
                 <?= settingsInput('company_tax_id', $company['company_tax_id'], ['icon' => 'fa-balance-scale', 'maxlength' => 200, 'placeholder' => 'Tax ID',
                     'help' => 'Shown on invoices when Invoices and Billing says so.']) ?>
+                <?php if (($company['company_country'] ?? '') === 'Colombia') { ?>
+                    <?= settingsInput('company_tax_id_check_digit', $company['company_tax_id_check_digit'], ['icon' => 'fa-calculator', 'maxlength' => 1, 'placeholder' => 'NIT check digit', 'inputmode' => 'numeric', 'help' => 'Optional. Copy the verification digit from the RUT; Rekov Ops does not calculate it.']) ?>
+                <?php } ?>
+            <?= settingsSectionEnd() ?>
+
+            <?= settingsSectionStart('judicial', 'Judicial notice address', 'Dirección física designada por Rekov para notificaciones judiciales. Se muestra separada del domicilio operativo en las ofertas comerciales públicas.') ?>
+                <?= settingsInput('company_judicial_address', $company['company_judicial_address'], ['label' => 'Address for judicial notices', 'icon' => 'fa-landmark', 'maxlength' => 500, 'placeholder' => 'Address for judicial notices', 'autocomplete' => 'street-address']) ?>
             <?= settingsSectionEnd() ?>
 
             <?= settingsSectionStart('address', 'Address', 'Where your company is - on invoices, and the country phone numbers start from.') ?>

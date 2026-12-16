@@ -20,7 +20,7 @@
                             <p>
                                 <?= rekovT('Get Started') ?>
                                 <?php if (!$nav_getting_started['finished']) { ?>
-                                    <span class="right badge rounded-pill text-light" title="Steps done or skipped"><?= number_format(intval($nav_getting_started['done'])) ?>/<?= $nav_getting_started['total'] ?></span>
+                                    <span class="right badge rounded-pill text-light" title="<?= escapeHtml(rekovT('Steps done or skipped')) ?>"><?= number_format(intval($nav_getting_started['done'])) ?>/<?= $nav_getting_started['total'] ?></span>
                                 <?php } ?>
                             </p>
                         </a>
@@ -137,12 +137,6 @@
                             <p><?= rekovT('Payment Providers') ?></p>
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a href="/admin/jcflow.php" class="nav-link <?= (basename($_SERVER['PHP_SELF']) == 'jcflow.php' ? 'active' : '') ?>">
-                            <i class="nav-icon fas fa-file-invoice-dollar"></i>
-                            <p><?= escapeHtml(rekovT('JCFlow DIAN')) ?></p>
-                        </a>
-                    </li>
                 <?php } ?>
                 <li class="nav-item">
                     <a href="/admin/ai_providers.php"
@@ -203,7 +197,7 @@
                                 <?= escapeHtml(rekovT('Managed Instances')) ?>
                                 <?php $nav_managed_offline = managedOfflineCount(); ?>
                                 <?php if ($nav_managed_offline) { ?>
-                                    <span class="right badge rounded-pill text-bg-danger" title="Not checking in" data-nav-managed-offline><?= number_format(intval($nav_managed_offline)) ?></span>
+                                    <span class="right badge rounded-pill text-bg-danger" title="<?= escapeHtml(rekovT('Not checking in')) ?>" data-nav-managed-offline><?= number_format(intval($nav_managed_offline)) ?></span>
                                 <?php } ?>
                             </p>
                         </a>
@@ -223,7 +217,7 @@
                 <li class="nav-item">
                     <a href="/admin/cron.php" class="nav-link <?= (basename($_SERVER['PHP_SELF']) == 'cron.php' ? 'active' : '') ?>">
                         <i class="nav-icon fas fa-clock"></i>
-                        <p>Cron</p>
+                        <p><?= escapeHtml(rekovT('Cron')) ?></p>
                     </a>
                 </li>
                 <li class="nav-item">
@@ -233,7 +227,7 @@
                             <?= escapeHtml(rekovT('Mail Queue')) ?>
                             <?php $nav_mail_failed = mailQueueSummary()['failed_week']; ?>
                             <?php if ($nav_mail_failed) { ?>
-                                <span class="right badge rounded-pill text-bg-danger" title="Failed to send in the last week" data-nav-mail-failed><?= number_format(intval($nav_mail_failed)) ?></span>
+                                <span class="right badge rounded-pill text-bg-danger" title="<?= escapeHtml(rekovT('Failed to send in the last week')) ?>" data-nav-mail-failed><?= number_format(intval($nav_mail_failed)) ?></span>
                             <?php } ?>
                         </p>
                     </a>
@@ -279,7 +273,7 @@
                 <li class="nav-item mt-2 <?= $settings_nav_open ? 'menu-open' : '' ?>">
                     <a href="#" class="nav-link">
                         <p>
-                            SETTINGS
+                            <?= escapeHtml(rekovT('SETTINGS')) ?>
                             <i class="right fas fa-angle-left"></i>
                         </p>
                     </a>

@@ -95,3 +95,30 @@ async def test_code_attempt_limit_and_replay(tmp_path, monkeypatch):
             verification.confirm_email_code(config, "owner@example.test", sent["code"])
     finally:
         current_identity.set(None)
+
+
+@pytest.mark.asyncio
+async def test_email_code_requests_are_limited_per_conversation_across_addresses(tmp_path, monkeypatch):
+    sent = []
+
+    async def fake_send(config, identity, email, code):
+        sent.append(email)
+
+    monkeypatch.setattr(verification, "_send_code", fake_send)
+
+    class AnyKnownContact(FakeITFlow):
+        async def read(self, module, params):
+            email = params["contact_email"]
+            return {"success": "True", "data": [{
+                "contact_id": len(sent) + 11, "contact_client_id": 41,
+                "contact_email": email, "contact_email_alt": "",
+            }]}
+
+    config = make_config(tmp_path)
+    current_identity.set(ConversationIdentity("rekov-org", "web", "guest", "one-session"))
+    try:
+        for email in ("one@example.test", "two@example.test", "three@example.test", "four@example.test"):
+            assert await verification.request_email_code(config, AnyKnownContact(), email) == verification.REQUESTED_RESPONSE
+        assert sent == ["one@example.test", "two@example.test", "three@example.test"]
+    finally:
+        current_identity.set(None)

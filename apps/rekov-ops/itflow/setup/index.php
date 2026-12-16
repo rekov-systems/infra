@@ -56,7 +56,7 @@ function setupFlash($message, $type = 'success') {
  */
 function setupGo($location) {
     if (($_SERVER['HTTP_X_SETUP_UPLOAD'] ?? '') === '1') {
-        header('Content-Type: application/json');
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['location' => $location]);
     } else {
         header("Location: $location");

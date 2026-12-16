@@ -152,8 +152,7 @@ function projectMilestones($project_id) {
     if (!$project_id || !projectMilestonesReady()) return [];
     $rows = [];
     $sql = mysqli_query($mysqli, "SELECT m.*, u.user_name AS approved_by_name,
-            i.invoice_id, i.invoice_prefix, i.invoice_number, i.invoice_status, i.invoice_jcflow_status,
-            i.invoice_jcflow_prefix, i.invoice_jcflow_number, i.invoice_jcflow_fiscal_id
+            i.invoice_id, i.invoice_prefix, i.invoice_number, i.invoice_status
         FROM project_milestones m
         LEFT JOIN users u ON u.user_id = m.milestone_approved_by
         LEFT JOIN invoices i ON i.invoice_project_milestone_id = m.milestone_id
@@ -264,7 +263,7 @@ function projectMilestoneApprove($milestone_id, $project_id, $approved_by, $note
     return false;
 }
 
-/** Create one internal invoice draft for an approved milestone. JCFlow issuance remains a separate, explicit action. */
+/** Create one internal invoice draft for an approved milestone. fiscal issuance is handled outside Rekov Ops. */
 function projectMilestoneCreateInvoiceDraft($milestone_id, $project_id, $by, &$error = '', &$created = false) {
     global $mysqli, $config_invoice_prefix, $session_company_currency;
     $error = '';

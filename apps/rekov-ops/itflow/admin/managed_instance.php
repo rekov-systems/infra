@@ -202,7 +202,7 @@ if ($error_count > 0) {
                                     <button class="btn btn-light" type="button" data-bs-toggle="dropdown" title="<?= escapeHtml(rekovT('More actions')) ?>"><i class="fas fa-fw fa-ellipsis-v"></i></button>
                                     <div class="dropdown-menu dropdown-menu-end">
                                         <?php if ($can_act) { ?>
-                                            <a class="dropdown-item" href="post.php?managed_command=check_updates&id=<?= $instance_id ?>&csrf_token=<?= $csrf ?>" title="It checks at its next check-in, and the answer comes with the one after"><i class="fas fa-fw fa-sync-alt text-secondary me-2"></i>Check for Updates</a>
+                                            <a class="dropdown-item" href="post.php?managed_command=check_updates&id=<?= $instance_id ?>&csrf_token=<?= $csrf ?>" title="It checks at its next check-in, and the answer comes with the one after"><i class="fas fa-fw fa-sync-alt text-secondary me-2"></i><?= escapeHtml(rekovT('Check for Updates')) ?></a>
                                             <div class="dropdown-divider"></div>
                                         <?php } ?>
                                         <?php foreach (MANAGED_MODES as $mode_key => $mode_label) {
@@ -339,7 +339,7 @@ if ($error_count > 0) {
                                 <th class="ps-3"><?= escapeHtml(rekovT('Agent')) ?></th>
                                 <th><?= escapeHtml(rekovT('Role')) ?></th>
                                 <th class="text-center"><?= escapeHtml(rekovT('MFA')) ?></th>
-                                <th class="d-none d-md-table-cell">Last signed in</th>
+                                <th class="d-none d-md-table-cell"><?= escapeHtml(rekovT('Last signed in')) ?></th>
                             </tr>
                             </thead>
                             <tbody>
@@ -352,7 +352,7 @@ if ($error_count > 0) {
                                     <td class="ps-3">
                                         <div class="fw-semibold"><?= escapeHtml((string) ($agent['name'] ?? '')) ?>
                                             <?php if ($invited) { ?><span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle fw-normal ms-1"><?= escapeHtml(rekovT('Invited')) ?></span><?php } ?>
-                                            <?php if (!empty($agent['service'])) { ?><span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal ms-1">API account</span><?php } ?>
+                                            <?php if (!empty($agent['service'])) { ?><span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-normal ms-1"><?= escapeHtml(rekovT('API account')) ?></span><?php } ?>
                                         </div>
                                         <div class="text-body-secondary text-break"><?= escapeHtml((string) ($agent['email'] ?? '')) ?></div>
                                     </td>
@@ -361,9 +361,9 @@ if ($error_count > 0) {
                                         <?php if ($invited) { ?>
                                             <span class="text-body-secondary">-</span>
                                         <?php } elseif (!empty($agent['mfa'])) { ?>
-                                            <i class="fas fa-fw fa-lock text-success" title="Signs in with MFA"></i>
+                                            <i class="fas fa-fw fa-lock text-success" title="<?= escapeHtml(rekovT('Signs in with MFA')) ?>"></i>
                                         <?php } else { ?>
-                                            <i class="fas fa-fw fa-unlock text-warning" title="No MFA"></i>
+                                            <i class="fas fa-fw fa-unlock text-warning" title="<?= escapeHtml(rekovT('No MFA')) ?>"></i>
                                         <?php } ?>
                                     </td>
                                     <td class="d-none d-md-table-cell text-nowrap">
@@ -642,10 +642,10 @@ if ($error_count > 0) {
                     <table class="table table-sm align-middle mb-0 small" data-managed-commands>
                         <thead class="table-light">
                         <tr>
-                            <th class="ps-3">Request</th>
+                            <th class="ps-3"><?= escapeHtml(rekovT('Request')) ?></th>
                             <th><?= escapeHtml(rekovT('Status')) ?></th>
-                            <th class="d-none d-md-table-cell">Asked</th>
-                            <th class="d-none d-md-table-cell">Result</th>
+                            <th class="d-none d-md-table-cell"><?= escapeHtml(rekovT('Asked')) ?></th>
+                            <th class="d-none d-md-table-cell"><?= escapeHtml(rekovT('Result')) ?></th>
                         </tr>
                         </thead>
                         <tbody>

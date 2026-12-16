@@ -61,7 +61,7 @@ if (isset($_POST['add_vendor'])) {
         flashAlert(escapeHtml($fiscal_error), 'error');
         redirect();
     }
-    $fiscal_values = ['tax_id_number', 'dian_document_type', 'tax_address', 'dian_municipality_code', 'dian_regime_code', 'invoice_obligation_basis'];
+    $fiscal_values = ['tax_id_number', 'tax_id_type', 'tax_id_jurisdiction', 'dian_document_type', 'tax_address', 'dian_municipality_code', 'dian_regime_code', 'economic_activity_ciiu', 'invoice_obligation_basis'];
     $fiscal_submitted = (string) ($_POST['invoice_obligation'] ?? 'unknown') !== 'unknown';
     foreach ($fiscal_values as $field) $fiscal_submitted = $fiscal_submitted || trim((string) ($_POST[$field] ?? '')) !== '';
     if ($fiscal_submitted) {

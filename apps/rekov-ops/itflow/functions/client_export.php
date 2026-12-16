@@ -468,6 +468,7 @@ function clientExportRows($dataset, $client_id, $options) {
                     'net_terms' => $terms ? $terms['net_terms'][0] : '',
                     'terms_from' => $terms ? (($terms['rate']['contract_name'] ?: ($terms['net_terms'][1] ?: $terms['after_hours'][1])) ?: 'The defaults') : '',
                     'currency' => $billing ? $row['client_currency_code'] : '', 'tax_id' => $billing ? $row['client_tax_id_number'] : '',
+                    'tax_id_type' => $billing ? ($row['client_tax_id_type'] ?? '') : '', 'tax_id_jurisdiction' => $billing ? ($row['client_tax_id_jurisdiction'] ?? '') : '',
                     'notes' => $row['client_notes'], 'created' => clientExportDate($row['client_created_at']), 'archived' => clientExportDate($row['client_archived_at']),
                 ];
             }
@@ -534,7 +535,9 @@ function clientExportRows($dataset, $client_id, $options) {
             $tags = clientExportTags('vendor_tags', 'vendor_id', array_column($list, 'vendor_id'));
             foreach ($list as $row) {
                 $id = intval($row['vendor_id']);
-                $rows[] = ['id' => $id, 'name' => $row['vendor_name'], 'description' => $row['vendor_description'], 'account_number' => $row['vendor_account_number'],
+                $rows[] = ['id' => $id, 'name' => $row['vendor_name'], 'legal_name' => $row['vendor_legal_name'], 'trade_name' => $row['vendor_trade_name'],
+                    'address' => $row['vendor_address'], 'city' => $row['vendor_city'], 'state' => $row['vendor_state'], 'postal_code' => $row['vendor_zip'], 'country' => $row['vendor_country'],
+                    'description' => $row['vendor_description'], 'account_number' => $row['vendor_account_number'],
                     'code' => $row['vendor_code'], 'phone' => clientExportPhone($row['vendor_phone'], $row['vendor_phone_country_code'], $row['vendor_extension']),
                     'email' => $row['vendor_email'], 'website' => $row['vendor_website'], 'status_page' => $row['vendor_status_page'], 'portal' => $row['vendor_portal'], 'hours' => $row['vendor_hours'], 'sla' => $row['vendor_sla'],
                     'contact_name' => $row['vendor_contact_name'], 'contact_phone' => clientExportPhone($row['vendor_contact_phone'], $row['vendor_contact_phone_country_code']),

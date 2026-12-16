@@ -106,7 +106,7 @@ $csrf = $_SESSION['csrf_token'];
     <div class="row g-0">
         <!-- Kinds -->
         <div class="col-md-4 col-lg-3 border-end">
-            <nav class="nav nav-pills flex-nowrap flex-md-column overflow-auto p-2 gap-1 itflow-category-kinds itflow-tabs-foldable" aria-label="Kinds of category">
+            <nav class="nav nav-pills flex-nowrap flex-md-column overflow-auto p-2 gap-1 itflow-category-kinds itflow-tabs-foldable" aria-label="<?= escapeHtml(rekovT('Kinds of category')) ?>">
                 <?php foreach ($kinds as $kind_key => $kind_config) { ?>
                     <a class="nav-link d-flex align-items-center gap-2 text-nowrap<?= $kind_key === $kind ? ' active' : '' ?>" href="categories.php?category=<?= urlencode($kind_key) ?>" title="<?= escapeHtml($kind_config['about']) ?>"<?= $kind_key === $kind ? ' aria-current="page"' : '' ?>>
                         <i class="fas fa-fw <?= $kind_config['icon'] ?>"></i><span class="text-truncate"><?= escapeHtml($kind_config['label']) ?></span>
@@ -181,7 +181,7 @@ $csrf = $_SESSION['csrf_token'];
                             <?php if ($can_reorder) { ?><th style="width: 1%"><span class="visually-hidden"><?= escapeHtml(rekovT('Order')) ?></span></th><?php } ?>
                             <th>
                                 <?= $sort_link('category_name', escapeHtml(ucfirst($config['one']))) ?>
-                                <?php if ($config['ordered']) { ?><span class="fw-normal text-body-secondary small ms-2" title="The order they are offered in"><?= $sort_link('category_order', 'in order') ?></span><?php } ?>
+                                <?php if ($config['ordered']) { ?><span class="fw-normal text-body-secondary small ms-2" title="<?= escapeHtml(rekovT('The order they are offered in')) ?>"><?= $sort_link('category_order', 'in order') ?></span><?php } ?>
                             </th>
                             <th class="d-none d-sm-table-cell"><?= $sort_link('used', 'Used on') ?></th>
                             <th></th>
@@ -269,7 +269,7 @@ $csrf = $_SESSION['csrf_token'];
             </form>
 
             <?php if ($can_reorder) { ?>
-                <div class="small text-body-secondary px-3 py-2 border-top"><i class="fas fa-fw fa-grip-vertical me-1"></i>Drag them into the order they're offered in.</div>
+                <div class="small text-body-secondary px-3 py-2 border-top"><i class="fas fa-fw fa-grip-vertical me-1"></i><?= escapeHtml(rekovT('Drag them into the order they\'re offered in.')) ?></div>
             <?php } elseif ($config['ordered'] && $sort === 'category_order' && !$show_archived && $search !== '') { ?>
                 <div class="small text-body-secondary px-3 py-2 border-top"><?= escapeHtml(rekovT('Clear the search to drag them into order.')) ?></div>
             <?php } ?>
@@ -289,8 +289,8 @@ $csrf = $_SESSION['csrf_token'];
 
             <?php if ($loose) { ?>
                 <div class="border-top px-3 py-2 itflow-category-loose">
-                    <div class="fw-semibold"><i class="fas fa-fw fa-question-circle text-secondary me-1"></i>In use, but not set up here</div>
-                    <p class="small text-body-secondary mb-1">Records have these, but they aren't <?= escapeHtml($config['many']) ?> - so they can't be picked again, and have no color or icon. Add one to make it <?= escapeHtml(categoryKindPhrase($kind)) ?>; to fold it into another, add it, then merge it.</p>
+                    <div class="fw-semibold"><i class="fas fa-fw fa-question-circle text-secondary me-1"></i><?= escapeHtml(rekovT('In use, but not set up here')) ?></div>
+                    <p class="small text-body-secondary mb-1"><?= escapeHtml(rekovT('Records have these, but they aren\'t')) ?> <?= escapeHtml($config['many']) ?> <?= escapeHtml(rekovT('- so they can\'t be picked again, and have no color or icon. Add one to make it')) ?> <?= escapeHtml(categoryKindPhrase($kind)) ?>; to fold it into another, add it, then merge it.</p>
                     <ul class="list-unstyled mb-0">
                         <?php foreach ($loose as $loose_name => $loose_used) { ?>
                             <li class="d-flex flex-wrap align-items-center gap-2 py-1">

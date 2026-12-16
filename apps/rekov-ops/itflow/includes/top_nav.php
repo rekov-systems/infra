@@ -67,6 +67,14 @@
     <!-- Right navbar links -->
     <ul class="navbar-nav ms-auto">
 
+        <?php if (!empty($session_is_admin)) { ?>
+            <li class="nav-item">
+                <a href="/admin/settings_localization.php#interface-language" class="nav-link" title="Español / English" aria-label="<?= escapeHtml(rekovT('Interface language')) ?> · Español / English">
+                    <i class="fas fa-language me-1" aria-hidden="true"></i><span><?= escapeHtml(rekovT('Interface language')) ?></span>
+                </a>
+            </li>
+        <?php } ?>
+
         <?php if (devModeOn()) { ?>
             <!-- Development mode - a test copy, where nothing reaches clients or other systems (functions/dev_mode.php) -->
             <li class="nav-item d-flex align-items-center me-2">
@@ -152,7 +160,6 @@
                 <!-- Menu Footer-->
                 <li class="user-footer bg-light">
                     <?php if ($session_is_admin) { ?>
-                        <a href="/admin/settings_localization.php#interface-language" class="btn btn-light border w-100 mb-2" title="Español / English" aria-label="<?= escapeHtml(rekovT('Interface language')) ?> · Español / English"><i class="fas fa-language me-2"></i><?= escapeHtml(rekovT('Interface language')) ?> <span class="text-body-secondary">(Español / English)</span></a>
                         <a href="/admin" class="btn btn-light border w-100 mb-2"><i class="fas fa-user-shield me-2"></i><?= escapeHtml(rekovT('Administration')) ?></a>
                     <?php } ?>
                     <a href="/agent/user/user_details.php" class="btn btn-light border"><i class="fas fa-user-cog me-2"></i><?= escapeHtml(rekovT('Account')) ?></a>

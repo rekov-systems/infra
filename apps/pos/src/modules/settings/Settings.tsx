@@ -8,11 +8,10 @@ import WhatsAppSettings from "./WhatsAppSettings";
 import AiAgentSettings from "./AiAgentSettings";
 import { DataManagement } from "./DataManagement";
 import { SystemMaintenance } from "./SystemMaintenance";
-import JcflowSettings from "./JcflowSettings";
 import { cn } from "@/lib/utils";
 import {
   Building2, GitBranch, Users,
-  MessageCircle, Bot, Receipt, Palette, Database, Wrench, FileCheck2,
+  MessageCircle, Bot, Receipt, Palette, Database, Wrench,
   ChevronRight,
 } from "lucide-react";
 
@@ -22,7 +21,6 @@ const TABS = [
   { id: "users",      label: "Usuarios y permisos", icon: Users },
   { id: "whatsapp",   label: "WhatsApp",           icon: MessageCircle },
   { id: "agente",     label: "Asistente IA",       icon: Bot },
-  { id: "jcflow",     label: "Facturación electrónica", icon: FileCheck2 },
   { id: "receipt",    label: "Recibo",            icon: Receipt },
   { id: "apariencia", label: "Apariencia",        icon: Palette },
   { id: "datos",      label: "Datos",             icon: Database },
@@ -67,7 +65,6 @@ export default function Settings() {
         {active === "users"      && <UsersSettings />}
         {active === "whatsapp"   && <WhatsAppSettings />}
         {active === "agente"     && <AiAgentSettings />}
-        {active === "jcflow"     && <JcflowSettings />}
         {active === "receipt"    && <ReceiptSettings />}
         {active === "apariencia" && <AppearanceSettings />}
         {active === "datos"      && <DataManagement />}

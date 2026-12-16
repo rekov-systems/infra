@@ -113,7 +113,7 @@ $any_filter = $q || $vendor_filter || $category_filter || $client_filter;
     </div>
     <div class="col-sm-6 col-xl-3">
         <a class="itflow-billing-stat <?= $status === 'soon' ? 'active' : '' ?>" href="<?= escapeHtml($filter_url(['status' => 'soon'])) ?>">
-            <div class="itflow-billing-stat-label"><i class="fas fa-calendar-alt me-1"></i>Next 30 days</div>
+            <div class="itflow-billing-stat-label"><i class="fas fa-calendar-alt me-1"></i><?= escapeHtml(rekovT('Next 30 days')) ?></div>
             <div class="itflow-billing-stat-value"><?= $stat_money($soon_amount) ?></div>
             <div class="itflow-billing-stat-note"><?= $soon_runs ?> to be recorded</div>
         </a>

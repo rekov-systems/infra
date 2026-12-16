@@ -101,7 +101,11 @@ if ($doc) {
 
     if ($billing_op === 'delete') {
 
-        $deleted = billingItemDelete($billing_type, $doc_id, $item_id);
+        $delete_error = '';
+        $deleted = billingItemDelete($billing_type, $doc_id, $item_id, $delete_error);
+        if (!$deleted && $delete_error !== '') {
+            billingLinesFail($delete_error);
+        }
         if ($deleted) {
             $delete_count = 1;
             $name = escapeSql($deleted['item_name']);

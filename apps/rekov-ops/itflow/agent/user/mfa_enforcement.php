@@ -66,11 +66,11 @@ $mfa_secret = $_SESSION['mfa_token'];
         <div class="card">
             <div class="card-body login-card-body text-center">
 
-                <p class="login-box-msg fw-semibold mb-1">Set up multi-factor authentication</p>
-                <p class="small text-body-secondary">Your administrator requires it - once it's set up, signing in takes your password and a code from your phone.</p>
+                <p class="login-box-msg fw-semibold mb-1"><?= escapeHtml(rekovT('Set up multi-factor authentication')) ?></p>
+                <p class="small text-body-secondary"><?= escapeHtml(rekovT('Your administrator requires it - once it\'s set up, signing in takes your password and a code from your phone.')) ?></p>
                 <?php if (passkeysOn() && passkeyCount($session_user_id)) { ?>
                     <!-- A passkey is two-step sign-in already (functions/passkey.php) -->
-                    <p class="small text-body-secondary">You have a passkey, which counts - sign out and use <strong>Sign in with a passkey</strong> instead.</p>
+                    <p class="small text-body-secondary"><?= escapeHtml(rekovT('You have a passkey, which counts - sign out and use')) ?> <strong><?= escapeHtml(rekovT('Sign in with a passkey')) ?></strong> <?= escapeHtml(rekovT('instead.')) ?></p>
                 <?php } ?>
 
                 <form action="post.php" method="post" autocomplete="off">

@@ -1,54 +1,69 @@
-# Auditoría funcional de Rekov Ops
+# Auditoría funcional actual de Rekov Ops
 
-Fecha de revisión: 6 de diciembre de 2026.
+**Revisión de código y regresiones locales: 16 de diciembre de 2026.** Describe esta copia del repositorio, no certifica la versión desplegada ni el cumplimiento jurídico, tributario o contable.
 
-Esta auditoría describe lo que se encontró en el código vendorizado de `apps/rekov-ops/`, no lo que está desplegado en producción. ITFlow y el servidor MCP están incluidos en el mismo producto y se construyen desde este repositorio; no dependen de clonar los repositorios upstream en cada despliegue.
+## Qué se gestiona en ITFlow
 
-## Módulos y alcance comprobados
-
-| Área | Implementación encontrada | Estado real |
+| Área | Capacidad comprobada en código | Límite conocido |
 | --- | --- | --- |
-| Clientes y contactos | Registros nativos de ITFlow; perfiles fiscales DIAN y contactos de facturación reutilizados al preparar una factura. | Implementado; requiere completar y revisar datos maestros antes de emitir. |
-| Catálogo de productos y servicios | Catálogo nativo de ITFlow, líneas y perfiles de impuestos; catálogo público opcional para consultas generales de ChatterMate. | Implementado; publicación pública desactivada por defecto. |
-| Cotizaciones | Campos comerciales para alcance, entregables, exclusiones, responsabilidades, cronograma, pago, garantía y aceptación; PDF y flujo de aceptación. | Implementado; la cotización no es documento fiscal. |
-| Contratos | Plantillas, datos derivados de cotización aceptada, firma y contrafirma, copia firmada y relación con proyecto/facturación recurrente. | Implementado; requiere revisión jurídica de las plantillas de Rekov. |
-| Proyectos y entregables | Proyecto derivado de cotización, hitos, acta congelada con hash, respuesta de aceptación/cambios firmada por el contacto del proyecto, aprobación para crear borrador interno y lectura MCP limitada al cliente verificado. | Implementado en código y cubierto por regresiones estáticas/MCP. Falta probar el recorrido real con correo, base de datos instalada y un contacto de prueba. |
-| Tickets y soporte | Funciones nativas de ITFlow y herramientas MCP; el correo de soporte permanece en el buzón y se gestiona desde el sistema que defina Rekov, sin importación automática a ChatterMate. | Implementado en código; no se debe importar el mismo buzón a ITFlow. |
-| Tiempo, gastos y activos | Módulos nativos de ITFlow; gastos de proveedores pueden generar Documento Soporte bajo condiciones estrictas. | Implementado; el DS solo cubre el caso documentado y aprobado, no todos los gastos. |
-| Impuestos colombianos | Perfiles con tratamiento, fundamento, vigencia, revisión; referencia UVT anual con fuente DIAN y cronología normativa. La pantalla tributaria permite registrar el valor anual cuando se publique la resolución definitiva; los registros son inmutables y auditados. | Base de control, no motor tributario. No se precargan tarifas legales automáticas. Requiere aprobación contable. |
-| Factura electrónica de venta | Borrador nativo pasa por prevalidación; se bloquea, se guarda la clave idempotente y se envía a JCFlow. El prefijo, consecutivo, CUFE/CUDE, estado y artefactos fiscales vienen de JCFlow. | Parcial y condicionado: el mapeo documentado cubre COP y perfiles gravados con códigos explícitos; descuento, crédito interno y tratamiento exento/excluido/no sujeto bloquean la emisión hasta que exista contrato de API confirmado. |
-| Notas crédito/débito | Nota crédito tipo 4 y nota débito tipo 5, concepto de ajuste de valor; autorización explícita, referencia al documento aceptado y ledger separado. | Parcial y sin aceptación real probada con la cuenta JCFlow de Rekov. No se habilitan conceptos ambiguos. |
-| Documento Soporte / nota de ajuste | DS para proveedor revisado como no obligado, retenciones 07/05 elegidas desde reglas aprobadas; nota 95 de anulación soportada. | Parcial; ajustes parciales de DS y varios tratamientos siguen bloqueados porque JCFlow no publica el esquema completo. |
-| Pagos y cartera | Registros nativos de ITFlow y certificado de retención informado por cliente separado del pago. | Parcial; no se encontró adaptador de pasarela colombiana ni conciliación automática de extractos. |
-| MCP y verificación | Perfil público de lectura general, perfil interno, identidad firmada por sesión y código de correo enviado al contacto ya registrado. | Implementado en código; debe comprobarse en el despliegue real con cada canal de ChatterMate. No se aceptan IDs de cliente aportados por el modelo como autorización. |
-| Idioma | Español Colombia predeterminado, selector ES/EN y formatos regionales independientes; etiquetas revisadas en PHP, modales, correo y algunos mensajes JS. | Mejorado; aún incompleto en traducciones de textos no catalogados, validaciones, ayuda, correos del sistema y cadenas dinámicas. |
-| Despliegue | Compose único para base de datos, ITFlow, cron y MCP; MCP privado; workflows de despliegue y backup. | Preparado en el repositorio. No equivale a despliegue remoto ni a restauración probada. |
+| CRM | Clientes, contactos, proveedores, sedes e identidad legal/tributaria | Depende de que Rekov mantenga completos y vigentes los datos maestros |
+| Oferta comercial | Catálogo de productos/servicios, cotizaciones, conceptos, descuentos, impuestos estimados, vigencia, aceptación y documentos PDF | No determina el tratamiento tributario definitivo ni reemplaza revisión comercial/jurídica |
+| Contratos | Plantillas, términos, partes, vigencia, firma registrada, copia firmada y relación con proyectos/servicios | La aceptación registrada no constituye una opinión sobre validez de cada cláusula o firma |
+| Otrosíes | Precio y alcance anterior/nuevo, motivo, fecha de vigencia, snapshot firmado y contrafirma | La actualización automática de precio aplica solo a la línea recurrente vinculada; otros casos requieren actualización manual |
+| Operación | Proyectos, hitos, entregables, tareas, tickets, activos, dominios, certificados e inventario | Requiere pruebas operativas con los permisos y datos reales de Rekov |
+| Cobros internos | Solicitudes y documentos administrativos, vencimientos, cartera, saldos, pagos, gastos e informes | Los documentos internos indican que no son factura electrónica ni documento equivalente fiscal |
+| Documentos fiscales externos | Registro manual de facturas y notas emitidas fuera de ITFlow, CUFE, fechas, valores, saldo, estado declarado y referencias de archivos | Adjuntar PDF/XML/soporte no comprueba autenticidad, transmisión ni aceptación oficial |
+| ChatterMate ↔ ITFlow | MCP interno para consultas administrativas autorizadas y verificadas; incluye cotizaciones, contratos, cobros, pagos y datos permitidos de documentos fiscales externos | Las pruebas de contrato no sustituyen la prueba completa con cuentas/canales reales |
 
-## Contrato de JCFlow contrastado
+Los números internos de cotización, contrato, cobro y pago son administrativos; no reservan ni sustituyen consecutivos fiscales externos.
 
-La pantalla de facturación usa el endpoint unificado `POST /v1/api/facturacion`, documenta `Idempotency-Key`, y separa factura (1), exportación (2), nota crédito (4), nota débito (5), Documento Soporte (10) y ajuste de Documento Soporte (12). JCFlow devuelve su ID fiscal, prefijo/consecutivo y CUFE/CUDE; el estado se consulta con el ID de empresa y ambiente. El número interno de Rekov Ops no reserva ni sustituye el consecutivo DIAN.
+## Colombia
 
-La documentación pública consultada declara respuestas síncronas y asíncronas; producción fuerza procesamiento síncrono según sus propias notas. El adaptador manda `async: false`, persiste la clave de idempotencia antes de llamar a JCFlow y no vuelve a emitir automáticamente un resultado incierto. La respuesta síncrona exacta, las credenciales de pruebas de Rekov, los estados y descargas todavía deben validarse en una prueba real controlada.
+- Interfaz en español, con formato regional y zona horaria configurables; la instalación Rekov usa `es_CO` y `America/Bogota`.
+- Clientes/proveedores admiten identificación tributaria, tipo de persona y documento, razón social/nombre comercial y ubicación. El DV del NIT se guarda separado y se transcribe del RUT; no se calcula ni se consulta automáticamente.
+- La identidad configurada de Rekov separa razón social, nombre comercial, NIT, dirección de notificación judicial y datos de contacto. Las cotizaciones web/PDF y documentos contractuales nuevos muestran los campos disponibles.
+- Los impuestos y retenciones son registros y cálculos administrativos configurables, con vigencias/fuentes y revisión interna donde corresponde. No constituyen asesoría tributaria ni decisión automática de aplicabilidad.
+- Las referencias legales y UVT deben mantenerse revisadas por fecha. La pantalla de reglas no debe tratar una tarifa cargada como aprobación contable.
+- No existe integración fiscal externa ni conexión con servicios de la DIAN. Los documentos emitidos fuera de ITFlow se registran manualmente.
 
-La documentación pública presenta una inconsistencia que permanece como bloqueo: el sitio publica el anexo técnico DIAN 1.9, pero la sección de producción de JCFlow describe comportamiento conforme al anexo 1.8. La aplicación no debe habilitar emisión de producción hasta que JCFlow confirme por escrito la versión vigente y se validen ejemplos aceptados por DIAN.
+La referencia de datos del proveedor para ofertas electrónicas es el artículo 50 de la [Ley 1480 de 2011](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=44306). Tener campos y mostrarlos no acredita por sí solo el cumplimiento integral de comercio electrónico.
 
-## Brechas que impiden declarar “listo para producción”
+## Uso internacional
 
-1. No se ha ejecutado una emisión de prueba real de factura, nota crédito, nota débito, Documento Soporte y ajuste con los API keys de Rekov ni se han comparado los documentos resultantes en JCFlow.
-2. No se ha ensayado la restauración completa de base de datos, archivos, configuración y secreto de cifrado desde el backup externo.
-3. Falta terminar y revisar profesionalmente la traducción integral al español Colombia.
-4. La aceptación formal de hito ya está implementada; falta probarla de extremo a extremo con correo, además de la conciliación de pagos/pasarela que cubra la operación de Rekov.
-5. Falta validación contable y jurídica de perfiles, retenciones, plantillas, contratos y reglas vigentes. Los valores ilustrativos no se deben tratar como reglas automáticas.
-6. Falta una prueba extremo a extremo en el entorno destino: cliente/contacto → código de verificación → consulta/solicitud MCP → aprobación interna → factura en JCFlow → estado y archivo fiscal → correo registrado.
+Se admiten códigos de moneda ISO 4217, direcciones internacionales y campos tributarios genéricos. No hay validación integral de identificación fiscal, impuestos, retenciones, privacidad, cláusulas, consumidor o tipo de cambio para cada jurisdicción. No presentar esa configuración como cumplimiento internacional.
 
-## Cambios de localización aplicados en esta revisión
+## Migración fiscal retirada
 
-El catálogo ya tenía etiquetas traducidas y revisadas que no se estaban aplicando a algunas plantillas HTML estáticas. Se ejecutó `scripts/localize-static-itflow.php --write`: añadió 116 usos de esas traducciones en 71 plantillas PHP. No traduce automáticamente texto de cliente, campos editables, valores de protocolo ni cadenas JavaScript arbitrarias.
+La instalación nueva ya no incorpora columnas ni pantallas del proveedor fiscal anterior. La migración `4.4.27` archiva los valores técnicos preexistentes en `external_fiscal_document_history` con una nota que indica que son históricos y no verificados; luego elimina las columnas y la tabla operativa obsoletas. La migración `4.4.20` conserva además los datos de emisión anteriores en el registro manual de documentos externos. La tabla de archivo es de consulta histórica, no una integración ni una fuente para afirmar validación fiscal.
 
-En esta continuación se agregaron 14 traducciones revisadas en 6 plantillas, para campos de formularios, respuestas, acceso al portal y certificados. También se localizaron el encabezado de validaciones de servicios y la etiqueta de estado del proveedor de identidad. La suite ahora verifica 347 casos de español. La traducción de la interfaz sigue siendo parcial: quedan textos de ayuda, actualización y algunas pantallas administrativas por revisar.
+## Evidencia de esta revisión
 
-Comprobación: todos los scripts `itflow/tests/*.php` pasaron en el contenedor local de ITFlow después de agregar el flujo de aceptación de hitos. Esto valida regresiones de interfaz y lógica local, no integración real con JCFlow/DIAN.
+- Todos los `tests/*_check.php` de ITFlow pasaron en la imagen local `rekov/ops-itflow:local`.
+- Pasaron 447 aserciones españolas, 24 validaciones de cotización/cobro comercial, pruebas de NIT e identidad legal, y el flujo de otrosí/precio recurrente.
+- Las respuestas JSON de ITFlow declaran ahora `charset=utf-8`; el modal de cotización tiene una regresión específica para el aviso fiscal actual. El chequeo estático confirma que no queda ningún endpoint JSON de la aplicación sin charset explícito.
+- El 16 de diciembre se construyó una imagen desde esta copia, se instaló ITFlow desde cero contra MariaDB 10.11 vacía y se aplicó la cadena real de migraciones hasta `4.4.29`. La aplicación inició y respondió HTTP 200 en el acceso.
+- Con una sesión de administrador de prueba, se pidió por HTTP el modal real de cotización. El JSON decodificado conservó `Categoría`, `Válida hasta`, `migración a Microsoft 365` y el aviso fiscal actual; no contenía mojibake ni textos de un proveedor fiscal. La captura adjunta corresponde a una versión distinta/anterior o a datos ya guardados con codificación dañada: esa ruta actual devuelve el texto correcto, pero no se inspeccionó ni reparó información de producción.
+- Se eliminaron traducciones heredadas de acciones de emisión/consulta DIAN que ya no existen y se aclaró que el CIIU del beneficiario es un dato revisado, no una instrucción de generación fiscal. La búsqueda en código activo no encontró dichas acciones; las comprobaciones PHP completas y los 27 tests MCP pasan.
+- El MCP expone documentos fiscales externos sólo para el cliente verificado, con lista explícita de campos y sin adjuntos/notas; lo probó su suite E2E contra datos simulados. Además, la imagen actualizada arrancó en un contenedor QA temporal con MariaDB 11.8: el endpoint PHP respondió 401 sin credencial y 200 JSON UTF-8 con la única fila del cliente de prueba. Esto no verifica el servicio desplegado ni cuentas productivas.
+- La referencia fiscal documentada es la Resolución Única DIAN 227 de 2025 y sus modificaciones posteriores, incluida la Resolución 11 de 2026. El proyecto de UVT 2027 sigue fuera del registro de valores promulgados; no se usa para cálculos.
+- La migración `4.4.27` se ejecutó contra MariaDB 11.8 temporal con cinco registros de ejemplo: archivó cinco filas, conservó valores de factura/gasto/regla/recurrencia/nota y eliminó las columnas/tablas retiradas.
+- El arranque limpio completó desde el esquema `4.4.0` las migraciones `4.4.1` a `4.4.29`, sin errores; un segundo arranque confirmó que la base ya estaba actualizada. Esto prueba instalación limpia y repetición del actualizador en una base vacía, pero no sustituye un ensayo de actualización sobre copia anonimizada de la base productiva.
+- Se simuló además una instalación anterior en MariaDB 10.11, con una factura y nota de crédito históricas, se ejecutó el `update_cli.php --update_db` real desde `4.4.19` a `4.4.29` y se comprobó que ambas quedaron como documentos externos `unknown`, vinculados y con sus referencias/observaciones, que el archivo histórico se creó y que desaparecieron las columnas y tabla operativas antiguas. La primera ejecución detectó una comparación de collations incompatibles en la deduplicación de notas; se corrigió y la reejecución completa terminó correctamente. Esta prueba sintética no equivale a actualizar un backup real de producción ni a restaurarlo.
+- Se creó un backup completo cifrado con la rutina de ITFlow, se modificó un cliente y un archivo de carga y luego se restauró el archivo en la misma instalación desechable. La prueba recuperó el registro de base de datos y el archivo exactamente como estaban al respaldar. No se restauró el paquete previo al despliegue de producción ni un backup del host activo.
+- `git diff --check` pasó después de los cambios.
+- La revisión posterior añadió campos de razón social, nombre comercial, domicilio y país del proveedor, más identificación fiscal con jurisdicción ISO y tipo genérico. Los códigos de identificación DIAN se restringen a Colombia. La migración `4.4.28` pasó dos veces sobre una tabla anterior de MariaDB 10.11: preservó jurisdicción `CO` conocida y dejó sin clasificar un ID extranjero ambiguo.
+- Clientes también guardan tipo y jurisdicción de ID fiscal genérico. El servidor limita los campos DIAN a jurisdicción `CO`, y documentos comerciales etiquetan el identificador extranjero según el tipo capturado. La migración `4.4.29` pasó dos veces sobre una tabla anterior de MariaDB 10.11, asignando `CO` al NIT/DV identificado por el tipo DIAN y dejando una identificación genérica ambigua sin país. Las pruebas cubren EIN/US, NIT/CO, UI, persistencia, exportación y asignación del país.
+- Pasaron los 25 scripts PHP `tests/*_check.php` en una imagen Docker construida desde esta copia, incluidas 16 comprobaciones de identidad legal del cliente, 8 de su ID fiscal internacional, 15 del perfil fiscal del proveedor y 9 del retiro de la integración fiscal anterior.
+- No se desplegó esta revisión ni se verificó la base de datos productiva.
 
-## Validación MCP de esta continuación
+## Antes de convertirlo en sistema principal
 
-El 6 de diciembre de 2026 se ejecutó el conjunto completo de `mcp/tests` en un contenedor Python temporal, instalando solo las dependencias de desarrollo fijadas en `requirements-dev.lock`: **99 pruebas pasaron**. La imagen de ejecución del MCP no incluye pytest, por lo que esta ejecución no modificó la imagen ni el Compose de producción. Estas pruebas cubren el contrato del adaptador y dobles de ITFlow/JCFlow; no reemplazan una prueba de extremo a extremo con las instancias reales.
+1. Completar razón social, NIT/DV, dirección judicial, teléfono, correo y demás datos reales de Rekov.
+2. Tomar y verificar un backup restaurable; aplicar la migración primero en staging y revisar el archivo histórico resultante antes de actualizar producción.
+3. Probar en staging, con roles reales, cotización → aprobación → contrato/otrosí → servicio recurrente → solicitud interna → registro manual del documento externo → pagos, saldo y reporte.
+4. Revisar con contador colombiano las reglas/impuestos, retenciones, soportes y tratamiento contable; revisar con abogado las plantillas, firmas, privacidad, conservación y flujos B2C/B2B aplicables.
+5. Probar ChatterMate con el flujo de verificación y los límites de permisos en una cuenta/contacto de prueba.
+6. Hacer QA visual y de contenido en español en cada formulario, PDF, correo y portal; las pruebas de cadenas no demuestran que cada pantalla se vea bien ni que todos los textos estén traducidos.
+7. Para cada país de venta, definir y revisar separadamente impuestos, privacidad, consumidor, moneda, contratos y obligaciones locales antes de usarlo allí.
+
+**Estado:** la base operativa y comercial está implementada en esta copia y sus regresiones locales pasan. Aún no debe describirse como legalmente certificada, contablemente completa ni lista para producción sin esas verificaciones y la validación profesional correspondiente.

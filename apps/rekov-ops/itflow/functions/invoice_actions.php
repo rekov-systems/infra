@@ -37,7 +37,6 @@ const INVOICE_BULK_MAX = 1000;
 function invoiceMarkSent(array $row, $method, $note = '', $bulk = false) {
     global $mysqli, $session_name;
     $invoice_id = intval($row['invoice_id']);
-    if (billingUsesJcflowForFiscalInvoices() || billingFiscalLockedById($invoice_id)) { return false; }
     $number = $row['invoice_prefix'] . $row['invoice_number'];
     mysqli_query($mysqli, "UPDATE invoices SET invoice_status = 'Sent' WHERE invoice_id = $invoice_id");
     billingLog('invoice', $invoice_id, 'Sent', 'Invoice marked sent by ' . stripslashes($session_name) . " - $method" . ($bulk ? ' (bulk)' : '') . ($note !== '' ? "\nNote: $note" : ''));
@@ -48,7 +47,6 @@ function invoiceMarkSent(array $row, $method, $note = '', $bulk = false) {
 function invoiceCancel(array $row, $bulk = false) {
     global $mysqli, $session_name;
     $invoice_id = intval($row['invoice_id']);
-    if (billingFiscalLockedById($invoice_id)) { return false; }
     $number = $row['invoice_prefix'] . $row['invoice_number'];
     mysqli_query($mysqli, "UPDATE invoices SET invoice_status = 'Cancelled' WHERE invoice_id = $invoice_id");
     billingLog('invoice', $invoice_id, 'Cancelled', 'Invoice cancelled by ' . stripslashes($session_name) . ($bulk ? ' (bulk)' : ''));
@@ -64,7 +62,6 @@ function invoiceCancel(array $row, $bulk = false) {
 function invoiceDelete(array $row, $bulk = false) {
     global $mysqli, $session_name;
     $invoice_id = intval($row['invoice_id']);
-    if (billingFiscalLockedById($invoice_id)) { return false; }
     $number = $row['invoice_prefix'] . $row['invoice_number'];
     // What it took off the shelf goes back before its lines go
     productStockReturnInvoice($invoice_id, "$number deleted");
@@ -89,9 +86,6 @@ function invoiceDelete(array $row, $bulk = false) {
 function invoiceBulkCan($action) {
     global $config_smtp_provider;
     $sales = intval(lookupUserPermission('module_sales'));
-    if (billingUsesJcflowForFiscalInvoices() && in_array($action, ['sent', 'email'], true)) {
-        return false;
-    }
     switch ($action) {
         case 'sent':
         case 'cancel':
@@ -193,7 +187,7 @@ function invoiceBulkEmail(array $row) {
     $recipients = billingEmailRecipients($client_id);
     [$subject, $email] = billingInvoiceEmail($invoice, ['kind' => 'invoice', 'note' => '']);
     $attach = [];
-    if (!billingUsesJcflowForFiscalInvoices() && billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+    if (billingReminderRules()['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
         $attach[] = $file;
     }
     $sent = billingEmailQueue($recipients, $subject, $email, ['attach' => $attach, 'about' => 'invoice:' . intval($invoice['invoice_id'])]);

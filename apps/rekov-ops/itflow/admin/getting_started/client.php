@@ -63,7 +63,7 @@ $gs_client_count = intval(mysqli_fetch_row(mysqli_query($mysqli, "SELECT COUNT(*
     </div>
 </form>
 
-<div class="itflow-gs-or" aria-hidden="true"><span>or</span></div>
+<div class="itflow-gs-or" aria-hidden="true"><span><?= escapeHtml(rekovT('or')) ?></span></div>
 
 <div class="d-flex flex-wrap align-items-center gap-3" data-gs-demo="<?= count($gs_demo['loaded']) ?>">
     <div class="min-w-0 flex-grow-1">

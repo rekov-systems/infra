@@ -3,7 +3,7 @@ set -eu
 
 persisted_config=/var/lib/itflow/config.php
 app_config=/var/www/html/config.php
-for secret in ITFLOW_ADMIN_PASSWORD ITFLOW_DB_PASSWORD ITFLOW_API_KEY ITFLOW_API_KEY_PASSWORD MCP_API_KEY INTERNAL_JCFLOW_API_KEY; do
+for secret in ITFLOW_ADMIN_PASSWORD ITFLOW_DB_PASSWORD ITFLOW_API_KEY ITFLOW_API_KEY_PASSWORD MCP_API_KEY; do
     secret_file="$(printenv "${secret}_FILE" 2>/dev/null || true)"
     if [ -n "$secret_file" ]; then
         [ -r "$secret_file" ] || { echo "Missing secret file for $secret" >&2; exit 1; }

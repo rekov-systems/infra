@@ -42,7 +42,7 @@ from mcp.types import ToolAnnotations
 from .config import SERVER_NAME, SERVER_VERSION, Config, ConfigError
 from .itflow import ITFlowClient, ITFlowError
 from .specs import MODULES, FunctionSpec, ModuleSpec, all_functions
-from .identity import require_identity
+from .identity import is_staff_identity, require_identity
 from .verification import confirm_email_code, request_email_code, verified_contact
 
 logger = logging.getLogger("itflow_mcp_server")
@@ -141,7 +141,8 @@ def _decrypt_password(config: Config) -> dict[str, Any] | None:
 def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Callable:
     async def impl(**kwargs: Any) -> dict[str, Any]:
         args = {k: v for k, v in kwargs.items() if v is not None}
-        if state.config.tool_profile == "public":
+        staff_identity = is_staff_identity()
+        if state.config.tool_profile == "public" and not staff_identity:
             if module.name == "products" and fn.name == "read":
                 try:
                     payload = await (await state.get_client()).read(module.name, args)
@@ -192,6 +193,7 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
             elif (module.name, fn.name) in {
                 ("projects", "read"), ("tasks", "read"), ("tickets", "read"),
                 ("quotes", "read"), ("contracts", "read"), ("invoices", "read"), ("payments", "read"),
+                ("external_fiscal_documents", "read"),
             }:
                 require_identity()
                 verified = verified_contact(state.config)
@@ -204,7 +206,7 @@ def _make_impl(state: ServerState, module: ModuleSpec, fn: FunctionSpec) -> Call
                 return _public_read_result(module.name, _scope_public_rows(module.name, payload, int(verified["client_id"])))
             else:
                 raise ToolError("This operation is unavailable to the public Rekov assistant")
-        elif state.config.tool_profile != "internal":
+        elif state.config.tool_profile != "internal" and not staff_identity:
             raise ToolError("MCP_TOOL_PROFILE must be public or internal")
         client = await state.get_client()
         try:
@@ -236,6 +238,7 @@ def _scope_public_rows(module: str, payload: dict[str, Any], client_id: int) -> 
         "projects": "project_client_id", "tickets": "ticket_client_id",
         "tasks": "ticket_client_id", "quotes": "quote_client_id", "contracts": "contract_client_id",
         "invoices": "invoice_client_id", "payments": "invoice_client_id",
+        "external_fiscal_documents": "client_id",
     }
     owner_field = owner_fields[module]
     scoped = [row for row in rows if isinstance(row, dict) and str(row.get(owner_field, "")) == str(client_id)]
@@ -281,27 +284,30 @@ def _public_read_result(module: str, payload: dict[str, Any]) -> dict[str, Any]:
                 "contract_notice_days", "contract_details",
             ) if key in row})
         elif module == "invoices":
-            # Public chat sees fiscal documents, not internal invoice drafts or numbering.
-            if not row.get("invoice_jcflow_document_id"):
+            # Verified clients may see their own sent administrative billing records.
+            # These are not represented as DIAN-issued electronic invoices.
+            if row.get("invoice_status") not in {"Sent", "Partial", "Paid", "Overdue"}:
                 continue
             safe.append({key: row[key] for key in (
-                "invoice_id", "invoice_date", "invoice_due", "invoice_scope", "invoice_amount",
-                "invoice_currency_code", "invoice_jcflow_status", "invoice_jcflow_state_code",
-                "invoice_jcflow_issued_at", "invoice_jcflow_fiscal_id", "invoice_jcflow_fiscal_scheme",
+                "invoice_id", "invoice_prefix", "invoice_number", "invoice_date", "invoice_due",
+                "invoice_scope", "invoice_amount", "invoice_currency_code", "invoice_status",
             ) if key in row} | {
-                "fiscal_prefix": row.get("invoice_jcflow_prefix"),
-                "fiscal_number": row.get("invoice_jcflow_number"),
+                "document_type": "internal_administrative_billing_record",
+                "fiscal_notice": "This record is not an electronic sales invoice or equivalent fiscal document.",
             })
         elif module == "payments":
-            if not row.get("invoice_jcflow_document_id"):
-                continue
             safe.append({key: row[key] for key in (
                 "payment_id", "payment_date", "payment_amount", "payment_currency_code", "payment_method",
+            ) if key in row})
+        elif module == "external_fiscal_documents":
+            safe.append({key: row[key] for key in (
+                "external_fiscal_document_id", "invoice_id", "related_external_document_id",
+                "document_kind", "provider_name", "fiscal_prefix", "fiscal_number", "cufe",
+                "issue_date", "due_date", "currency_code", "subtotal", "discount_amount",
+                "tax_amount", "withholding_amount", "total_amount", "outstanding_amount", "external_status",
             ) if key in row} | {
-                "fiscal_prefix": row.get("invoice_jcflow_prefix"),
-                "fiscal_number": row.get("invoice_jcflow_number"),
-                "fiscal_status": row.get("invoice_jcflow_status"),
-                "fiscal_state_code": row.get("invoice_jcflow_state_code"),
+                "record_type": "manually_recorded_external_fiscal_document",
+                "verification_notice": "Entered by staff; not independently validated by Rekov Ops.",
             })
         elif module == "projects":
             completed = bool(row.get("project_completed_at"))
@@ -331,12 +337,6 @@ def _public_read_result(module: str, payload: dict[str, Any]) -> dict[str, Any]:
                     safe_milestone["acceptance_status"] = milestone.get("milestone_acceptance_status")
                 if milestone.get("milestone_status") in {"approved_to_bill", "invoice_draft_created"}:
                     safe_milestone["milestone_status"] = "ready"
-                # Fiscal identifiers are customer-facing only after JCFlow created a document.
-                if milestone.get("invoice_jcflow_document_id"):
-                    safe_milestone["fiscal_status"] = milestone.get("invoice_jcflow_status")
-                    safe_milestone["fiscal_state_code"] = milestone.get("invoice_jcflow_state_code")
-                    safe_milestone["fiscal_prefix"] = milestone.get("invoice_jcflow_prefix")
-                    safe_milestone["fiscal_number"] = milestone.get("invoice_jcflow_number")
                 result["milestones"].append(safe_milestone)
             stats = row.get("stats") if isinstance(row.get("stats"), dict) else {}
             tickets = int(stats.get("tickets", 0) or 0)
@@ -421,8 +421,10 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             "proyectos y añadir tareas únicamente a sus tickets. No modifiques "
             "proyectos ni emitas documentos fiscales desde el agente público. El "
             "código se entrega por el correo contact@rekov.co conectado a ChatterMate. "
-            "El perfil interno contiene operaciones adicionales y herramientas de "
-            "JCFlow; nunca lo conectes al agente público. Para comprobar el servicio, "
+            "La misma conexión puede permitir operaciones internas solo cuando "
+            "ChatterMate firma una identidad de personal autenticado; la persona "
+            "pública no puede elevar privilegios. La emisión fiscal sigue reservada "
+            "a Finanzas desde la interfaz protegida. Para comprobar el servicio, "
             "usa itflow_status; para descubrir módulos disponibles, usa "
             "itflow_list_modules. Las lecturas se paginan con limit y offset. "
             f"Tool profile: {config.tool_profile}; permissions: {_permission_summary(config)}."
@@ -440,8 +442,10 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             ("projects", "read"), ("tasks", "read"), ("tickets", "read"),
             ("quotes", "read"), ("contracts", "read"), ("invoices", "read"), ("payments", "read"),
         }
-        if config.tool_profile == "public" and (module.name, fn.name) not in public_ops:
-            continue
+        # MCP tools/list is connector-wide rather than conversation-specific.
+        # Register the shared surface once, then authorize every call using the
+        # signed identity in _make_impl. Customers cannot gain staff access by
+        # asking for an internal tool or supplying an ITFlow/client ID.
         if config.tool_profile == "public" and module.name == "tickets" and fn.name == "create":
             public_fields = tuple(field for field in fn.fields if field.name in {
                 "ticket_subject", "ticket_details", "ticket_priority", "ticket_project_id"
@@ -472,10 +476,13 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
         handler: Callable = namespace["handler"]
         name = _tool_name(module.name, fn.name)
         handler.__name__ = name
+        description = _tool_description(module, fn)
+        if config.tool_profile == "public" and (module.name, fn.name) not in public_ops:
+            description = "SOLO PARA PERSONAL REKOV autenticado por ChatterMate; las llamadas públicas se rechazan. " + description
         mcp.add_tool(
             handler,
             name=name,
-            description=_tool_description(module, fn),
+            description=description,
             annotations=_tool_annotations(module, fn),
         )
         registered.append(name)
@@ -528,7 +535,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
             "timeout_seconds": cfg.timeout_seconds,
             "ready": bool(cfg.itflow_base_url and cfg.itflow_api_key),
         }
-        if ping and cfg.tool_profile == "internal":
+        if ping and (cfg.tool_profile == "internal" or is_staff_identity()):
             try:
                 client = await state.get_client()
                 payload = await client.read("clients", {"limit": 1})
@@ -570,7 +577,7 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
                         }
                         for f in m.functions
                         if cfg.allows_action(ACTION_TIER[f.name])
-                        and (cfg.tool_profile == "internal" or (m.name, f.name) in {
+                        and (cfg.tool_profile == "internal" or is_staff_identity() or (m.name, f.name) in {
                             ("tickets", "create"), ("projects", "read"),
                             ("tasks", "read"), ("tasks", "create"), ("tickets", "read"),
                             ("quotes", "read"), ("contracts", "read"), ("invoices", "read"), ("payments", "read"),
@@ -580,147 +587,5 @@ def build_server(config: Config) -> tuple[MCPServer, ServerState]:
                 for m in MODULES
             ]
         }
-
-    if config.tool_profile == "internal" and config.allows_action("write"):
-        from .jcflow import check_itflow_invoice_status, issue_itflow_invoice, list_jcflow_issuances
-
-        @mcp.tool(
-            name="jcflow_issue_itflow_invoice",
-            description=(
-                "Issue an existing ITFlow draft invoice through JCFlow/DIAN. "
-                "Preview with confirm_issue=false first; only issue after explicit "
-                "confirmation. Customer and line data are read from ITFlow. The "
-                "issuer/company profile remains configured in JCFlow."
-                "Environment must be selected explicitly as test or production."
-            ),
-            annotations=ToolAnnotations(
-                read_only_hint=False, destructive_hint=False,
-                idempotent_hint=True, open_world_hint=True,
-            ),
-        )
-        async def jcflow_issue_itflow_invoice(
-            invoice_id: int,
-            environment: str,
-            confirm_issue: bool = False,
-            reference_document_id: int | None = None,
-            reason_code: str | None = None,
-        ) -> dict[str, Any]:
-            return await issue_itflow_invoice(
-                config=config,
-                state=state,
-                invoice_id=invoice_id,
-                document_type=1,
-                confirm_issue=confirm_issue,
-                authorized_client_id=None,
-                environment=environment,
-                reference_document_id=reference_document_id,
-                reason_code=reason_code,
-            )
-
-        @mcp.tool(
-            name="jcflow_issue_invoice_adjustment",
-            description=(
-                "Preview or issue a JCFlow/DIAN credit note (document_type=4) or debit note (document_type=5) "
-                "referenced to an accepted Rekov Ops invoice. Provide a stable operation_reference and a specific "
-                "reason. For a full annulment use credit code 2 and leave note_lines_json empty. For partial notes, "
-                "select source invoice item IDs and provide the quantities and amounts being credited/debited as JSON, e.g. "
-                "[{\"source_item_id\":123,\"quantity\":1,\"price_amount\":100000}]. These are the note line amounts, not a replacement invoice total. Tax profile is inherited "
-                "from each original line and recalculated; the source invoice is never overwritten. First call with "
-                "confirm_issue=false, then require explicit operator confirmation before confirm_issue=true. "
-                "Supported concepts: credit 1-5; debit 3 (value adjustment) only because it maps to a source line/tax profile. "
-                "Debit interest, chargeable expenses, and other concepts remain blocked until their tax payload is configured. Finance/admin only."
-            ),
-            annotations=ToolAnnotations(
-                read_only_hint=False, destructive_hint=False,
-                idempotent_hint=True, open_world_hint=True,
-            ),
-        )
-        async def jcflow_issue_invoice_adjustment(
-            invoice_id: int,
-            document_type: int,
-            environment: str,
-            reason_code: str,
-            reason: str,
-            operation_reference: str,
-            confirm_issue: bool = False,
-            note_lines_json: str = "[]",
-        ) -> dict[str, Any]:
-            if document_type not in (4, 5):
-                raise ValueError("document_type must be 4 (credit note) or 5 (debit note)")
-            try:
-                note_lines = json.loads(note_lines_json or "[]")
-            except json.JSONDecodeError:
-                raise ValueError("note_lines_json must contain a valid JSON array") from None
-            if not isinstance(note_lines, list) or len(note_lines) > 100:
-                raise ValueError("note_lines_json must be an array with at most 100 selected source lines")
-            return await issue_itflow_invoice(
-                config=config, state=state, invoice_id=invoice_id,
-                document_type=document_type, confirm_issue=confirm_issue,
-                authorized_client_id=None, environment=environment,
-                reason_code=reason_code, reason=reason,
-                operation_reference=operation_reference, note_lines=note_lines,
-            )
-
-        @mcp.tool(
-            name="jcflow_check_itflow_invoice_status",
-            description=(
-                "Poll an already-submitted JCFlow document. Stores returned PDF/XML "
-                "artifacts in the persistent MCP volume and marks the ITFlow invoice "
-                "sent only after JCFlow reports DIAN acceptance. Finance/admin only."
-            ),
-            annotations=ToolAnnotations(
-                read_only_hint=False, destructive_hint=False,
-                idempotent_hint=True, open_world_hint=True,
-            ),
-        )
-        async def jcflow_check_itflow_invoice_status(
-            invoice_id: int, environment: str,
-        ) -> dict[str, Any]:
-            return await check_itflow_invoice_status(
-                config=config, state=state, invoice_id=invoice_id,
-                environment=environment, document_type=1,
-            )
-
-        @mcp.tool(
-            name="jcflow_check_invoice_adjustment_status",
-            description=(
-                "Poll a previously submitted JCFlow credit/debit note using its stable operation_reference. "
-                "Stores accepted PDF/XML artifacts in the client file area and updates only the separate note "
-                "issuance ledger, never the source invoice fiscal number. Finance/admin only."
-            ),
-            annotations=ToolAnnotations(
-                read_only_hint=False, destructive_hint=False,
-                idempotent_hint=True, open_world_hint=True,
-            ),
-        )
-        async def jcflow_check_invoice_adjustment_status(
-            invoice_id: int, document_type: int, environment: str,
-            operation_reference: str,
-        ) -> dict[str, Any]:
-            if document_type not in (4, 5):
-                raise ValueError("document_type must be 4 (credit note) or 5 (debit note)")
-            return await check_itflow_invoice_status(
-                config=config, state=state, invoice_id=invoice_id,
-                environment=environment, document_type=document_type,
-                operation_reference=operation_reference,
-            )
-
-        @mcp.tool(
-            name="jcflow_list_itflow_invoice_issuances",
-            description=(
-                "Show the structured JCFlow/DIAN issuance history for Rekov Ops invoices. "
-                "Use after a timeout, rejection, restart, or before any retry. Returns the "
-                "external reference, status, document number/ID when known, and timestamp; "
-                "never returns API keys, raw payloads, or full JCFlow responses. Finance/admin only."
-            ),
-            annotations=ToolAnnotations(
-                read_only_hint=True, destructive_hint=False,
-                idempotent_hint=True, open_world_hint=False,
-            ),
-        )
-        async def jcflow_list_itflow_invoice_issuances(
-            invoice_id: int | None = None, environment: str | None = None,
-        ) -> list[dict[str, Any]]:
-            return list_jcflow_issuances(config, invoice_id, environment)
 
     return mcp, state

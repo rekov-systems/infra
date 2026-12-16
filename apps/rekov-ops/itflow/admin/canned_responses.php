@@ -114,7 +114,7 @@ $csrf = $_SESSION['csrf_token'];
                         <i class="fas fa-fw fa-chart-bar text-secondary me-2"></i><?= escapeHtml(rekovT('How They Are Used')) ?>
                     </a>
                     <a class="dropdown-item" href="starter_content.php">
-                        <i class="fas fa-fw fa-seedling text-secondary me-2"></i>Starter Canned Responses
+                        <i class="fas fa-fw fa-seedling text-secondary me-2"></i><?= escapeHtml(rekovT('Starter Canned Responses')) ?>
                     </a>
                 </div>
             </div>
@@ -186,14 +186,14 @@ $csrf = $_SESSION['csrf_token'];
                                 <?php } ?>
                                 <?php if ($sets_up !== '' || $files) { ?>
                                     <div class="mt-1 d-flex flex-wrap gap-1">
-                                        <?php if ($sets_up !== '') { ?><span title="Set on the reply when it is picked"><?= $sets_up ?></span><?php } ?>
+                                        <?php if ($sets_up !== '') { ?><span title="<?= escapeHtml(rekovT('Set on the reply when it is picked')) ?>"><?= $sets_up ?></span><?php } ?>
                                         <?php if ($files) { ?>
                                             <span class="badge rounded-pill text-bg-light border fw-normal" title="Goes out with the reply: <?= escapeHtml(implode(', ', array_column($files, 'canned_response_file_name'))) ?>"><i class="fas fa-fw fa-paperclip text-secondary me-1"></i><?= count($files) ?> file<?= count($files) === 1 ? '' : 's' ?></span>
                                         <?php } ?>
                                     </div>
                                 <?php } ?>
                                 <?php if ($owner_id) { ?>
-                                    <div class="small text-body-secondary" title="Only offered to them"><i class="fas fa-fw fa-user me-1"></i><?= $row['owner_name'] !== null ? escapeHtml($row['owner_name']) . "'s own" : 'A removed agent\'s own' ?></div>
+                                    <div class="small text-body-secondary" title="<?= escapeHtml(rekovT('Only offered to them')) ?>"><i class="fas fa-fw fa-user me-1"></i><?= $row['owner_name'] !== null ? escapeHtml($row['owner_name']) . "'s own" : 'A removed agent\'s own' ?></div>
                                 <?php } ?>
                                 <?php if ($row['canned_response_archived_at']) { ?>
                                     <div class="small text-body-secondary"><i class="fas fa-fw fa-archive me-1"></i><?= escapeHtml(rekovT('Archived')) ?> <?= date('M j, Y', strtotime($row['canned_response_archived_at'])) ?></div>

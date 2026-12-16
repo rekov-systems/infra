@@ -52,21 +52,27 @@ if ($access['financial']) {
 }
 
 $hour = intval(date('G'));
-$greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
+$greeting = rekovT($hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening'));
 $first_name = explode(' ', trim(stripslashes($session_name)))[0];
 
 $priority_colors = ['Urgent' => 'dark', 'High' => 'danger', 'Medium' => 'warning', 'Low' => 'info'];
 
 // One plain sentence on the state of the day, under the greeting
-$summary = 'It\'s ' . date('l, F j') . '.';
+$summary = str_replace('{date}', formatDate(date('Y-m-d')), rekovT("It's {date}."));
 if ($my_tickets !== null) {
     $open = $my_tickets['total'];
     if ($open === 0) {
-        $summary .= ' No open tickets are assigned to you.';
+        $summary .= ' ' . rekovT('No open tickets are assigned to you.');
     } else {
-        $summary .= " You have $open open ticket" . ($open === 1 ? '' : 's');
+        $summary .= ' ' . str_replace('{count}', (string) $open, rekovT($open === 1 ? 'You have {count} open ticket assigned to you.' : 'You have {count} open tickets assigned to you.'));
         $breached = $my_tickets['breached'];
-        $summary .= $breached ? ', ' . ($breached === $open ? ($open === 1 ? 'and it is' : 'all') : "$breached of them") . ' past SLA.' : '.';
+        if ($breached === $open && $open === 1) {
+            $summary .= ' ' . rekovT('It has breached its SLA.');
+        } elseif ($breached === $open) {
+            $summary .= ' ' . rekovT('All have breached their SLA.');
+        } elseif ($breached > 0) {
+            $summary .= ' ' . str_replace('{count}', (string) $breached, rekovT('{count} of them have breached their SLA.'));
+        }
     }
 }
 
@@ -105,7 +111,7 @@ if ($getting_started) {
             <div class="d-flex align-items-start gap-3">
                 <span class="itflow-gs-card-icon" aria-hidden="true"><i class="fas fa-flag-checkered"></i></span>
                 <div class="min-w-0 flex-grow-1">
-                    <h2 id="dashGettingStarted" class="h6 fw-semibold mb-1">Finish setting up <span class="text-body-secondary fw-normal">· <?= $gs_card_progress['done'] ?> <?= escapeHtml(rekovT('of')) ?> <?= $gs_card_progress['total'] ?></span></h2>
+                    <h2 id="dashGettingStarted" class="h6 fw-semibold mb-1"><?= escapeHtml(rekovT('Finish setting up')) ?> <span class="text-body-secondary fw-normal">· <?= $gs_card_progress['done'] ?> <?= escapeHtml(rekovT('of')) ?> <?= $gs_card_progress['total'] ?></span></h2>
                     <div class="progress itflow-gs-progress mb-2" role="progressbar" aria-label="How far setting up has got" aria-valuenow="<?= $gs_card_progress['done'] ?>" aria-valuemin="0" aria-valuemax="<?= $gs_card_progress['total'] ?>">
                         <div class="progress-bar" style="width: <?= round($gs_card_progress['done'] * 100 / max(1, $gs_card_progress['total'])) ?>%"></div>
                     </div>
@@ -155,9 +161,9 @@ if ($getting_started) {
                 <?php } else { ?>
                     <div class="itflow-dash-rail-item itflow-dash-rail-clear" style="--itflow-dash-tone: var(--bs-success)">
                         <span class="itflow-dash-rail-label text-body fw-semibold">
-                            <i class="fas fa-fw fa-check-circle text-success-emphasis" aria-hidden="true"></i>Nothing needs attention
+                            <i class="fas fa-fw fa-check-circle text-success-emphasis" aria-hidden="true"></i><?= escapeHtml(rekovT('Nothing needs attention')) ?>
                         </span>
-                        <span class="itflow-dash-rail-detail">No breached SLAs, unassigned tickets, overdue invoices, or anything expiring in the next 30 days.</span>
+                        <span class="itflow-dash-rail-detail"><?= escapeHtml(rekovT('No breached SLAs, unassigned tickets, overdue invoices, or anything expiring in the next 30 days.')) ?></span>
                     </div>
                 <?php } ?>
             </div>
@@ -168,13 +174,13 @@ if ($getting_started) {
 
 <?php if ($my_tickets !== null) { ?>
 
-    <h2 class="itflow-dash-section mb-2">Your day</h2>
+    <h2 class="itflow-dash-section mb-2"><?= escapeHtml(rekovT('Your day')) ?></h2>
 
     <div class="row g-3 mb-3">
         <div class="col-xl-8">
             <div class="card h-100 mb-0 bg-dark">
                 <div class="card-header d-flex align-items-center">
-                    <h3 class="card-title mb-0 me-auto">Open and assigned to you</h3>
+                    <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Open and assigned to you')) ?></h3>
                     <?php if ($my_tickets['total']) { ?>
                         <a class="small text-light" href="/agent/tickets.php?assigned=<?= intval($session_user_id) ?>">View all <?= $my_tickets['total'] ?></a>
                     <?php } ?>
@@ -208,7 +214,7 @@ if ($getting_started) {
                 <?php } else { ?>
                     <div class="card-body text-center text-body-secondary py-5">
                         <i class="fas fa-mug-hot fa-2x mb-2 d-block" aria-hidden="true"></i>
-                        No open tickets assigned to you.
+                        <?= escapeHtml(rekovT('No open tickets assigned to you.')) ?>
                     </div>
                 <?php } ?>
             </div>
@@ -217,11 +223,11 @@ if ($getting_started) {
         <div class="col-xl-4">
             <div class="card h-100 mb-0">
                 <div class="card-header d-flex align-items-center">
-                    <h3 class="card-title mb-0 me-auto">Your schedule</h3>
-                    <?php if (moduleOn('calendar')) { ?><a class="small" href="/agent/calendar.php">Open calendar</a><?php } elseif (moduleOn('dispatch')) { ?><a class="small" href="/agent/dispatch.php">Open Dispatch</a><?php } ?>
+                    <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Your schedule')) ?></h3>
+                    <?php if (moduleOn('calendar')) { ?><a class="small" href="/agent/calendar.php"><?= escapeHtml(rekovT('Open calendar')) ?></a><?php } elseif (moduleOn('dispatch')) { ?><a class="small" href="/agent/dispatch.php"><?= escapeHtml(rekovT('Open Dispatch')) ?></a><?php } ?>
                 </div>
                 <?php if ($schedule['items']) { ?>
-                    <div class="itflow-dash-schedule" tabindex="0" aria-label="Your schedule for the next 7 days">
+                    <div class="itflow-dash-schedule" tabindex="0" aria-label="<?= escapeHtml(rekovT('Your schedule for the next 7 days')) ?>">
                         <?php
                         $schedule_day = null;
                         foreach ($schedule['items'] as $item) {
@@ -232,7 +238,7 @@ if ($getting_started) {
                             <?php } ?>
                             <a class="itflow-dash-schedule-item<?= (!$item['all_day'] && !$item['ongoing'] && strtotime($item['when']) < time()) ? ' is-past' : '' ?><?= !empty($item['modal']) ? ' ajax-modal' : '' ?>" href="<?= escapeHtml($item['url']) ?>"<?php if (!empty($item['modal'])) { ?> data-modal-size="lg" data-modal-url="<?= escapeHtml($item['modal']) ?>"<?php } ?>>
                                 <span class="itflow-dash-schedule-time">
-                                    <?= $item['ongoing'] ? 'Ongoing' : ($item['all_day'] ? 'All day' : escapeHtml(date('g:i A', strtotime($item['when'])))) ?>
+                                    <?= $item['ongoing'] ? escapeHtml(rekovT('Ongoing')) : ($item['all_day'] ? escapeHtml(rekovT('All day')) : escapeHtml(date('g:i A', strtotime($item['when'])))) ?>
                                 </span>
                                 <span class="itflow-dash-schedule-mark" style="background-color: <?= $item['color'] ? escapeHtml($item['color']) : 'var(--itflow-accent)' ?>"></span>
                                 <span class="flex-grow-1 overflow-hidden">
@@ -249,12 +255,12 @@ if ($getting_started) {
                         <?php } ?>
                     </div>
                     <?php if ($schedule['total'] > count($schedule['items'])) { ?>
-                        <?php if (moduleOn('calendar')) { ?><a class="card-footer small text-decoration-none py-2" href="/agent/calendar.php"><?= $schedule['total'] - count($schedule['items']) ?> more this week</a><?php } else { ?><div class="card-footer small text-body-secondary py-2"><?= $schedule['total'] - count($schedule['items']) ?> more this week</div><?php } ?>
+                        <?php if (moduleOn('calendar')) { ?><a class="card-footer small text-decoration-none py-2" href="/agent/calendar.php"><?= $schedule['total'] - count($schedule['items']) ?> <?= escapeHtml(rekovT('more this week')) ?></a><?php } else { ?><div class="card-footer small text-body-secondary py-2"><?= $schedule['total'] - count($schedule['items']) ?> <?= escapeHtml(rekovT('more this week')) ?></div><?php } ?>
                     <?php } ?>
                 <?php } else { ?>
                     <div class="card-body text-center text-body-secondary py-5">
                         <i class="far fa-calendar-check fa-2x mb-2 d-block" aria-hidden="true"></i>
-                        Nothing scheduled in the next 7 days.
+                        <?= escapeHtml(rekovT('Nothing scheduled in the next 7 days.')) ?>
                     </div>
                 <?php } ?>
             </div>
@@ -265,8 +271,8 @@ if ($getting_started) {
         <div class="col-md-6 col-xl-4">
             <div class="card h-100 mb-0">
                 <div class="card-header d-flex align-items-center">
-                    <h3 class="card-title mb-0 me-auto">Your time this week</h3>
-                    <span class="small text-body-secondary">Last week <?= dashboardDuration($time_week['last_week']) ?></span>
+                    <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Your time this week')) ?></h3>
+                    <span class="small text-body-secondary"><?= escapeHtml(rekovT('Last week')) ?> <?= dashboardDuration($time_week['last_week']) ?></span>
                 </div>
                 <?php if ($time_week['total'] > 0) { ?>
                 <div class="card-body pt-2 d-flex flex-column">
@@ -275,12 +281,12 @@ if ($getting_started) {
                         <span><span class="itflow-dash-legend-swatch d-inline-block me-1" style="background-color: var(--itflow-accent)"></span><?= escapeHtml(rekovT('Billable')) ?> <?= dashboardDuration($time_week['billable']) ?></span>
                         <span><span class="itflow-dash-legend-swatch d-inline-block me-1" style="background-color: var(--bs-tertiary-color)"></span><?= escapeHtml(rekovT('Not billable')) ?> <?= dashboardDuration($time_week['total'] - $time_week['billable']) ?></span>
                     </span>
-                    <div class="itflow-dash-chart itflow-dash-chart-sm flex-grow-1"><canvas id="dashTimeWeek" aria-label="Hours logged per day this week"></canvas></div>
+                    <div class="itflow-dash-chart itflow-dash-chart-sm flex-grow-1"><canvas id="dashTimeWeek" aria-label="<?= escapeHtml(rekovT('Hours logged per day this week')) ?>"></canvas></div>
                 </div>
                 <?php } else { ?>
                     <div class="card-body text-center text-body-secondary py-5">
                         <i class="far fa-clock fa-2x mb-2 d-block" aria-hidden="true"></i>
-                        No time logged on tickets yet this week.
+                        <?= escapeHtml(rekovT('No time logged on tickets yet this week.')) ?>
                     </div>
                 <?php } ?>
             </div>
@@ -291,7 +297,7 @@ if ($getting_started) {
             <div class="col-md-6 col-xl-4">
                 <div class="card h-100 mb-0">
                     <div class="card-header d-flex align-items-center">
-                        <h3 class="card-title mb-0 me-auto">Open tickets by tech</h3>
+                        <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Open tickets by tech')) ?></h3>
                     </div>
                     <div class="card-body pt-2">
                         <?php if ($team['techs'] || $team['unassigned']) { ?>
@@ -302,7 +308,7 @@ if ($getting_started) {
                                     <a class="itflow-dash-bar" href="/agent/tickets.php?assigned=<?= intval($tech['user_id']) ?>">
                                         <span class="itflow-dash-bar-label"><?= escapeHtml($tech['user_name']) ?></span>
                                         <span class="itflow-dash-bar-value">
-                                            <?php if ($tech_breached) { ?><span class="small fw-normal text-danger-emphasis me-2"><?= $tech_breached ?> past SLA</span><?php } ?><?= $tech_open ?>
+                                            <?php if ($tech_breached) { ?><span class="small fw-normal text-danger-emphasis me-2"><?= $tech_breached ?> <?= escapeHtml(rekovT('past SLA')) ?></span><?php } ?><?= $tech_open ?>
                                         </span>
                                         <span class="itflow-dash-bar-track">
                                             <span class="itflow-dash-bar-fill" style="width: <?= round(($tech_open - $tech_breached) / $team_max * 100, 1) ?>%"></span><?php if ($tech_breached) { ?><span class="itflow-dash-bar-fill bg-danger" style="width: <?= round($tech_breached / $team_max * 100, 1) ?>%"></span><?php } ?>
@@ -328,11 +334,11 @@ if ($getting_started) {
         <div class="<?= $team !== null ? 'col-xl-4' : 'col-md-6 col-xl-8' ?>">
             <div class="card h-100 mb-0">
                 <div class="card-header d-flex align-items-center">
-                    <h3 class="card-title mb-0 me-auto">Opened and resolved</h3>
-                    <span class="small text-body-secondary">Last 12 weeks</span>
+                    <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Opened and resolved')) ?></h3>
+                    <span class="small text-body-secondary"><?= escapeHtml(rekovT('Last 12 weeks')) ?></span>
                 </div>
                 <div class="card-body d-flex flex-column">
-                    <div class="itflow-dash-chart flex-grow-1"><canvas id="dashTicketTrend" aria-label="Tickets opened and resolved per week"></canvas></div>
+                    <div class="itflow-dash-chart flex-grow-1"><canvas id="dashTicketTrend" aria-label="<?= escapeHtml(rekovT('Tickets opened and resolved per week')) ?>"></canvas></div>
                 </div>
             </div>
         </div>
@@ -375,7 +381,7 @@ if ($getting_started) {
                                             <span class="text-body-tertiary"><?= escapeHtml($period['compare']) ?></span>
                                         </span>
                                     <?php } else { ?>
-                                        <span class="d-block small text-body-tertiary text-truncate">No earlier data to compare</span>
+                                        <span class="d-block small text-body-tertiary text-truncate"><?= escapeHtml(rekovT('No earlier data to compare')) ?></span>
                                     <?php } ?>
                                 </a>
                             </div>
@@ -396,7 +402,7 @@ if ($getting_started) {
                 <?php }
             } elseif ($now_cards) { ?>
                 <div class="col-lg-4 itflow-dash-now">
-                    <div class="px-3 pt-3 pb-1 small fw-semibold text-body-secondary">Right now</div>
+                    <div class="px-3 pt-3 pb-1 small fw-semibold text-body-secondary"><?= escapeHtml(rekovT('Right now')) ?></div>
                     <div class="list-group list-group-flush">
                         <?php foreach ($now_cards as $card) { ?>
                             <a href="<?= escapeHtml($card['url']) ?>" class="list-group-item list-group-item-action border-0 d-flex justify-content-between align-items-baseline gap-3 py-1">
@@ -416,11 +422,11 @@ if ($getting_started) {
             <div class="<?= $accounts === null ? 'col-12' : 'col-xl-8' ?>">
                 <div class="card h-100 mb-0">
                     <div class="card-header d-flex align-items-center">
-                        <h3 class="card-title mb-0 me-auto">Cash flow</h3>
+                        <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Cash flow')) ?></h3>
                         <span class="small text-body-secondary"><?= intval($chart_data['cash_flow']['year']) ?></span>
                     </div>
                     <div class="card-body">
-                        <div class="itflow-dash-chart itflow-dash-chart-lg"><canvas id="dashCashFlow" aria-label="Income and expenses per month, with what is expected in the months ahead"></canvas></div>
+                        <div class="itflow-dash-chart itflow-dash-chart-lg"><canvas id="dashCashFlow" aria-label="<?= escapeHtml(rekovT('Income and expenses per month, with what is expected in the months ahead')) ?>"></canvas></div>
                         <?php if (array_sum($chart_data['cash_flow']['expected_income']) + array_sum($chart_data['cash_flow']['expected_expenses']) > 0) { ?>
                             <p class="small text-body-tertiary mt-2 mb-0">
                                 Lighter bars are expected: what's still owed on unpaid invoices, by due date, plus recurring invoices and expenses in the month they next run. Overdue invoices aren't counted.
@@ -434,12 +440,12 @@ if ($getting_started) {
                 <div class="card h-100 mb-0">
                     <div class="card-header d-flex align-items-center">
                         <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Accounts')) ?></h3>
-                        <a class="small" href="/agent/accounts.php">View accounts</a>
+                        <a class="small" href="/agent/accounts.php"><?= escapeHtml(rekovT('View accounts')) ?></a>
                     </div>
                     <?php if ($accounts) {
                         $accounts_total = array_sum(array_map('floatval', array_column($accounts, 'balance'))); ?>
                         <div class="card-body flex-grow-0 pt-2 pb-3">
-                            <span class="d-block small text-body-secondary">Total balance</span>
+                            <span class="d-block small text-body-secondary"><?= escapeHtml(rekovT('Total balance')) ?></span>
                             <span class="d-block itflow-dash-money-value mb-0 <?= $accounts_total < 0 ? 'text-danger' : '' ?>"><?= escapeHtml(dashboardMoney($accounts_total)) ?></span>
                         </div>
                         <ul class="list-group list-group-flush">
@@ -467,8 +473,8 @@ if ($getting_started) {
                 <div class="<?= $top_clients !== null ? 'col-lg-6' : 'col-12' ?>">
                     <div class="card h-100 mb-0">
                         <div class="card-header d-flex align-items-center">
-                            <h3 class="card-title mb-0 me-auto">Receivables aging</h3>
-                            <a class="small" href="/agent/invoices.php?status=Unpaid">View unpaid invoices</a>
+                            <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Receivables aging')) ?></h3>
+                            <a class="small" href="/agent/invoices.php?status=Unpaid"><?= escapeHtml(rekovT('View unpaid invoices')) ?></a>
                         </div>
                         <?php if ($aging['total'] > 0) { ?>
                             <div class="card-body flex-grow-0 pt-2">
@@ -476,7 +482,7 @@ if ($getting_started) {
                                     <span class="itflow-dash-money-value mb-0"><?= escapeHtml(dashboardMoney($aging['total'])) ?></span>
                                     <span class="small text-body-secondary">owed on <?= $aging['count'] ?> <?= escapeHtml(rekovT('invoice')) ?><?= $aging['count'] === 1 ? '' : 's' ?></span>
                                 </div>
-                                <div class="itflow-dash-aging mb-3" role="img" aria-label="Receivables by days past due">
+                                <div class="itflow-dash-aging mb-3" role="img" aria-label="<?= escapeHtml(rekovT('Receivables by days past due')) ?>">
                                     <?php foreach ($aging['buckets'] as $bucket_key => $bucket) {
                                         if ($bucket['amount'] > 0) { ?>
                                             <span class="itflow-dash-age-<?= str_replace('+', 'plus', $bucket_key) ?>" style="width: <?= round($bucket['amount'] / $aging['total'] * 100, 2) ?>%"
@@ -493,7 +499,7 @@ if ($getting_started) {
                                     <?php } ?>
                                 </div>
                             </div>
-                            <div class="px-3 pb-1 small fw-semibold text-body-secondary">Owe the most</div>
+                            <div class="px-3 pb-1 small fw-semibold text-body-secondary"><?= escapeHtml(rekovT('Owe the most')) ?></div>
                             <div class="list-group list-group-flush">
                                 <?php foreach ($aging['clients'] as $row) {
                                     $days_late = intval($row['days_late']); ?>
@@ -525,8 +531,8 @@ if ($getting_started) {
                 <div class="<?= $aging !== null ? 'col-lg-6' : 'col-12' ?>">
                     <div class="card h-100 mb-0">
                         <div class="card-header d-flex align-items-center">
-                            <h3 class="card-title mb-0 me-auto">Top clients</h3>
-                            <span class="small text-body-secondary">Paid, <?= escapeHtml(strtolower($period['label'])) ?></span>
+                            <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Top clients')) ?></h3>
+                            <span class="small text-body-secondary"><?= escapeHtml(rekovT('Paid,')) ?> <?= escapeHtml(strtolower($period['label'])) ?></span>
                         </div>
                         <div class="card-body pt-2">
                             <?php if ($top_clients['clients']) { ?>
@@ -543,7 +549,7 @@ if ($getting_started) {
                                     <?php } ?>
                                 </div>
                             <?php } else { ?>
-                                <div class="text-center text-body-secondary py-5">No client payments in this period.</div>
+                                <div class="text-center text-body-secondary py-5"><?= escapeHtml(rekovT('No client payments in this period.')) ?></div>
                             <?php } ?>
                         </div>
                     </div>
@@ -565,7 +571,7 @@ if ($getting_started) {
                     <div class="card h-100 mb-0">
                         <div class="card-header d-flex align-items-center">
                             <h3 class="card-title mb-0 me-auto"><?= $title ?></h3>
-                            <span class="small text-body-secondary">Top 5</span>
+                            <span class="small text-body-secondary"><?= escapeHtml(rekovT('Top 5')) ?></span>
                         </div>
                         <div class="card-body">
                             <?php if ($chart_data['breakdowns'][$key]['values']) { ?>
@@ -578,7 +584,7 @@ if ($getting_started) {
                                 </div>
                                 <ul class="itflow-dash-legend list-unstyled mb-0 mt-3" data-donut-legend="<?= $canvas_id ?>"></ul>
                             <?php } else { ?>
-                                <div class="text-center text-body-secondary py-5">Nothing in this period.</div>
+                                <div class="text-center text-body-secondary py-5"><?= escapeHtml(rekovT('Nothing in this period.')) ?></div>
                             <?php } ?>
                         </div>
                     </div>
@@ -590,8 +596,8 @@ if ($getting_started) {
             <div class="col-lg">
                 <div class="card h-100 mb-0">
                     <div class="card-header d-flex align-items-center">
-                        <h3 class="card-title mb-0 me-auto">Latest income</h3>
-                        <a class="small" href="/agent/income.php">View all income</a>
+                        <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Latest income')) ?></h3>
+                        <a class="small" href="/agent/income.php"><?= escapeHtml(rekovT('View all income')) ?></a>
                     </div>
                     <?php if ($latest_income) { ?>
                         <div class="list-group list-group-flush">
@@ -614,8 +620,8 @@ if ($getting_started) {
             <div class="col-lg">
                 <div class="card h-100 mb-0">
                     <div class="card-header d-flex align-items-center">
-                        <h3 class="card-title mb-0 me-auto">Latest expenses</h3>
-                        <a class="small" href="/agent/expenses.php">View all expenses</a>
+                        <h3 class="card-title mb-0 me-auto"><?= escapeHtml(rekovT('Latest expenses')) ?></h3>
+                        <a class="small" href="/agent/expenses.php"><?= escapeHtml(rekovT('View all expenses')) ?></a>
                     </div>
                     <?php if ($latest_expenses) { ?>
                         <ul class="list-group list-group-flush">
@@ -630,7 +636,7 @@ if ($getting_started) {
                             <?php } ?>
                         </ul>
                     <?php } else { ?>
-                        <div class="card-body text-center text-body-secondary">No expenses yet.</div>
+                        <div class="card-body text-center text-body-secondary"><?= escapeHtml(rekovT('No expenses yet.')) ?></div>
                     <?php } ?>
                 </div>
             </div>
@@ -657,7 +663,7 @@ if ($getting_started) {
     <div class="card">
         <div class="card-body text-center text-body-secondary py-5">
             <i class="fas fa-compass fa-3x mb-3 d-block" aria-hidden="true"></i>
-            Your role has no dashboard sections. Use the menu or <kbd>Ctrl</kbd> + <kbd>K</kbd> to find what you need.
+            <?= escapeHtml(rekovT('Your role has no dashboard sections. Use the menu or')) ?> <kbd>Ctrl</kbd> + <kbd>K</kbd> to find what you need.
         </div>
     </div>
 <?php } ?>
@@ -667,6 +673,12 @@ if ($getting_started) {
 <?php require_once "../includes/footer.php"; ?>
 
 <?php if ($chart_data) { ?>
+    <script>window.itflowDashboardUi = <?= json_encode([
+        'Opened' => rekovT('Opened'), 'Resolved' => rekovT('Resolved'),
+        'Income' => rekovT('Income'), 'Expenses' => rekovT('Expenses'),
+        'Expected income' => rekovT('Expected income'), 'Expected expenses' => rekovT('Expected expenses'),
+        'Income last year' => rekovT('Income last year'),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
     <script>window.itflowDashboardData = <?= json_encode($chart_data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
     <script src="<?= staticFileUrl('/js/dashboard.js') ?>"></script>
 <?php } ?>

@@ -1083,7 +1083,11 @@ function tripUnbill($trip_id, &$error = '') {
         return '';
     }
     if (intval($row['trip_invoice_item_id']) && $invoice['invoice_status'] !== 'Cancelled') {
-        billingItemDelete('invoice', intval($invoice['invoice_id']), intval($row['trip_invoice_item_id']));
+        $line_error = '';
+        if (!billingItemDelete('invoice', intval($invoice['invoice_id']), intval($row['trip_invoice_item_id']), $line_error)) {
+            $error = $line_error ?: 'The trip line could not be removed from the invoice.';
+            return '';
+        }
     }
     mysqli_query($mysqli, "UPDATE trips SET trip_invoice_id = 0, trip_invoice_item_id = 0 WHERE trip_id = $id");
     return $number;

@@ -59,6 +59,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
     // Signing - the rounds, newest first, the latest's state, and the copy signed by both
     $signing = contractSignaturesReady();
     $rounds = $signing ? contractSignatureRounds($contract_id) : [];
+    $amendments = $signing ? contractAmendmentsForContract($contract_id) : [];
     $latest = $rounds[0] ?? null;
     $latest_state = contractSignatureState($latest);
     $signed_round = contractSignatureSigned($rounds);
@@ -192,6 +193,25 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
             <i class="fas fa-file-invoice"></i><span><?= escapeHtml(rekovT('Origin quote')) ?>:</span>
             <a href="quote.php?quote_id=<?= intval($origin_quote['quote_id']) ?>"><?= escapeHtml($origin_quote['quote_prefix'] . $origin_quote['quote_number'] . ' · ' . $origin_quote['quote_scope']) ?></a>
         </div>
+    <?php } ?>
+
+    <?php if ($signing) { ?>
+        <section class="card mb-3" id="contract-amendments">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <h2 class="h6 mb-0 me-auto"><i class="fas fa-file-signature text-secondary me-2"></i>Otrosíes y cambios acordados</h2>
+                <?php if ($can_edit && $status === 'Active') { ?><button type="button" class="btn btn-sm btn-outline-primary ajax-modal" data-modal-size="xl" data-modal-url="modals/contract/contract_amendment.php?id=<?= $contract_id ?>"><i class="fas fa-plus me-1"></i>Crear otrosí</button><?php } ?>
+            </div>
+            <?php if (!$amendments) { ?><div class="card-body text-body-secondary small">Aún no hay cambios contractuales registrados. Los cambios posteriores se firman en un documento separado; el contrato original permanece intacto.</div><?php } else { ?>
+                <div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Documento y precio</th><th>Vigencia</th><th>Estado</th><th class="text-end">Acción</th></tr></thead><tbody>
+                    <?php foreach ($amendments as $amendment) { $amendment_status = contractAmendmentStatusLabel($amendment); $signature_link = !empty($amendment['contract_signature_id']) && empty($amendment['signature_withdrawn_at']) ? contractSignatureUrl(contractSignatureRow($amendment['contract_signature_id'])) : ''; ?>
+                        <tr><td><strong>Otrosí <?= intval($amendment['contract_amendment_number']) ?> · <?= escapeHtml($amendment['contract_amendment_title']) ?></strong><div class="small text-body-secondary">Precio anterior <?= escapeHtml(billingMoney($amendment['contract_amendment_previous_price'], $amendment['contract_amendment_currency_code'])) ?> · nuevo <?= escapeHtml(billingMoney($amendment['contract_amendment_new_price'], $amendment['contract_amendment_currency_code'])) ?> · <?= escapeHtml($amendment['contract_amendment_price_frequency']) ?></div><?php if (!empty($amendment['contract_amendment_recurring_item_name'])) { ?><div class="small text-body-secondary">Concepto recurrente: <?= escapeHtml($amendment['contract_amendment_recurring_item_name']) ?></div><?php } $billing_state = contractAmendmentBillingState($amendment); ?><div class="small text-<?= escapeHtml($billing_state[1]) ?>"><?= escapeHtml($billing_state[0]) ?></div></td>
+                            <td><?= escapeHtml(formatDate($amendment['contract_amendment_effective_date'])) ?></td>
+                            <td><span class="badge text-bg-<?= $amendment_status[1] ?>"><?= escapeHtml($amendment_status[0]) ?></span></td>
+                            <td class="text-end"><?php if ($can_edit && !empty($amendment['contract_signature_id']) && !empty($amendment['signature_client_signed_at']) && empty($amendment['signature_agent_signed_at']) && empty($amendment['signature_withdrawn_at'])) { ?><button type="button" class="btn btn-sm btn-success ajax-modal" data-modal-url="modals/contract/contract_countersign.php?id=<?= intval($amendment['contract_signature_id']) ?>">Firmar por Rekov</button><?php } elseif ($signature_link && $can_edit && in_array($amendment['contract_amendment_status'], ['sent', 'client_signed'], true)) { ?><a class="btn btn-sm btn-outline-secondary" href="<?= escapeHtml($signature_link) ?>" target="_blank" rel="noopener">Abrir documento</a><?php } elseif (!empty($amendment['contract_signature_id'])) { ?><a class="btn btn-sm btn-outline-secondary" href="post.php?export_contract_pdf=<?= $contract_id ?>&round=<?= intval($amendment['contract_signature_id']) ?>">Descargar copia</a><?php } ?></td></tr>
+                    <?php } ?>
+                </tbody></table></div>
+            <?php } ?>
+        </section>
     <?php } ?>
 
     <?php if (in_array($state['key'], ['renewing', 'ending'], true) && $notice !== '') { ?>

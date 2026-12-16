@@ -19,7 +19,7 @@ require_once "../functions.php";
 
 if (isset($_GET['stripe_create_pi'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
 
     // Params from POST (guest_pay_invoice_stripe.js)
     $jsonStr = file_get_contents('php://input');
@@ -150,7 +150,7 @@ if (isset($_GET['stripe_create_pi'])) {
 // A new card in place of one on autopay running out - from the reminder's link (guest/guest_card_update.php, cardUpdateCheckoutStart())
 if (isset($_GET['guest_card_update_checkout'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
 
     // logAudit() reads these globals - without them guest audit rows have no IP
@@ -182,7 +182,7 @@ if (isset($_GET['guest_card_update_checkout'])) {
 
 if (isset($_GET['guest_autopay_checkout'])) {
 
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
 
     // logAudit() reads these globals - without them guest audit rows have no IP

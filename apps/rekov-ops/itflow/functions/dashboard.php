@@ -25,6 +25,46 @@
  * ---------- periods ----------
  */
 
+/** Translate reviewed dashboard templates while preserving their dynamic values. */
+function dashboardText($template, $values = []) {
+    $replace = [];
+    foreach ($values as $key => $value) {
+        $replace['{' . $key . '}'] = (string) $value;
+    }
+    return strtr(rekovT($template), $replace);
+}
+
+/** Short axis labels follow the selected interface language, not regional number formats. */
+function dashboardShortMonth($date) {
+    global $config_rekov_interface_language;
+    $timestamp = strtotime((string) $date);
+    if ($timestamp === false) return '';
+    if (($config_rekov_interface_language ?? 'es_CO') === 'es_CO') {
+        return [1 => 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][intval(date('n', $timestamp))];
+    }
+    return date('M', $timestamp);
+}
+
+function dashboardShortDate($date) {
+    global $config_rekov_interface_language;
+    $timestamp = strtotime((string) $date);
+    if ($timestamp === false) return '';
+    if (($config_rekov_interface_language ?? 'es_CO') === 'es_CO') {
+        return date('j', $timestamp) . ' ' . dashboardShortMonth($date);
+    }
+    return date('M j', $timestamp);
+}
+
+function dashboardShortWeekday($date) {
+    global $config_rekov_interface_language;
+    $timestamp = strtotime((string) $date);
+    if ($timestamp === false) return '';
+    if (($config_rekov_interface_language ?? 'es_CO') === 'es_CO') {
+        return [1 => 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][intval(date('N', $timestamp))];
+    }
+    return date('D', $timestamp);
+}
+
 /** The preset periods, plus every year that has data. Key => label. */
 function dashboardPeriodOptions() {
     global $mysqli;
@@ -35,6 +75,9 @@ function dashboardPeriodOptions() {
         'quarter' => 'This quarter',
         'ytd' => 'Year to date',
     ];
+    foreach ($options as $key => $label) {
+        $options[$key] = rekovT($label);
+    }
 
     // The years with anything in them. Each table is asked for its first date from a year on, then
     // from the year after the one that gave - one step into the date's index a time (3.6.4 gave
@@ -97,8 +140,8 @@ function dashboardPeriod($key) {
             'end' => "$year-12-31",
             'prev_start' => ($year - 1) . '-01-01',
             'prev_end' => ($year - 1) . '-12-31',
-            'compare' => 'vs ' . ($year - 1),
-            'compare_long' => 'compared with ' . ($year - 1),
+            'compare' => rekovT('vs') . ' ' . ($year - 1),
+            'compare_long' => rekovT('compared with ') . ($year - 1),
             'chart_end' => "$year-12-01",
             'chart_label' => (string) $year,
         ];
@@ -142,13 +185,13 @@ function dashboardPeriod($key) {
 
     return [
         'key' => $key,
-        'label' => $label,
+        'label' => rekovT($label),
         'start' => $start,
         'end' => $today,
         'prev_start' => $prev_start,
         'prev_end' => $prev_end,
-        'compare' => $compare,
-        'compare_long' => $compare_long,
+        'compare' => rekovT($compare),
+        'compare_long' => rekovT($compare_long),
         'chart_end' => date('Y-m-01'),
         'chart_label' => 'Last 12 months',
     ];
@@ -270,7 +313,7 @@ function dashboardAttention($access) {
         $items[] = [
             'count' => $overdue_count,
             'label' => 'Overdue invoices', 'one' => 'Overdue invoice', 'icon' => 'file-invoice-dollar', 'tone' => 'danger',
-            'detail' => $overdue_count ? dashboardMoney($overdue_amount) . ' outstanding' : null,
+            'detail' => $overdue_count ? dashboardText('{amount} outstanding', ['amount' => dashboardMoney($overdue_amount)]) : null,
             'url' => '/agent/invoices.php?status=Overdue',
         ];
         $items[] = [
@@ -289,7 +332,7 @@ function dashboardAttention($access) {
         $items[] = [
             'count' => intval($reprice['lines']),
             'label' => 'Lines at an old price', 'one' => 'Line at an old price', 'icon' => 'tags', 'tone' => 'warning',
-            'detail' => $reprice['monthly'] > 0 ? '+' . dashboardMoney($reprice['monthly']) . ' a month on recurring' : ($reprice['lines'] ? 'On recurring invoices, drafts and quotes' : null),
+            'detail' => $reprice['monthly'] > 0 ? dashboardText('+{amount} a month on recurring', ['amount' => dashboardMoney($reprice['monthly'])]) : ($reprice['lines'] ? rekovT('On recurring invoices, drafts and quotes') : null),
             'url' => '/agent/products_reprice.php',
         ];
         // Hardware sold in the last 90 days that isn't on the client's assets yet
@@ -298,7 +341,7 @@ function dashboardAttention($access) {
             $items[] = [
                 'count' => $hardware['units'],
                 'label' => 'Hardware not on assets', 'icon' => 'laptop', 'tone' => 'info',
-                'detail' => $hardware['units'] ? 'Sold on ' . $hardware['invoices'] . ' invoice' . ($hardware['invoices'] === 1 ? '' : 's') . ' in 90 days' : null,
+                'detail' => $hardware['units'] ? dashboardText($hardware['invoices'] === 1 ? 'Sold on {count} invoice in 90 days' : 'Sold on {count} invoices in 90 days', ['count' => $hardware['invoices']]) : null,
                 'url' => '/agent/invoices.php?hardware=1&dtf=' . date('Y-m-d', strtotime('-90 days')) . '&dtt=' . date('Y-m-d'),
             ];
         }
@@ -315,7 +358,7 @@ function dashboardAttention($access) {
             $items[] = [
                 'count' => $to_bill['count'],
                 'label' => 'Expenses to bill', 'one' => 'Expense to bill', 'icon' => 'shopping-cart', 'tone' => 'info',
-                'detail' => $to_bill['count'] ? dashboardMoney($to_bill['value']) . ' to bill on' : null,
+                'detail' => $to_bill['count'] ? dashboardText('{amount} to bill on', ['amount' => dashboardMoney($to_bill['value'])]) : null,
                 'url' => '/agent/expenses.php?show=to_bill',
             ];
             // What agents paid personally and haven't been paid back for
@@ -323,7 +366,7 @@ function dashboardAttention($access) {
             $items[] = [
                 'count' => $owed['count'],
                 'label' => 'Expenses to reimburse', 'one' => 'Expense to reimburse', 'icon' => 'hand-holding-usd', 'tone' => 'warning',
-                'detail' => $owed['count'] ? dashboardMoney($owed['total']) . ' owed to ' . ($owed['agents'] === 1 ? '1 agent' : $owed['agents'] . ' agents') : null,
+                'detail' => $owed['count'] ? dashboardText($owed['agents'] === 1 ? '{amount} owed to {count} agent' : '{amount} owed to {count} agents', ['amount' => dashboardMoney($owed['total']), 'count' => $owed['agents']]) : null,
                 'url' => '/agent/expenses.php?show=to_reimburse',
             ];
             // Trips to bill to clients, and the driving in their own vehicles not paid for yet
@@ -331,7 +374,7 @@ function dashboardAttention($access) {
             $items[] = [
                 'count' => $trips_to_bill['count'],
                 'label' => 'Trips to bill', 'one' => 'Trip to bill', 'icon' => 'route', 'tone' => 'info',
-                'detail' => $trips_to_bill['count'] ? dashboardMoney($trips_to_bill['value']) . ' of travel' : null,
+                'detail' => $trips_to_bill['count'] ? dashboardText('{amount} of travel', ['amount' => dashboardMoney($trips_to_bill['value'])]) : null,
                 'url' => '/agent/unbilled_time.php',
             ];
             if (tripPayBackOn()) {
@@ -339,7 +382,7 @@ function dashboardAttention($access) {
                 $items[] = [
                     'count' => $mileage['count'],
                     'label' => 'Mileage to pay back', 'icon' => 'car-side', 'tone' => 'warning',
-                    'detail' => $mileage['count'] ? dashboardMoney($mileage['value']) . ' owed to ' . ($mileage['agents'] === 1 ? '1 agent' : $mileage['agents'] . ' agents') : null,
+                    'detail' => $mileage['count'] ? dashboardText($mileage['agents'] === 1 ? '{amount} owed to {count} agent' : '{amount} owed to {count} agents', ['amount' => dashboardMoney($mileage['value']), 'count' => $mileage['agents']]) : null,
                     'url' => '/agent/trips.php?show=to_pay',
                 ];
             }
@@ -378,7 +421,7 @@ function dashboardAttention($access) {
         ];
         $items[] = [
             'count' => dashboardCount("SELECT COUNT(service_id) $service_scope AND " . $service_views['review']['where']),
-            'label' => 'Service reviews due', 'one' => 'Service review due', 'icon' => 'clipboard-check', 'tone' => 'warning', 'detail' => 'Next ' . SERVICE_REVIEW_SOON_DAYS . ' days',
+            'label' => 'Service reviews due', 'one' => 'Service review due', 'icon' => 'clipboard-check', 'tone' => 'warning', 'detail' => dashboardText('Next {count} days', ['count' => SERVICE_REVIEW_SOON_DAYS]),
             'url' => '/agent/services.php?show=review&sort=service_review_due&order=ASC',
         ];
     }
@@ -387,6 +430,10 @@ function dashboardAttention($access) {
     return array_values(array_map(function ($item) {
         if (intval($item['count']) === 1 && isset($item['one'])) {
             $item['label'] = $item['one'];
+        }
+        $item['label'] = rekovT($item['label']);
+        if (isset($item['detail'])) {
+            $item['detail'] = rekovT($item['detail']);
         }
         return $item;
     }, array_filter($items, function ($item) {
@@ -562,7 +609,7 @@ function dashboardTimeThisWeek() {
     $days = [];
     for ($i = 0; $i < 7; $i++) {
         $day = (clone $monday)->modify("+$i days");
-        $days[$day->format('Y-m-d')] = ['label' => $day->format('D'), 'billable' => 0, 'other' => 0];
+        $days[$day->format('Y-m-d')] = ['label' => dashboardShortWeekday($day->format('Y-m-d')), 'billable' => 0, 'other' => 0];
     }
 
     $sql = mysqli_query($mysqli, "
@@ -640,7 +687,7 @@ function dashboardTicketTrend() {
     $weeks = [];
     for ($i = 11; $i >= 0; $i--) {
         $monday = (clone $this_monday)->modify("-$i weeks");
-        $weeks[$monday->format('Y-m-d')] = ['label' => $monday->format('M j'), 'opened' => 0, 'resolved' => 0];
+        $weeks[$monday->format('Y-m-d')] = ['label' => dashboardShortDate($monday->format('Y-m-d')), 'opened' => 0, 'resolved' => 0];
     }
 
     foreach (['opened' => 'ticket_created_at', 'resolved' => 'ticket_resolved_at'] as $series => $column) {
@@ -708,11 +755,11 @@ function dashboardMoneyCards($access, $period) {
         $expenses = dashboardExpenses($period['start'], $period['end']);
         $expenses_prev = dashboardExpenses($period['prev_start'], $period['prev_end']);
 
-        $cards[] = ['label' => 'Income', 'value' => $income, 'change' => dashboardChange($income, $income_prev), 'good' => 'up',
+    $cards[] = ['label' => rekovT('Income'), 'value' => $income, 'change' => dashboardChange($income, $income_prev), 'good' => 'up',
             'url' => '/agent/income.php?canned_date=custom&dtf=' . $period['start'] . '&dtt=' . $period['end']];
-        $cards[] = ['label' => 'Expenses', 'value' => $expenses, 'change' => dashboardChange($expenses, $expenses_prev), 'good' => 'down',
+        $cards[] = ['label' => rekovT('Expenses'), 'value' => $expenses, 'change' => dashboardChange($expenses, $expenses_prev), 'good' => 'down',
             'url' => '/agent/expenses.php?canned_date=custom&dtf=' . $period['start'] . '&dtt=' . $period['end']];
-        $cards[] = ['label' => 'Profit', 'value' => $income - $expenses, 'change' => dashboardChange($income - $expenses, $income_prev - $expenses_prev), 'good' => 'up',
+        $cards[] = ['label' => rekovT('Profit'), 'value' => $income - $expenses, 'change' => dashboardChange($income - $expenses, $income_prev - $expenses_prev), 'good' => 'up',
             // Profit & Loss for those who may open reports, else the period's money in and out - its income without Bookkeeping
             'url' => reportCanOpen('profit_loss') ? '/agent/reports/profit_loss.php' : '/agent/' . (moduleOn('bookkeeping') ? 'transactions' : 'income') . '.php?canned_date=custom&dtf=' . $period['start'] . '&dtt=' . $period['end']];
     }
@@ -725,15 +772,15 @@ function dashboardMoneyCards($access, $period) {
         $receivables = dashboardSum("SELECT SUM(balance) FROM (" . dashboardOpenInvoicesSql($invoice_scope) . ") AS open_invoices WHERE balance > 0");
         $mrr = dashboardSum("SELECT SUM(" . recurringInvoiceMonthlySql() . ") FROM recurring_invoices WHERE recurring_invoice_status = 1 AND recurring_invoice_archived_at IS NULL $recurring_scope");
 
-        $cards[] = ['label' => 'Receivables', 'value' => $receivables, 'change' => null, 'note' => 'Owed to you now',
+        $cards[] = ['label' => rekovT('Receivables'), 'value' => $receivables, 'change' => null, 'note' => rekovT('Owed to you now'),
             'url' => '/agent/invoices.php?status=Unpaid'];
-        $cards[] = ['label' => 'Recurring revenue', 'value' => $mrr, 'change' => null, 'note' => 'Per month',
+        $cards[] = ['label' => rekovT('Recurring revenue'), 'value' => $mrr, 'change' => null, 'note' => rekovT('Per month'),
             'url' => '/agent/recurring_invoices.php'];
     }
 
     if ($access['financial']) {
         $recurring_expenses = recurringExpenseMonthlyTotal();
-        $cards[] = ['label' => 'Recurring expenses', 'value' => $recurring_expenses, 'change' => null, 'note' => 'Per month',
+        $cards[] = ['label' => rekovT('Recurring expenses'), 'value' => $recurring_expenses, 'change' => null, 'note' => rekovT('Per month'),
             'url' => '/agent/recurring_expenses.php'];
     }
 
@@ -812,7 +859,7 @@ function dashboardCashFlow($period) {
 
     return [
         'labels' => array_map(function ($m) {
-            return date('M', strtotime("$m-01"));
+            return dashboardShortMonth("$m-01");
         }, $months),
         'income' => $income($from, $to, $months),
         'expenses' => $round(dashboardMonthly("SELECT DATE_FORMAT(expense_date, '%Y-%m') AS m, SUM(expense_amount) AS v FROM expenses

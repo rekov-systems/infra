@@ -246,7 +246,7 @@ while ($row = mysqli_fetch_assoc($sql)) {
                             </div>
                         </div>
                         <div class="col-md-3" data-recurring-billing-for="bill">
-                            <label class="form-label small mb-1">Markup</label>
+                            <label class="form-label small mb-1"><?= escapeHtml(rekovT('Markup')) ?></label>
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-fw fa-percent"></i></span>
                                 <input type="text" class="form-control text-end" name="markup" inputmode="decimal" value="<?= rtrim(rtrim(number_format($form_markup, 2, '.', ''), '0'), '.') ?>" aria-label="Markup">

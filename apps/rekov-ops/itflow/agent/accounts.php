@@ -74,7 +74,7 @@ $month_url = 'canned_date=custom&dtf=' . $stats['month_start'] . '&dtt=' . date(
             <div class="itflow-billing-stat-value text-success-emphasis"><?= $money($stats['in']) ?></div>
             <div class="itflow-billing-stat-note">
                 <?php if ($in_change !== null) { ?>
-                    <span class="<?= $in_change >= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $in_change >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($in_change) ?>%</span> on the same days of <?= date('F', strtotime($stats['last_start'])) ?>
+                    <span class="<?= $in_change >= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $in_change >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($in_change) ?>%</span> <?= escapeHtml(rekovT('on the same days of')) ?> <?= date('F', strtotime($stats['last_start'])) ?>
                 <?php } else { ?>
                     Payments and other income, not transfers
                 <?php } ?>
@@ -87,7 +87,7 @@ $month_url = 'canned_date=custom&dtf=' . $stats['month_start'] . '&dtt=' . date(
             <div class="itflow-billing-stat-value"><?= $money($stats['out']) ?></div>
             <div class="itflow-billing-stat-note">
                 <?php if ($out_change !== null) { ?>
-                    <span class="<?= $out_change <= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $out_change >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($out_change) ?>%</span> on the same days of <?= date('F', strtotime($stats['last_start'])) ?>
+                    <span class="<?= $out_change <= 0 ? 'text-success-emphasis' : 'text-warning-emphasis' ?>"><i class="fas fa-arrow-<?= $out_change >= 0 ? 'up' : 'down' ?> me-1"></i><?= abs($out_change) ?>%</span> <?= escapeHtml(rekovT('on the same days of')) ?> <?= date('F', strtotime($stats['last_start'])) ?>
                 <?php } else { ?>
                     Expenses and reimbursements, not transfers
                 <?php } ?>

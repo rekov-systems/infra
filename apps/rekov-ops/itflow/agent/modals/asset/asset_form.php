@@ -308,7 +308,7 @@ $asset_form_icons = [
                     $port_kind = $spec['ports']; ?>
                     <div class="form-text" data-asset-ports-hint>
                         <?php if ($asset_form_mode === 'edit') { ?>
-                            Has <?= $asset_port_counts[$port_kind] ?> now<?= ($asset_port_counts['primary'] ?? '') === $port_kind ? ', its primary included' : '' ?>. A new count adds the ones missing to its interfaces - none are taken away.
+                            Has <?= $asset_port_counts[$port_kind] ?> <?= escapeHtml(rekovT('now')) ?><?= ($asset_port_counts['primary'] ?? '') === $port_kind ? ', its primary included' : '' ?>. A new count adds the ones missing to its interfaces - none are taken away.
                         <?php } else { ?>
                             Added to its interfaces when it's saved.
                         <?php } ?>

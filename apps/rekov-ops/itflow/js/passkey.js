@@ -103,7 +103,7 @@
         }
         var alert = document.createElement('div');
         alert.className = 'alert alert-' + (tone || 'danger');
-        alert.textContent = text;
+        alert.textContent = window.rekovTranslateJsText ? window.rekovTranslateJsText(text) : text;
         box.appendChild(alert);
     }
 

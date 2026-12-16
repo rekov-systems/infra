@@ -524,7 +524,7 @@ if ($reminder_rules['enabled']) {
     $remind_invoice = function (array $invoice, int $days, array $recipients) use ($reminder_rules) {
         [$subject, $email] = billingInvoiceEmail($invoice, ['kind' => 'reminder']);
         $attach = [];
-        if (!billingUsesJcflowForFiscalInvoices() && $reminder_rules['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+        if ($reminder_rules['attach_pdf'] && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
             $attach[] = $file;
         }
         $sent = billingEmailQueue($recipients, $subject, $email, ['attach' => $attach, 'about' => 'invoice:' . intval($invoice['invoice_id'])]);

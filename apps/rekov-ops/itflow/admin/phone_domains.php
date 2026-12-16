@@ -209,7 +209,7 @@ $own_client = intval($config_internal_client_id ?? 0);
                                 <?php if ($row['client_archived_at'] !== null) { ?><span class="badge rounded-pill text-bg-secondary fw-normal"><?= escapeHtml(rekovT('Archived')) ?></span><?php } ?>
                             </div>
                         <?php } elseif ($client_id) { ?>
-                            <span class="text-warning-emphasis" title="Its client was deleted in ITFlow - link it again"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Its client was deleted</span>
+                            <span class="text-warning-emphasis" title="<?= escapeHtml(rekovT('Its client was deleted in ITFlow - link it again')) ?>"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Its client was deleted')) ?></span>
                         <?php } else { ?>
                             <div class="d-flex flex-wrap align-items-center column-gap-2 row-gap-1">
                                 <span class="text-body-secondary"><?= escapeHtml(rekovT('Not linked')) ?></span>

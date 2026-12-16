@@ -68,7 +68,7 @@ $csrf = $_SESSION['csrf_token'];
     <div class="card-header bg-dark py-2">
         <h3 class="card-title mt-2"><i class="fas fa-fw fa-robot me-2"></i><?= escapeHtml(rekovT('AI Providers')) ?></h3>
         <div class="card-tools">
-            <a class="btn btn-outline-light me-1" href="ai_models.php" title="The models on them, and what each is for"><i class="fas fa-fw fa-brain"></i><span class="d-none d-lg-inline ms-2">Models</span></a>
+            <a class="btn btn-outline-light me-1" href="ai_models.php" title="<?= escapeHtml(rekovT('The models on them, and what each is for')) ?>"><i class="fas fa-fw fa-brain"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Models')) ?></span></a>
             <a class="btn btn-outline-light me-1" href="ai_usage.php" title="<?= escapeHtml(rekovT('Each request - who, for what, and the tokens it took')) ?>"><i class="fas fa-fw fa-chart-bar"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Usage')) ?></span></a>
             <button type="button" class="btn btn-primary ajax-modal" data-modal-url="<?= $add_url ?>"><i class="fas fa-plus"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('New Provider')) ?></span></button>
         </div>
@@ -123,10 +123,10 @@ $csrf = $_SESSION['csrf_token'];
                             <div class="min-w-0">
                                 <a class="fw-semibold text-body ajax-modal" href="#" data-modal-url="<?= $edit_url ?>"><?= escapeHtml($name) ?></a>
                                 <?php if ($kind['local']) { ?>
-                                    <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle ms-1" title="It runs on your own network - what is sent to it doesn't leave it">Your network</span>
+                                    <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle ms-1" title="<?= escapeHtml(rekovT('It runs on your own network - what is sent to it doesn\'t leave it')) ?>"><?= escapeHtml(rekovT('Your network')) ?></span>
                                 <?php } ?>
                                 <?php if (!intval($row['ai_provider_redact'])) { ?>
-                                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" data-provider-redact="off" title="Passwords and keys in what is sent go to it as they are">Secrets sent</span>
+                                    <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" data-provider-redact="off" title="<?= escapeHtml(rekovT('Passwords and keys in what is sent go to it as they are')) ?>"><?= escapeHtml(rekovT('Secrets sent')) ?></span>
                                 <?php } ?>
                                 <div class="small text-body-secondary text-truncate" style="max-width: 22rem;" title="<?= escapeHtml($row['ai_provider_api_url']) ?>"><?= escapeHtml($host . ($port ? ":$port" : '')) ?></div>
                                 <!-- On smaller screens its kind and models come along under the name -->
@@ -137,9 +137,9 @@ $csrf = $_SESSION['csrf_token'];
                     <td class="d-none d-lg-table-cell small"><?= escapeHtml($kind['name']) ?></td>
                     <td class="d-none d-md-table-cell small text-nowrap" data-provider-key="<?= intval($row['has_key']) ? 'saved' : 'none' ?>">
                         <?php if (intval($row['has_key'])) { ?>
-                            <i class="fas fa-fw fa-lock text-secondary me-1"></i>Saved
+                            <i class="fas fa-fw fa-lock text-secondary me-1"></i><?= escapeHtml(rekovT('Saved')) ?>
                         <?php } elseif ($kind['key']) { ?>
-                            <span class="text-danger-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i>Needs one - add it in Edit</span>
+                            <span class="text-danger-emphasis"><i class="fas fa-fw fa-exclamation-triangle me-1"></i><?= escapeHtml(rekovT('Needs one - add it in Edit')) ?></span>
                         <?php } else { ?>
                             <span class="text-body-secondary"><?= escapeHtml(rekovT('None')) ?></span>
                         <?php } ?>
@@ -157,7 +157,7 @@ $csrf = $_SESSION['csrf_token'];
                             </div>
                         <?php } ?>
                         <?php if (!$models) { ?>
-                            <a class="ajax-modal" href="#" data-modal-url="modals/ai/ai_model_edit.php?provider=<?= $provider_id ?>"><i class="fas fa-fw fa-plus me-1"></i>Add a model</a>
+                            <a class="ajax-modal" href="#" data-modal-url="modals/ai/ai_model_edit.php?provider=<?= $provider_id ?>"><i class="fas fa-fw fa-plus me-1"></i><?= escapeHtml(rekovT('Add a model')) ?></a>
                         <?php } ?>
                     </td>
                     <td class="d-none d-md-table-cell small text-nowrap" data-provider-requests="<?= $requests ?>">
@@ -185,7 +185,7 @@ $csrf = $_SESSION['csrf_token'];
                                     <i class="fas fa-fw fa-plug text-secondary me-2"></i><?= escapeHtml(rekovT('Test')) ?>
                                 </a>
                                 <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/ai/ai_model_edit.php?provider=<?= $provider_id ?>">
-                                    <i class="fas fa-fw fa-plus text-secondary me-2"></i>Add a Model
+                                    <i class="fas fa-fw fa-plus text-secondary me-2"></i><?= escapeHtml(rekovT('Add a Model')) ?>
                                 </a>
                                 <a class="dropdown-item" href="ai_usage.php?provider=<?= $provider_id ?>">
                                     <i class="fas fa-fw fa-chart-bar text-secondary me-2"></i><?= escapeHtml(rekovT('Usage')) ?>

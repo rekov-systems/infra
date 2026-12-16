@@ -208,11 +208,6 @@ jobs:
               if not secret_path.exists():
                   secret_path.write_text(secrets.token_urlsafe(36))
                   os.chmod(secret_path, 0o600)
-          internal_path = secret_dir / 'internal_jcflow_api_key'
-          if not internal_path.exists():
-              internal_path.write_text(secrets.token_urlsafe(48))
-          os.chown(internal_path, 0, 10001)
-          os.chmod(internal_path, 0o640)
           target = Path(sys.argv[3])
           target.write_text('ITFLOW_PUBLIC_URL=https://management.rekov.co\nREKOV_OPS_EXTERNAL_NETWORK=chattermate_chattermate-network\nITFLOW_COMPANY_NAME=Rekov Systems\nITFLOW_ADMIN_EMAIL=ops@rekov.co\nITFLOW_ADMIN_NAME=Rekov Operations\n')
           os.chmod(target, 0o600)

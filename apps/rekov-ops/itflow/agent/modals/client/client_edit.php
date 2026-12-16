@@ -9,12 +9,13 @@ $client_id = intval($_GET['id']);
 enforceClientAccess();
 
 $sql = mysqli_query($mysqli, "SELECT client_abbreviation, client_archived_at, client_created_at, client_lead, client_name,
-    client_notes, client_reminders, client_referral, client_tax_id_number,
+    client_notes, client_reminders, client_referral, client_tax_id_number, client_tax_id_type, client_tax_id_jurisdiction, client_tax_id_check_digit, client_legal_name, client_trade_name,
     client_dian_document_type, client_dian_organization_type, client_dian_municipality_code,
     client_default_tax_id, client_tax_exempt, client_tax_exempt_number, client_tax_exempt_expires, client_card_fee_exempt,
     client_type, client_website FROM clients WHERE client_id = $client_id LIMIT 1");
 
 $row = mysqli_fetch_assoc($sql);
+$client_localization = settingsLocalizationArrays();
 $client_tax_row = $row;
 $client_name = escapeHtml($row['client_name']);
 $client_is_lead = intval($row['client_lead']);
@@ -155,9 +156,30 @@ ob_start();
                         </div>
                     </div>
 
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">País/jurisdicción de identificación fiscal</label>
+                            <select class="form-select" name="tax_id_jurisdiction" data-client-tax-jurisdiction>
+                                <option value="">Seleccionar país</option>
+                                <?php foreach ($client_localization['countries'] as $country_name) { $iso2 = strtoupper((string) ($client_localization['country_iso2'][$country_name] ?? '')); if (preg_match('/^[A-Z]{2}$/', $iso2)) { ?>
+                                    <option value="<?= escapeHtml($iso2) ?>" <?= ($row['client_tax_id_jurisdiction'] ?? '') === $iso2 ? 'selected' : '' ?>><?= escapeHtml($country_name) ?> (<?= escapeHtml($iso2) ?>)</option>
+                                <?php } } ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Tipo de identificación fiscal</label>
+                            <input type="text" class="form-control" name="tax_id_type" maxlength="100" placeholder="VAT, EIN, GST, NIT" value="<?= escapeHtml($row['client_tax_id_type'] ?? '') ?>">
+                        </div>
+                    </div>
+
                     <div class="row g-2">
-                        <div class="col-md-5 mb-3">
-                            <label class="form-label">Tipo de documento DIAN</label>
+                        <div class="col-md-6 mb-3"><label class="form-label">Razón social o nombre legal</label><input type="text" class="form-control" name="legal_name" maxlength="255" value="<?= escapeHtml($row['client_legal_name'] ?? '') ?>"></div>
+                        <div class="col-md-6 mb-3"><label class="form-label">Nombre comercial</label><input type="text" class="form-control" name="trade_name" maxlength="255" value="<?= escapeHtml($row['client_trade_name'] ?? '') ?>"></div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-md-4 mb-3" data-colombia-tax-fields>
+                            <label class="form-label">Tipo de identificación</label>
                             <select class="form-select" name="dian_document_type">
                                 <option value="">Seleccionar</option>
                                 <option value="31" <?= ($row['client_dian_document_type'] ?? '') === '31' ? 'selected' : '' ?>>NIT</option>
@@ -166,7 +188,7 @@ ob_start();
                                 <option value="41" <?= ($row['client_dian_document_type'] ?? '') === '41' ? 'selected' : '' ?>>Pasaporte</option>
                             </select>
                         </div>
-                        <div class="col-md-3 mb-3">
+                        <div class="col-md-3 mb-3" data-colombia-tax-fields>
                             <label class="form-label">Tipo de persona</label>
                             <select class="form-select" name="dian_organization_type">
                                 <option value="">Seleccionar</option>
@@ -174,12 +196,16 @@ ob_start();
                                 <option value="2" <?= ($row['client_dian_organization_type'] ?? '') === '2' ? 'selected' : '' ?>>Natural</option>
                             </select>
                         </div>
-                        <div class="col-md-4 mb-3">
+                        <div class="col-md-2 mb-3" data-colombia-tax-fields>
+                            <label class="form-label">Dígito de verificación (NIT)</label>
+                            <input class="form-control" name="tax_id_check_digit" inputmode="numeric" pattern="[0-9]" maxlength="1" value="<?= escapeHtml($row['client_tax_id_check_digit'] ?? '') ?>">
+                        </div>
+                        <div class="col-md-3 mb-3" data-colombia-tax-fields>
                             <label class="form-label"><?= escapeHtml(rekovT('Código municipio DANE')) ?></label>
                             <input class="form-control" name="dian_municipality_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Ej. 05001" value="<?= escapeHtml($row['client_dian_municipality_code'] ?? '') ?>">
                         </div>
                     </div>
-                    <div class="form-text mb-3">Se usa al crear documentos en JCFlow. Registra el tipo y código oficial; no se deducen del NIT ni del nombre del municipio.</div>
+                    <div class="form-text mb-3">Registra los datos tal como aparecen en los documentos del cliente. El dígito de verificación del NIT se transcribe del RUT; ITFlow no lo calcula ni consulta la DIAN.</div>
 
                     <?php
                     $client_tax = $client_tax_row;
@@ -221,6 +247,22 @@ ob_start();
         <button type="button" class="btn btn-light" data-bs-dismiss="modal"><i class="fas fa-times me-2"></i><?= escapeHtml(rekovT('Cancel')) ?></button>
     </div>
 </form>
+
+<script>
+    itflowReady(function () {
+        var submit = document.querySelector('[name="edit_client"]');
+        var form = submit ? submit.closest('form') : null;
+        if (!form) return;
+        var jurisdiction = form.querySelector('[data-client-tax-jurisdiction]');
+        var toggle = function () {
+            var colombian = jurisdiction && jurisdiction.value === 'CO';
+            form.querySelectorAll('[data-colombia-tax-fields]').forEach(function (field) { field.hidden = !colombian; });
+        };
+        if (jurisdiction) { jurisdiction.addEventListener('change', toggle); toggle(); }
+        var dianType = form.querySelector('[name="dian_document_type"]');
+        if (dianType && jurisdiction) dianType.addEventListener('change', function () { if (dianType.value) jurisdiction.value = 'CO'; toggle(); });
+    });
+</script>
 
 <?php
 require_once '../../../includes/modal_footer.php';

@@ -123,8 +123,8 @@ $ms_text = function ($ms) {
     <div class="card-header bg-dark py-2">
         <h3 class="card-title mt-2"><i class="fas fa-fw fa-chart-bar me-2"></i><?= escapeHtml(rekovT('AI Usage')) ?></h3>
         <div class="card-tools">
-            <a class="btn btn-outline-light me-1" href="ai_models.php"><i class="fas fa-fw fa-brain"></i><span class="d-none d-lg-inline ms-2">Models</span></a>
-            <a class="btn btn-outline-light" href="settings_logs.php" title="Kept as long as the audit log - <?= escapeHtml(appLogRetentionText($retention['audit'])) ?>"><i class="fas fa-fw fa-cog"></i><span class="d-none d-lg-inline ms-2">Keeping</span></a>
+            <a class="btn btn-outline-light me-1" href="ai_models.php"><i class="fas fa-fw fa-brain"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Models')) ?></span></a>
+            <a class="btn btn-outline-light" href="settings_logs.php" title="Kept as long as the audit log - <?= escapeHtml(appLogRetentionText($retention['audit'])) ?>"><i class="fas fa-fw fa-cog"></i><span class="d-none d-lg-inline ms-2"><?= escapeHtml(rekovT('Keeping')) ?></span></a>
         </div>
     </div>
     <div class="card-header py-3">
@@ -154,8 +154,8 @@ $ms_text = function ($ms) {
                     </select>
                 </div>
                 <div class="col-lg-2 col-md-6">
-                    <select class="form-select select2" name="feature" onchange="this.form.submit()" aria-label="Feature">
-                        <option value="">- Any feature -</option>
+                    <select class="form-select select2" name="feature" onchange="this.form.submit()" aria-label="<?= escapeHtml(rekovT('Feature')) ?>">
+                        <option value=""><?= escapeHtml(rekovT('- Any feature -')) ?></option>
                         <?php foreach ($features as $key => $label) { ?>
                             <option value="<?= $key ?>" <?= $key === $feature_filter ? 'selected' : '' ?>><?= escapeHtml($label) ?></option>
                         <?php } ?>
@@ -173,7 +173,7 @@ $ms_text = function ($ms) {
         </form>
         <?php if ($model_filter) { ?>
             <div class="mt-2 small" data-usage-model-filter>
-                Just <strong class="font-monospace"><?= escapeHtml($model_row['ai_model_name'] ?? "model #$model_filter") ?></strong>
+                <?= escapeHtml(rekovT('Just')) ?> <strong class="font-monospace"><?= escapeHtml($model_row['ai_model_name'] ?? "model #$model_filter") ?></strong>
                 <a class="ms-1" href="<?= escapeHtml($without_url('model')) ?>" title="Every model"><i class="fas fa-times-circle"></i></a>
             </div>
         <?php } ?>
@@ -188,11 +188,11 @@ $ms_text = function ($ms) {
         <?php if (intval($totals['requests'])) { ?>
             <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mt-1 small" data-usage-totals>
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="text-body-secondary"><?= escapeHtml(rekovT('Requests')) ?></div><div class="fs-5 fw-semibold" data-usage-total="requests"><?= number_format($totals['requests']) ?></div></div></div>
-                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= number_format($totals['tokens_in']) ?> tokens sent"><div class="text-body-secondary">Tokens in</div><div class="fs-5 fw-semibold" data-usage-total="tokens_in"><?= aiTokensText($totals['tokens_in']) ?></div></div></div>
-                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= number_format($totals['tokens_out']) ?> tokens received"><div class="text-body-secondary">Tokens out</div><div class="fs-5 fw-semibold" data-usage-total="tokens_out"><?= aiTokensText($totals['tokens_out']) ?></div></div></div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= number_format($totals['tokens_in']) ?> tokens sent"><div class="text-body-secondary"><?= escapeHtml(rekovT('Tokens in')) ?></div><div class="fs-5 fw-semibold" data-usage-total="tokens_in"><?= aiTokensText($totals['tokens_in']) ?></div></div></div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= number_format($totals['tokens_out']) ?> tokens received"><div class="text-body-secondary"><?= escapeHtml(rekovT('Tokens out')) ?></div><div class="fs-5 fw-semibold" data-usage-total="tokens_out"><?= aiTokensText($totals['tokens_out']) ?></div></div></div>
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="text-body-secondary"><?= escapeHtml(rekovT('Failed')) ?></div><div class="fs-5 fw-semibold <?= intval($totals['failed']) ? 'text-danger-emphasis' : '' ?>" data-usage-total="failed"><?= number_format($totals['failed']) ?></div></div></div>
-                <div class="col"><div class="border rounded px-3 py-2 h-100" title="Passwords and keys taken out before they were sent"><div class="text-body-secondary">Secrets kept out</div><div class="fs-5 fw-semibold" data-usage-total="redacted"><?= number_format($totals['redacted']) ?></div></div></div>
-                <div class="col"><div class="border rounded px-3 py-2 h-100" title="How long an answer took, on average"><div class="text-body-secondary">Answer time</div><div class="fs-5 fw-semibold"><?= $ms_text($totals['ms']) ?></div></div></div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= escapeHtml(rekovT('Passwords and keys taken out before they were sent')) ?>"><div class="text-body-secondary"><?= escapeHtml(rekovT('Secrets kept out')) ?></div><div class="fs-5 fw-semibold" data-usage-total="redacted"><?= number_format($totals['redacted']) ?></div></div></div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100" title="<?= escapeHtml(rekovT('How long an answer took, on average')) ?>"><div class="text-body-secondary"><?= escapeHtml(rekovT('Answer time')) ?></div><div class="fs-5 fw-semibold"><?= $ms_text($totals['ms']) ?></div></div></div>
             </div>
         <?php } ?>
     </div>

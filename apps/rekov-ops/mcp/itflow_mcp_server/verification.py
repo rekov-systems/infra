@@ -42,9 +42,15 @@ def _db(config: Config) -> sqlite3.Connection:
             contact_id INTEGER NOT NULL, expires INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS email_rate (
-            email TEXT NOT NULL, sent_at INTEGER NOT NULL
+            email TEXT NOT NULL, conversation TEXT NOT NULL DEFAULT '', sent_at INTEGER NOT NULL
         );
     """)
+    # Keep deployments from earlier revisions usable while adding an independent
+    # per-conversation throttle. The email limit alone allowed one conversation
+    # to trigger messages to many registered addresses.
+    rate_columns = {row[1] for row in db.execute("PRAGMA table_info(email_rate)")}
+    if "conversation" not in rate_columns:
+        db.execute("ALTER TABLE email_rate ADD COLUMN conversation TEXT NOT NULL DEFAULT ''")
     return db
 
 
@@ -80,11 +86,16 @@ async def request_email_code(config: Config, client: ITFlowClient, email: str) -
             "SELECT COUNT(*) FROM email_rate WHERE email=? AND sent_at>?",
             (email, now - 3600),
         ).fetchone()[0]
-        if recent >= 3:
+        recent_conversation = db.execute(
+            "SELECT COUNT(*) FROM email_rate WHERE conversation=? AND sent_at>?",
+            (identity.key, now - 3600),
+        ).fetchone()[0]
+        if recent >= 3 or recent_conversation >= 3:
             db.commit()
             return dict(REQUESTED_RESPONSE)
         db.execute("DELETE FROM email_rate WHERE sent_at<?", (now - 3600,))
-        db.execute("INSERT INTO email_rate(email,sent_at) VALUES(?,?)", (email, now))
+        db.execute("INSERT INTO email_rate(email,conversation,sent_at) VALUES(?,?,?)",
+                    (email, identity.key, now))
         db.execute("DELETE FROM email_codes WHERE expires<=?", (now,))
         db.execute("DELETE FROM verified_conversations WHERE expires<=?", (now,))
         db.commit()

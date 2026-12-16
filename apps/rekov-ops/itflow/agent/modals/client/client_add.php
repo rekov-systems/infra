@@ -265,12 +265,32 @@ ob_start();
                             <input type="text" class="form-control" name="tax_id_number" placeholder="Tax ID Number" maxlength="255">
                         </div>
                     </div>
-                    <div class="row g-2">
-                        <div class="col-md-5 mb-3"><label class="form-label">Tipo de documento DIAN</label><select class="form-select" name="dian_document_type"><option value="">Seleccionar</option><option value="31">NIT</option><option value="13">Cédula de ciudadanía</option><option value="22">Cédula de extranjería</option><option value="41">Pasaporte</option></select></div>
-                        <div class="col-md-3 mb-3"><label class="form-label">Tipo de persona</label><select class="form-select" name="dian_organization_type"><option value="">Seleccionar</option><option value="1">Jurídica</option><option value="2">Natural</option></select></div>
-                        <div class="col-md-4 mb-3"><label class="form-label"><?= escapeHtml(rekovT('Código municipio DANE')) ?></label><input class="form-control" name="dian_municipality_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Ej. 05001"></div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label">País/jurisdicción de identificación fiscal</label>
+                            <select class="form-select" name="tax_id_jurisdiction" data-client-tax-jurisdiction>
+                                <option value="">Seleccionar país</option>
+                                <?php foreach ($countries_array as $country_name) { $iso2 = strtoupper((string) ($country_iso2_array[$country_name] ?? '')); if (preg_match('/^[A-Z]{2}$/', $iso2)) { ?>
+                                    <option value="<?= escapeHtml($iso2) ?>" <?= $session_company_country === $country_name ? 'selected' : '' ?>><?= escapeHtml($country_name) ?> (<?= escapeHtml($iso2) ?>)</option>
+                                <?php } } ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Tipo de identificación fiscal</label>
+                            <input type="text" class="form-control" name="tax_id_type" maxlength="100" placeholder="VAT, EIN, GST, NIT">
+                        </div>
                     </div>
-                    <div class="form-text mb-3">Datos usados por JCFlow al emitir; ingresa el código DANE oficial, no el nombre de la ciudad.</div>
+                    <div class="row g-2">
+                        <div class="col-md-6 mb-3"><label class="form-label">Razón social o nombre legal</label><input type="text" class="form-control" name="legal_name" maxlength="255"></div>
+                        <div class="col-md-6 mb-3"><label class="form-label">Nombre comercial</label><input type="text" class="form-control" name="trade_name" maxlength="255"></div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-5 mb-3" data-colombia-tax-fields><label class="form-label">Tipo de identificación DIAN</label><select class="form-select" name="dian_document_type"><option value="">Seleccionar</option><option value="31">NIT</option><option value="13">Cédula de ciudadanía</option><option value="22">Cédula de extranjería</option><option value="41">Pasaporte</option></select></div>
+                        <div class="col-md-2 mb-3" data-colombia-tax-fields><label class="form-label">Dígito de verificación (NIT)</label><input class="form-control" name="tax_id_check_digit" inputmode="numeric" pattern="[0-9]" maxlength="1"></div>
+                        <div class="col-md-3 mb-3" data-colombia-tax-fields><label class="form-label">Tipo de persona</label><select class="form-select" name="dian_organization_type"><option value="">Seleccionar</option><option value="1">Jurídica</option><option value="2">Natural</option></select></div>
+                        <div class="col-md-4 mb-3" data-colombia-tax-fields><label class="form-label"><?= escapeHtml(rekovT('Código municipio DANE')) ?></label><input class="form-control" name="dian_municipality_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Ej. 05001"></div>
+                    </div>
+                    <div class="form-text mb-3">Registra los datos tal como aparecen en los documentos del cliente. El dígito de verificación del NIT se transcribe del RUT; ITFlow no lo calcula ni consulta la DIAN.</div>
 
                     <?php
                     $client_tax = [];
@@ -314,6 +334,20 @@ ob_start();
 </form>
 
 <script>
+    itflowReady(function () {
+        var submit = document.querySelector('[name="add_client"]');
+        var form = submit ? submit.closest('form') : null;
+        if (!form) return;
+        var jurisdiction = form.querySelector('[data-client-tax-jurisdiction]');
+        var toggle = function () {
+            var colombian = jurisdiction && jurisdiction.value === 'CO';
+            form.querySelectorAll('[data-colombia-tax-fields]').forEach(function (field) { field.hidden = !colombian; });
+        };
+        if (jurisdiction) { jurisdiction.addEventListener('change', toggle); toggle(); }
+        var dianType = form.querySelector('[name="dian_document_type"]');
+        if (dianType && jurisdiction) dianType.addEventListener('change', function () { if (dianType.value) jurisdiction.value = 'CO'; toggle(); });
+    });
+
     // Checks/prompts that the primary contact field (required) is populated
     function promptPrimaryContact() {
         let primaryContactField = document.getElementById("primaryContact").value;

@@ -18,7 +18,13 @@ if (isset($_POST['add_invoice'])) {
 
     enforceClientAccess();
 
-    $invoice_amount = 0 - $invoice_discount;     // Calc amount if discount is applied, otherwise wrongly shows 0
+    $commercial_error = '';
+    if (!billingInvoiceCommercialAmountsCheck([], $invoice_discount, $commercial_error)) {
+        flashAlert(escapeHtml($commercial_error), 'error');
+        redirect();
+    }
+
+    $invoice_amount = 0;
 
     // Get Net Terms - the contract in force's, else the default
     $client_net_terms = contractNetTerms($client_id, $date);
@@ -65,7 +71,7 @@ if (isset($_POST['edit_invoice'])) {
     $due = escapeSql($_POST['due']);
 
     // Get Invoice Number and Prefix and Client ID for Logging
-    $sql = mysqli_query($mysqli,"SELECT invoice_prefix, invoice_number, invoice_client_id, invoice_jcflow_document_id, invoice_jcflow_status FROM invoices WHERE invoice_id = $invoice_id");
+    $sql = mysqli_query($mysqli,"SELECT invoice_prefix, invoice_number, invoice_client_id FROM invoices WHERE invoice_id = $invoice_id");
     $row = mysqli_fetch_assoc($sql);
     if (!$row) {
         flashAlert('That invoice no longer exists.', 'error');
@@ -76,7 +82,12 @@ if (isset($_POST['edit_invoice'])) {
     $client_id = intval($row['invoice_client_id']);
 
     enforceClientAccess();
-    if (billingRejectFiscalMutation($invoice_id)) { return; }
+
+    $commercial_error = '';
+    if (!billingInvoiceCommercialCheck(['invoice_id' => $invoice_id], $invoice_discount, $commercial_error)) {
+        flashAlert(escapeHtml($commercial_error), 'error');
+        redirect("invoice.php?invoice_id=$invoice_id");
+    }
 
     mysqli_query($mysqli,"UPDATE invoices SET invoice_scope = '$scope', invoice_date = '$date', invoice_due = '$due', invoice_category_id = $category, invoice_discount_amount = $invoice_discount WHERE invoice_id = $invoice_id");
 
@@ -125,6 +136,11 @@ if (isset($_POST['add_invoice_copy'])) {
     // Its products that track stock come off the shelf again - there has to be enough.
     // A card fee it was paid with isn't copied - that was for the payment
     [$copy_items, $card_fees] = billingWithoutCardFees(billingItems('invoice', $invoice_id));
+    $commercial_error = '';
+    if (!billingInvoiceCommercialAmountsCheck($copy_items, $invoice_discount_amount, $commercial_error)) {
+        flashAlert(escapeHtml($commercial_error), 'error');
+        redirect("invoice.php?invoice_id=$invoice_id");
+    }
     $invoice_amount = round($invoice_amount - $card_fees, 2);
     $shortfall = productStockShortfall($copy_items);
     if ($shortfall !== '') {
@@ -185,11 +201,6 @@ if (isset($_POST['mark_invoice_sent'])) {
     $client_id = intval($row['invoice_client_id']);
 
     enforceClientAccess();
-    if (billingUsesJcflowForFiscalInvoices()) {
-        flashAlert(escapeHtml(rekovT('Send the fiscal invoice through JCFlow. Rekov Ops keeps this as an internal draft until JCFlow issues it.')), 'error');
-        redirect('invoice.php?invoice_id=' . $invoice_id);
-    }
-    if (billingRejectFiscalMutation($invoice_id)) { return; }
 
     // The modal offers a fixed list, so anything else is a tampered form
     $sent_method = $_POST['sent_method'] ?? '';
@@ -228,7 +239,6 @@ if (isset($_GET['mark_invoice_non-billable'])) {
     $client_id = intval($row['invoice_client_id']);
 
     enforceClientAccess();
-    if (billingRejectFiscalMutation($invoice_id)) { return; }
 
     mysqli_query($mysqli,"UPDATE invoices SET invoice_status = 'Non-Billable' WHERE invoice_id = $invoice_id");
 
@@ -262,7 +272,6 @@ if (isset($_GET['cancel_invoice'])) {
     $client_id = intval($row['invoice_client_id']);
 
     enforceClientAccess();
-    if (billingRejectFiscalMutation($invoice_id)) { return; }
 
     // What it took off the shelf goes back (functions/invoice_actions.php)
     invoiceCancel($row + ['invoice_id' => $invoice_id]);
@@ -293,7 +302,6 @@ if (isset($_GET['delete_invoice'])) {
     $client_id = intval($row['invoice_client_id']);
 
     enforceClientAccess();
-    if (billingRejectFiscalMutation($invoice_id)) { return; }
 
     // Its payments go with it - not once one has cleared on a reconciled statement
     $lock = reconcileInvoiceLock($invoice_id);
@@ -340,10 +348,6 @@ if (isset($_POST['email_invoice'])) {
 
     enforceClientAccess();
 
-    // JCFlow sends the official electronic document itself. Prevent a second
-    // invoice PDF from being emailed through ITFlow; reminders remain allowed.
-    if (!$asks_reminder && (billingRejectInternalInvoiceDelivery($invoice_id) || billingRejectFiscalMutation($invoice_id))) { return; }
-
     // Two ways in. Quick Send skips the window and goes to the primary and
     // billing contacts; the window posts the contacts picked. Either way only
     // this client's contacts can match, so a tampered id finds nobody.
@@ -373,7 +377,7 @@ if (isset($_POST['email_invoice'])) {
     $attach_pdf = !empty($_POST['quick_send']) ? billingReminderRules()['attach_pdf'] : !empty($_POST['attach_pdf']);
     [$subject, $email] = billingInvoiceEmail($invoice, ['kind' => $kind, 'note' => $note]);
     $attach = [];
-    if (!billingUsesJcflowForFiscalInvoices() && $attach_pdf && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
+    if ($attach_pdf && ($file = billingEmailPdf(billingPdf('invoice', $invoice)))) {
         $attach[] = $file;
     }
     // Nothing owed after all, so it would go as the invoice - Sales again

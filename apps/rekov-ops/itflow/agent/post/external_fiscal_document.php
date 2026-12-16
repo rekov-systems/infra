@@ -1,0 +1,122 @@
+<?php
+
+defined('FROM_POST_HANDLER') || die("Direct file access is not allowed");
+
+if (isset($_POST['save_external_fiscal_document'])) {
+    validateCSRFToken();
+    enforceUserPermission('module_sales', 2);
+
+    $invoice_id = intval($_POST['invoice_id'] ?? 0);
+    $invoice = billingRow('invoice', $invoice_id);
+    if (!$invoice) {
+        flashAlert('No se encontró el registro comercial asociado.', 'error');
+        redirect('invoices.php');
+    }
+    $client_id = intval($invoice['client_id']);
+    enforceClientAccess();
+
+    $document_id = intval($_POST['external_fiscal_document_id'] ?? 0);
+    $existing = null;
+    if ($document_id) {
+        $query = mysqli_query($mysqli, "SELECT * FROM external_fiscal_documents WHERE external_fiscal_document_id = $document_id AND invoice_id = $invoice_id AND client_id = $client_id LIMIT 1");
+        $existing = $query ? mysqli_fetch_assoc($query) : null;
+        if (!$existing) {
+            flashAlert('No se encontró el documento externo que intentas actualizar.', 'error');
+            redirect("invoice.php?invoice_id=$invoice_id");
+        }
+    }
+
+    $kind = (string) ($_POST['document_kind'] ?? '');
+    $statuses = ['unknown', 'issued', 'accepted', 'rejected', 'cancelled'];
+    $status = (string) ($_POST['external_status'] ?? 'unknown');
+    $provider = trim((string) ($_POST['provider_name'] ?? ''));
+    $prefix = trim((string) ($_POST['fiscal_prefix'] ?? ''));
+    $number = trim((string) ($_POST['fiscal_number'] ?? ''));
+    $cufe = trim((string) ($_POST['cufe'] ?? ''));
+    $issue_date = (string) ($_POST['issue_date'] ?? '');
+    $due_date = trim((string) ($_POST['due_date'] ?? ''));
+    $currency = strtoupper(trim((string) ($_POST['currency_code'] ?? '')));
+    $notes = trim((string) ($_POST['notes'] ?? ''));
+    $related_id = intval($_POST['related_external_document_id'] ?? 0);
+    $amounts = [];
+    foreach (['subtotal', 'discount_amount', 'tax_amount', 'withholding_amount', 'total_amount', 'outstanding_amount'] as $field) {
+        $raw = str_replace(',', '.', trim((string) ($_POST[$field] ?? '')));
+        if ($raw === '' || !is_numeric($raw) || !is_finite((float) $raw) || (float) $raw < 0 || (float) $raw > 9999999999999.99) {
+            flashAlert('Revisa los valores monetarios; deben ser numéricos y no negativos.', 'error');
+            redirect("invoice.php?invoice_id=$invoice_id");
+        }
+        $amounts[$field] = number_format((float) $raw, 2, '.', '');
+    }
+    $valid_date = static function ($date) {
+        $parsed = DateTime::createFromFormat('!Y-m-d', $date);
+        return $parsed && $parsed->format('Y-m-d') === $date;
+    };
+
+    $error = '';
+    if (!in_array($kind, ['invoice', 'credit_note', 'debit_note'], true)) $error = 'El tipo de documento no es válido.';
+    elseif (!in_array($status, $statuses, true)) $error = 'El estado ingresado no es válido.';
+    elseif ($provider === '' || mb_strlen($provider) > 160 || $number === '' || mb_strlen($number) > 80 || mb_strlen($prefix) > 40 || mb_strlen($cufe) > 160) $error = 'Completa el proveedor y número fiscal, y verifica sus longitudes.';
+    elseif (!preg_match('/^[A-Z]{3}$/', $currency)) $error = 'Indica una moneda ISO 4217 de tres letras, por ejemplo COP o USD.';
+    elseif (!$valid_date($issue_date) || ($due_date !== '' && !$valid_date($due_date))) $error = 'Las fechas no tienen un formato válido.';
+    elseif ((float) $amounts['outstanding_amount'] > (float) $amounts['total_amount']) $error = 'El saldo pendiente no puede superar el total registrado.';
+    elseif ($kind !== 'invoice' && !$related_id) $error = 'Vincula la nota crédito o débito con la factura externa relacionada.';
+    elseif ($related_id && !$existing && $related_id === $document_id) $error = 'Un documento no puede relacionarse consigo mismo.';
+
+    if ($error === '' && $related_id) {
+        $related_query = mysqli_query($mysqli, "SELECT external_fiscal_document_id, document_kind FROM external_fiscal_documents WHERE external_fiscal_document_id = $related_id AND client_id = $client_id LIMIT 1");
+        $related = $related_query ? mysqli_fetch_assoc($related_query) : null;
+        if (!$related || $related['document_kind'] !== 'invoice') $error = 'El documento relacionado debe ser una factura externa del mismo cliente.';
+    }
+
+    $file_fields = [
+        'pdf_file_id' => ['pdf'],
+        'xml_file_id' => ['xml'],
+        'validation_file_id' => ['pdf', 'xml', 'json'],
+    ];
+    $file_ids = [];
+    foreach ($file_fields as $field => $extensions) {
+        $file_ids[$field] = intval($_POST[$field] ?? 0);
+        if ($error === '' && !externalFiscalFileOwnedByClient($file_ids[$field], $client_id, $extensions)) $error = 'Uno de los adjuntos no pertenece a este cliente o tiene un tipo de archivo no permitido.';
+    }
+
+    if ($error !== '') {
+        flashAlert(escapeHtml($error), 'error');
+        redirect("invoice.php?invoice_id=$invoice_id");
+    }
+
+    $provider_sql = escapeSql($provider);
+    $prefix_sql = $prefix === '' ? 'NULL' : "'" . escapeSql($prefix) . "'";
+    $cufe_sql = $cufe === '' ? 'NULL' : "'" . escapeSql($cufe) . "'";
+    $due_sql = $due_date === '' ? 'NULL' : "'" . escapeSql($due_date) . "'";
+    $related_sql = $related_id ? $related_id : 'NULL';
+    $notes_sql = $notes === '' ? 'NULL' : "'" . escapeSql(mb_substr($notes, 0, 10000)) . "'";
+    $file_sql = [];
+    foreach ($file_ids as $field => $file_id) $file_sql[$field] = $file_id ?: 'NULL';
+
+    $fields_sql = "client_id = $client_id, invoice_id = $invoice_id, related_external_document_id = $related_sql,
+        document_kind = '" . escapeSql($kind) . "', provider_name = '$provider_sql', fiscal_prefix = $prefix_sql,
+        fiscal_number = '" . escapeSql($number) . "', cufe = $cufe_sql, issue_date = '" . escapeSql($issue_date) . "', due_date = $due_sql,
+        currency_code = '" . escapeSql($currency) . "', subtotal = '{$amounts['subtotal']}', discount_amount = '{$amounts['discount_amount']}',
+        tax_amount = '{$amounts['tax_amount']}', withholding_amount = '{$amounts['withholding_amount']}', total_amount = '{$amounts['total_amount']}',
+        outstanding_amount = '{$amounts['outstanding_amount']}', external_status = '" . escapeSql($status) . "', pdf_file_id = {$file_sql['pdf_file_id']},
+        xml_file_id = {$file_sql['xml_file_id']}, validation_file_id = {$file_sql['validation_file_id']}, notes = $notes_sql";
+
+    if ($existing) {
+        mysqli_query($mysqli, "UPDATE external_fiscal_documents SET $fields_sql WHERE external_fiscal_document_id = $document_id AND client_id = $client_id AND invoice_id = $invoice_id");
+        $saved_id = $document_id;
+        $action = 'Edit';
+    } else {
+        mysqli_query($mysqli, "INSERT INTO external_fiscal_documents SET $fields_sql, created_by = " . intval($session_user_id));
+        $saved_id = mysqli_insert_id($mysqli);
+        $action = 'Create';
+    }
+    if (!empty($mysqli->error)) {
+        logApp('External fiscal document', 'error', 'Could not save manually entered external document: ' . $mysqli->error);
+        flashAlert('No se pudo guardar. Revisa que la migración de base de datos esté aplicada.', 'error');
+        redirect("invoice.php?invoice_id=$invoice_id");
+    }
+
+    logAudit('External Fiscal Document', $action, escapeSql("$session_name recorded external $kind $prefix$number for internal reference " . billingNumber('invoice', $invoice)), $client_id, $saved_id);
+    flashAlert('Se guardó el registro manual del documento externo. El estado no fue verificado automáticamente.');
+    redirect("invoice.php?invoice_id=$invoice_id#external-fiscal-documents");
+}

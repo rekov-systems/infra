@@ -436,7 +436,7 @@ $stat_money = function ($amount) use ($session_company_currency) {
                                     <?php } ?>
                                     <?php if ($can_edit) { ?>
                                         <div class="dropdown-divider"></div>
-                                        <?php if (!billingUsesJcflowForFiscalInvoices() && $mail_ready && !in_array($row_status, ['Cancelled', 'Non-Billable'], true)) { ?>
+                                        <?php if ($mail_ready && !in_array($row_status, ['Cancelled', 'Non-Billable'], true)) { ?>
                                             <button type="submit" class="dropdown-item confirm-link" form="quickSendInvoice" name="invoice_id" value="<?= $invoice_id ?>"
                                                 data-confirm-title="Send <?= escapeHtml($row_number) ?> now?" data-confirm-text="It goes to the client's primary and billing contacts." data-confirm-button="Send">
                                                 <i class="fas fa-fw fa-bolt text-secondary me-2"></i><?= escapeHtml(rekovT('Quick Send')) ?>
@@ -445,7 +445,7 @@ $stat_money = function ($amount) use ($session_company_currency) {
                                                 <i class="fas fa-fw fa-paper-plane text-secondary me-2"></i><?= escapeHtml(rekovT('Send Email')) ?><span class="text-body-secondary">...</span>
                                             </a>
                                         <?php } ?>
-                                        <?php if ($row_status === 'Draft' && !billingUsesJcflowForFiscalInvoices()) { ?>
+                                        <?php if ($row_status === 'Draft') { ?>
                                             <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/invoice/invoice_mark_sent.php?invoice_id=<?= $invoice_id ?>">
                                                 <i class="fas fa-fw fa-check text-secondary me-2"></i><?= escapeHtml(rekovT('Mark Sent')) ?><span class="text-body-secondary">...</span>
                                             </a>
