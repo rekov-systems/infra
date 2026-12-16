@@ -134,12 +134,12 @@ jobs:
             ghcr.io/stalwartlabs/cli create Action/ReloadSettings --json '{"@type":"ReloadSettings"}'
           echo "Stalwart accepted ReloadSettings; no container restart was performed."
 
-      - name: Make Stalwart mail fail open if the ChatterMate hook fails; verify settings
+      - name: Remove the ChatterMate integration from Stalwart; verify mail is independent
         env:
           STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required for the Stalwart mail repair}"
+          : "${STALWART_ADMIN_PASSWORD:?STALWART_ADMIN_PASSWORD is required to disconnect the mail hook}"
           export STALWART_URL=https://mail.rekov.co
           export STALWART_USER=ops@rekov.co
           export STALWART_PASSWORD="$STALWART_ADMIN_PASSWORD"
@@ -180,18 +180,14 @@ jobs:
                   print(json.dumps({"id": hook["id"], "endpoint_host": host,
                                     "data_stage": (hook.get("stages") or {}).get("data", False),
                                     "temp_fail_on_error_before": hook.get("tempFailOnError")}))
-              updates = {hook["id"]: {"tempFailOnError": False}
-                         for hook in hooks if hook.get("tempFailOnError") is not False}
-              if updates:
-                  responses = call([["x:MtaHook/set", {"update": updates}, "repair"]])
-                  result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
-                  if result.get("notUpdated"):
-                      raise RuntimeError("Stalwart rejected MTA hook update: " + json.dumps(result["notUpdated"]))
+              responses = call([["x:MtaHook/set", {"destroy": [hook["id"] for hook in hooks]}, "disconnect"]])
+              result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
+              if result.get("notDestroyed"):
+                  raise RuntimeError("Stalwart rejected MTA hook removal: " + json.dumps(result["notDestroyed"]))
               verified = load_hooks()
-              blocked = [hook["id"] for hook in verified if hook.get("tempFailOnError") is not False]
-              if blocked:
-                  raise RuntimeError("Some hooks still reject messages on integration failures: " + ",".join(blocked))
-              print("Verified: hook errors will no longer reject email. No message sent; no service restart; mailbox data unchanged.")
+              if verified:
+                  raise RuntimeError("Stalwart still has MTA hooks configured: " + ",".join(hook.get("id", "?") for hook in verified))
+              print("Verified: ChatterMate is disconnected from mail. Mailbox contents and stored messages were not touched.")
           PY
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'

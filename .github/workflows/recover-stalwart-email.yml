@@ -1,15 +1,15 @@
-name: Restore normal Rekov email acceptance
+name: Disconnect ChatterMate from Rekov email
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: Repair the ChatterMate hook so mail continues if that integration is unavailable
+        description: Inspect or remove the ChatterMate hook from Stalwart mail
         type: choice
         options:
           - inspect
-          - make-mail-fail-open
-        default: make-mail-fail-open
+          - disconnect-chattermate
+        default: disconnect-chattermate
         required: true
 
 permissions:
@@ -87,17 +87,12 @@ jobs:
                   "temp_fail_on_error": hook.get("tempFailOnError"),
               }))
 
-          if mode == "make-mail-fail-open":
-              updates = {hook["id"]: {"tempFailOnError": False}
-                         for hook in current if hook.get("tempFailOnError") is not False}
-              if updates:
-                  responses = call([["x:MtaHook/set", {"update": updates}, "repair"]])
-                  result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
-                  if result.get("notUpdated"):
-                      raise RuntimeError("Stalwart rejected part of the hook update: " + json.dumps(result["notUpdated"]))
-              verified = hooks()
-              bad = [hook.get("id") for hook in verified if hook.get("tempFailOnError") is not False]
-              if bad:
-                  raise RuntimeError("Mail hooks still reject messages when the integration fails: " + ",".join(bad))
-              print("Verified: ChatterMate hook failures no longer reject mail. No message was sent and Stalwart was not restarted.")
+          if mode == "disconnect-chattermate":
+              responses = call([["x:MtaHook/set", {"destroy": [hook["id"] for hook in current]}, "disconnect"]])
+              result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
+              if result.get("notDestroyed"):
+                  raise RuntimeError("Stalwart rejected MTA hook removal: " + json.dumps(result["notDestroyed"]))
+              if hooks():
+                  raise RuntimeError("Stalwart still has MTA hooks configured")
+              print("Verified: ChatterMate is disconnected from mail. No mailbox data was changed.")
           PY
