@@ -166,6 +166,50 @@ jobs:
                   raise RuntimeError("Stalwart still has MTA hooks configured: " + ",".join(hook.get("id", "?") for hook in verified))
               print("Verified: ChatterMate is disconnected from mail. Mailbox contents and stored messages were not touched.")
           PY
+      - name: Diagnose live Stalwart SMTP, queue storage, and outbound reachability
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'MAIL CONTAINER
+'
+          sudo docker inspect --format 'status={{.State.Status}} health={{.State.Health.Status}} restart_count={{.RestartCount}}' rekov-stalwart-oci 2>&1 || true
+          printf '
+DISK AND MAIL STORE
+'
+          df -h / /opt
+          sudo docker exec rekov-stalwart-oci sh -c 'df -h /var/lib/stalwart; du -sh /var/lib/stalwart 2>/dev/null' 2>&1 || true
+          printf '
+SMTP LISTENERS
+'
+          sudo ss -lntp 2>/dev/null | grep -E ':(25|465|587|993)\b' || true
+          printf '
+LOCAL SMTP BANNER (no message submitted)
+'
+          python3 - <<'PYSMTP'
+          import socket
+          for port in (25, 465, 587):
+              try:
+                  with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+                      sock.settimeout(8)
+                      print(f"port={port} banner={sock.recv(512).decode(errors='replace').strip()!r}")
+              except Exception as exc:
+                  print(f"port={port} error={type(exc).__name__}: {exc}")
+          PYSMTP
+          printf '
+OCI DIRECT OUTBOUND SMTP/25
+'
+          if timeout 8 bash -c '</dev/tcp/gmail-smtp-in.l.google.com/25' 2>/dev/null; then echo 'reachable'; else echo 'blocked or timed out'; fi
+          printf '
+STALWART ERRORS (addresses redacted)
+'
+          sudo docker logs --since 30m rekov-stalwart-oci 2>&1 | \
+            grep -Ei 'error|fail|451|452|forbidden|quota|storage|blob|rocksdb|queue|smtp|dns|connect' | tail -100 | \
+            sed -E -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[A-Za-z]{2,}/[email]/g' \
+                   -e 's/(Bearer)[[:space:]]+[^[:space:]]+/\1 [redacted]/Ig' || true
+          REMOTE
+
       - name: Diagnose ITFlow JCFlow blank page (read-only)
         run: |
           set -euo pipefail
