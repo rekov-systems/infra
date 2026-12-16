@@ -392,7 +392,7 @@ jobs:
           user="$RUNNER_TEMP/oci-iam-user.json"
           oci iam domain list --compartment-id "$OCI_TENANCY" --all --output json > "$domains"
           echo 'Identity domains in the tenancy (non-secret identifiers only):'
-          jq -r '(.data.items // .data // [])[] | {name,displayName,licenseType:(."license-type"),lifecycleState:(."lifecycle-state"),id,url,homeRegionUrl:(."home-region-url")}' "$domains"
+          jq -r '(.data | if type == "array" then . else (.items // []) end)[] | {name,displayName,licenseType:(."license-type"),lifecycleState:(."lifecycle-state"),id,url,homeRegionUrl:(."home-region-url")}' "$domains"
           oci iam user get --user-id "$OCI_USER" --output json > "$user"
           echo 'Configured API identity (selected non-secret fields):'
           jq '.data | {id,name,description,identityDomainId:(."identity-domain-id"),lifecycleState:(."lifecycle-state"),capabilities}' "$user"
