@@ -199,7 +199,7 @@ if (!$config_module_enable_ticketing) {
 
                     <?= settingsSectionStart('smtp-server', 'The server', 'Your mail host\'s SMTP server, as its setup guide gives it.', 'smtp_conn_fields') ?>
                         <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" data-stalwart-smtp-setup>
-                            <span class="flex-grow-1"><?= escapeHtml(rekovT('Use Rekov\'s Stalwart server to send ITFlow notifications, quotes and ticket emails. This only fills the form; enter the mailbox password and save below. ITFlow encrypts the saved password with its backup key; resolve any key warning shown above first. Incoming customer support remains on the existing Stalwart → ChatterMate route; do not read the same support mailbox in ITFlow or tickets could be duplicated.')) ?></span>
+                            <span class="flex-grow-1"><?= escapeHtml(rekovT('Use Rekov\'s Stalwart server to send ITFlow notifications, quotes and ticket emails. This only fills the form; enter the mailbox password and save below. ITFlow encrypts the saved password with its backup key; resolve any key warning shown above first.')) ?></span>
                             <button type="button" class="btn btn-sm btn-outline-primary" data-stalwart-smtp-preset>
                                 <i class="fas fa-fw fa-magic me-1"></i><?= escapeHtml(rekovT('Use Stalwart mail.rekov.co')) ?>
                             </button>
