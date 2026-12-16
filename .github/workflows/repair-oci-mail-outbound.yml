@@ -265,7 +265,7 @@ jobs:
 
           route="$(jq -cn --arg user "$username" --arg password "$password" '{"@type":"Relay",name:"oci-relay",description:"Authenticated OCI Email Delivery relay",host:"smtp.email.sa-bogota-1.oci.oraclecloud.com",port:587,protocol:"smtp",implicitTls:false,auth:{"@type":"Basic",username:$user,secret:{"@type":"Value",secret:$password}}}')"
           if [[ -n "$route_id" ]]; then
-            payload="$(jq -cn --arg id "$route_id" --argjson route "$route" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/set",{update:{($id):$route}},"route"]]}')"
+            payload="$(jq -cn --arg id "$route_id" --argjson route "$route" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/set",{update:{($id):($route|del(.name))}},"route"]]}')"
           else
             payload="$(jq -cn --argjson route "$route" '{using:["urn:ietf:params:jmap:core","urn:stalwart:jmap"],methodCalls:[["x:MtaRoute/set",{create:{relay:$route}},"route"]]}')"
           fi
