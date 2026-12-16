@@ -647,7 +647,7 @@ function contractFromTemplateAdd($client_id, $template_id, $start = null, $owner
  * review/signature, not only an internal note. Keep the template terms first,
  * then preserve each non-empty proposal term in Spanish.
  */
-function contractDetailsWithAcceptedQuote(string $template_details, array $quote): string {
+function contractDetailsWithAcceptedQuote(string $template_details, array $quote, array $quote_groups = []): string {
     $reference = trim((string) ($quote['quote_prefix'] ?? '') . (string) ($quote['quote_number'] ?? ''));
     $sections = [
         'Objeto' => trim((string) (($quote['quote_object'] ?? '') ?: ($quote['quote_scope'] ?? ''))),
@@ -666,10 +666,44 @@ function contractDetailsWithAcceptedQuote(string $template_details, array $quote
         if ($value === '') continue;
         $proposal .= '<h3>' . escapeHtml($label) . '</h3><p>' . nl2br(escapeHtml($value), false) . '</p>';
     }
-    $amount = (float) ($quote['quote_amount'] ?? 0);
     $currency = trim((string) ($quote['quote_currency_code'] ?? ''));
-    if ($amount > 0 && $currency !== '') {
-        $proposal .= '<p><strong>Valor total aceptado:</strong> ' . escapeHtml(billingMoney($amount, $currency)) . '</p>';
+    if ($quote_groups && $currency !== '') {
+        $proposal .= '<h3>Precio acordado y periodicidad</h3>';
+        $periods = ['' => 'Pago único', 'month' => 'Mensual', 'quarter' => 'Trimestral', 'year' => 'Anual'];
+        foreach ($periods as $frequency => $period_label) {
+            $group = $quote_groups[$frequency] ?? null;
+            if (!is_array($group) || empty($group['items'])) continue;
+            $proposal .= '<h4>' . escapeHtml($period_label) . '</h4><table><thead><tr><th>Concepto</th><th>Cantidad</th><th>Precio unitario</th><th>Base</th><th>Impuesto</th><th>Total</th></tr></thead><tbody>';
+            foreach ($group['items'] as $item) {
+                $quantity = rtrim(rtrim(number_format((float) ($item['item_quantity'] ?? 0), 4, ',', '.'), '0'), ',');
+                $proposal .= '<tr><td><strong>' . escapeHtml((string) ($item['item_name'] ?? '')) . '</strong>';
+                $description = trim((string) ($item['item_description'] ?? ''));
+                if ($description !== '') $proposal .= '<br>' . nl2br(escapeHtml($description), false);
+                $proposal .= '</td><td>' . escapeHtml($quantity) . '</td><td>' . escapeHtml(billingMoney($item['item_price'] ?? 0, $currency))
+                    . '</td><td>' . escapeHtml(billingMoney($item['item_subtotal'] ?? 0, $currency)) . '</td><td>'
+                    . escapeHtml(billingMoney($item['item_tax'] ?? 0, $currency)) . '</td><td>'
+                    . escapeHtml(billingMoney($item['item_total'] ?? 0, $currency)) . '</td></tr>';
+            }
+            $proposal .= '</tbody></table>';
+            $proposal .= '<p>Base: ' . escapeHtml(billingMoney($group['subtotal'] ?? 0, $currency));
+            $taxes = is_array($group['taxes'] ?? null) ? $group['taxes'] : [];
+            if ($taxes) {
+                $tax_parts = [];
+                foreach ($taxes as $label => $amount) $tax_parts[] = escapeHtml((string) $label) . ': ' . escapeHtml(billingMoney($amount, $currency));
+                $proposal .= ' · Impuestos (' . escapeHtml(billingMoney($group['tax'] ?? 0, $currency)) . '): ' . implode('; ', $tax_parts);
+            } else {
+                $proposal .= ' · Impuestos: ' . escapeHtml(billingMoney($group['tax'] ?? 0, $currency));
+            }
+            if ((float) ($group['discount'] ?? 0) > 0) $proposal .= ' · Descuento: ' . escapeHtml(billingMoney($group['discount'], $currency));
+            $proposal .= ' · <strong>Total ' . escapeHtml($period_label) . ': ' . escapeHtml(billingMoney($group['total'] ?? 0, $currency)) . '</strong></p>';
+        }
+    } else {
+        $amount = (float) ($quote['quote_amount'] ?? 0);
+        if ($currency !== '' && $amount > 0) {
+            $proposal .= '<p><strong>Valor total aceptado:</strong> ' . escapeHtml(billingMoney($amount, $currency)) . '</p>';
+        }
+        $recurring = (float) ($quote['quote_monthly_amount'] ?? 0);
+        if ($currency !== '' && $recurring > 0) $proposal .= '<p><strong>Valor recurrente mensual equivalente:</strong> ' . escapeHtml(billingMoney($recurring, $currency)) . '</p>';
     }
     if ($body !== '') $body .= '<hr>';
     return documentHtmlPurify($body . $proposal);

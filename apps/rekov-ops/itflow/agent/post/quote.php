@@ -97,7 +97,7 @@ if (isset($_POST['quote_create_contract'])) {
         flashAlert('No se pudo recuperar el borrador del contrato creado.', 'error');
         redirect('quote.php?quote_id=' . $quote_id);
     }
-    $contract_details = contractDetailsWithAcceptedQuote((string) ($created_contract['contract_details'] ?? ''), $quote);
+    $contract_details = contractDetailsWithAcceptedQuote((string) ($created_contract['contract_details'] ?? ''), $quote, quoteGroups($quote));
     $contract_details_sql = mysqli_real_escape_string($mysqli, $contract_details);
     if (!mysqli_query($mysqli, "UPDATE contracts SET contract_details = '$contract_details_sql' WHERE contract_id = $contract_id AND contract_client_id = $client_id")) {
         mysqli_rollback($mysqli);

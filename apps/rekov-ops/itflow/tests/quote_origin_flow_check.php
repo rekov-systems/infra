@@ -15,6 +15,7 @@ $checks = [
     'quote row is locked to prevent duplicate origin records' => substr_count($post, 'FOR UPDATE') >= 2,
     'contract is created as a draft' => str_contains($post, '$source_note, \'Draft\''),
     'accepted quote terms are copied into the client-facing contract body' => str_contains($post, 'contractDetailsWithAcceptedQuote') && str_contains(file_get_contents($root . '/functions/contract.php'), 'Propuesta comercial aceptada'),
+    'accepted quote item groups and their periodic prices are snapshotted into the contract' => str_contains($post, 'quoteGroups($quote)') && str_contains(file_get_contents($root . '/functions/contract.php'), 'Precio acordado y periodicidad'),
     'project creation explicitly avoids automatic invoicing' => str_contains($view, 'No invoice is issued.'),
     'quote-project and quote-contract associations are migrated' => str_contains($migration, 'quote_contract_id') && str_contains($migration, 'quote_project_id'),
     'fresh installs include both associations' => str_contains($schema, '`quote_contract_id`') && str_contains($schema, '`quote_project_id`'),
