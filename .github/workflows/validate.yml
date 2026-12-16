@@ -79,16 +79,17 @@ jobs:
 
           base = 'http://itflow'
           opener = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
-          with opener.open(base + '/login.php') as response:
+          forwarded = {'X-Forwarded-Proto': 'https'}
+          with opener.open(Request(base + '/login.php', headers=forwarded)) as response:
               assert response.status == 200
           login = Request(base + '/login.php', data=urlencode({
               'email': 'ops@rekov.co',
               'password': 'fake-admin-password-for-smoke-only',
               'login': 'Iniciar sesión',
-          }).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
+          }).encode(), headers={**forwarded, 'Content-Type': 'application/x-www-form-urlencoded'})
           with opener.open(login) as response:
               assert response.status == 200
-          modal_request = Request(base + '/agent/modals/quote/quote_add.php', headers={'Accept': 'application/json'})
+          modal_request = Request(base + '/agent/modals/quote/quote_add.php', headers={**forwarded, 'Accept': 'application/json'})
           with opener.open(modal_request) as response:
               assert response.status == 200
               assert response.headers.get_content_charset() == 'utf-8'
