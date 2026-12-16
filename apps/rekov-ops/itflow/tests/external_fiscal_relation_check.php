@@ -15,6 +15,10 @@ $assert(
     'editing a fiscal document rejects a self-reference before writing'
 );
 $assert(
+    is_string($handler) && str_contains($handler, '$kind === \'invoice\' && $related_id > 0'),
+    'external invoices cannot be assigned a parent invoice'
+);
+$assert(
     is_string($handler) && str_contains($handler, "document_kind'] !== 'invoice'"),
     'credit and debit notes can only reference an external invoice'
 );

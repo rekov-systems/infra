@@ -59,6 +59,7 @@ if (isset($_POST['save_external_fiscal_document'])) {
     elseif (!preg_match('/^[A-Z]{3}$/', $currency)) $error = 'Indica una moneda ISO 4217 de tres letras, por ejemplo COP o USD.';
     elseif (!$valid_date($issue_date) || ($due_date !== '' && !$valid_date($due_date))) $error = 'Las fechas no tienen un formato válido.';
     elseif ((float) $amounts['outstanding_amount'] > (float) $amounts['total_amount']) $error = 'El saldo pendiente no puede superar el total registrado.';
+    elseif ($kind === 'invoice' && $related_id > 0) $error = 'Solo las notas crédito o débito pueden relacionarse con una factura externa.';
     elseif ($kind !== 'invoice' && !$related_id) $error = 'Vincula la nota crédito o débito con la factura externa relacionada.';
     elseif ($related_id > 0 && $document_id > 0 && $related_id === $document_id) $error = 'Un documento no puede relacionarse consigo mismo.';
 
