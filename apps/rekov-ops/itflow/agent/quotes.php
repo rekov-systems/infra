@@ -297,14 +297,16 @@ $stat_monthly = function ($amount) use ($stat_money) {
                                             <i class="fas fa-fw fa-file-invoice-dollar text-secondary me-2"></i><?= escapeHtml(rekovT('Make Invoice')) ?><span class="text-body-secondary">...</span>
                                         </a>
                                     <?php } ?>
-                                    <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/quote/quote_edit.php?id=<?= $quote_id ?>">
-                                        <i class="fas fa-fw fa-edit text-secondary me-2"></i><?= escapeHtml(rekovT('Edit')) ?>
-                                    </a>
+                                    <?php if ($row_status === 'Draft') { ?>
+                                        <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/quote/quote_edit.php?id=<?= $quote_id ?>">
+                                            <i class="fas fa-fw fa-edit text-secondary me-2"></i><?= escapeHtml(rekovT('Edit')) ?>
+                                        </a>
+                                    <?php } ?>
                                     <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/quote/quote_copy.php?id=<?= $quote_id ?>">
                                         <i class="far fa-fw fa-copy text-secondary me-2"></i><?= escapeHtml(rekovT('Copy')) ?>
                                     </a>
                                 <?php } ?>
-                                <?php if ($can_delete) { ?>
+                                <?php if ($can_delete && $row_status === 'Draft') { ?>
                                     <div class="dropdown-divider"></div>
                                     <a class="dropdown-item text-danger fw-bold confirm-link" href="post.php?delete_quote=<?= $quote_id ?>&csrf_token=<?= $_SESSION['csrf_token'] ?>"
                                         data-confirm-text="<?= escapeHtml($row_number) ?> goes for good, with its lines and history.">

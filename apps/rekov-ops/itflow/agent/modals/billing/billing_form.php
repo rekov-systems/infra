@@ -18,6 +18,7 @@
  */
 
 isset($mysqli) || die("Direct file access is not allowed");
+$form_client_id = intval($form_client_id ?? 0);
 
 $form_t = billingType($form_type);
 $form_c = $form_t['col'];
@@ -27,6 +28,15 @@ $form_value = function ($column, $default = '') use ($form_row, $form_c) {
     return $form_row ? (string) ($form_row["{$form_c}_$column"] ?? $default) : $default;
 };
 $form_currency = $form_edit ? (string) $form_row["{$form_c}_currency_code"] : (string) $session_company_currency;
+if ($form_type === 'quote' && !$form_edit && $form_client_id > 0) {
+    $form_quote_client_currency = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_currency_code FROM clients WHERE client_id = " . intval($form_client_id) . " AND client_archived_at IS NULL"));
+    if (!empty($form_quote_client_currency['client_currency_code'])) {
+        $form_currency = strtoupper((string) $form_quote_client_currency['client_currency_code']);
+    }
+}
+if ($form_type === 'quote' && !$form_edit && !isset($currencies_array[$form_currency])) {
+    $form_currency = isset($currencies_array[$session_company_currency]) ? $session_company_currency : (string) array_key_first($currencies_array);
+}
 $form_category_id = intval($form_value('category_id', '0'));
 $form_discount = floatval($form_value('discount_amount', '0'));
 
@@ -42,7 +52,7 @@ $form_clients = [];
 if (!$form_edit && !$form_client_id) {
     // Leads are quoted, so a quote can be for one - marked, after the clients; an invoice or recurring invoice is made from the lead's own page
     $form_quote = $form_type === 'quote';
-    $sql = mysqli_query($mysqli, "SELECT client_id, client_name, client_abbreviation, client_lead" . ($form_legacy_terms ? ', client_net_terms' : '') . " FROM clients WHERE client_archived_at IS NULL"
+    $sql = mysqli_query($mysqli, "SELECT client_id, client_name, client_abbreviation, client_lead, client_currency_code" . ($form_legacy_terms ? ', client_net_terms' : '') . " FROM clients WHERE client_archived_at IS NULL"
         . ($form_quote ? '' : clientNotLeadSql()) . clientScopeSql('clients.client_id') . " ORDER BY " . ($form_quote ? 'client_lead ASC, ' : '') . "client_name ASC");
     while ($row = mysqli_fetch_assoc($sql)) {
         $form_clients[] = $row;
@@ -68,7 +78,7 @@ $form_scope_placeholder = [
                     <?php foreach ($form_clients as $form_client) { ?>
                         <?php $form_option_terms = isset($form_contract_terms[intval($form_client['client_id'])]) ? [$form_contract_terms[intval($form_client['client_id'])][0], contractPossessive($form_contract_terms[intval($form_client['client_id'])][1])]
                             : ($form_legacy_terms && $form_client['client_net_terms'] !== null ? [intval($form_client['client_net_terms']), "the client's"] : [$form_default_terms, 'the default']); ?>
-                        <option value="<?= intval($form_client['client_id']) ?>" data-terms="<?= $form_option_terms[0] ?>" data-terms-from="<?= escapeHtml($form_option_terms[1]) ?>"<?= selectOptionClient($form_client['client_id'], $form_client['client_name'], $form_client['client_abbreviation'] ?? '') ?><?= intval($form_client['client_lead']) ? selectOptionData(['description' => 'Lead']) : '' ?>><?= escapeHtml($form_client['client_name']) ?></option>
+                        <option value="<?= intval($form_client['client_id']) ?>" data-terms="<?= $form_option_terms[0] ?>" data-terms-from="<?= escapeHtml($form_option_terms[1]) ?>" data-currency="<?= escapeHtml(strtoupper((string) $form_client['client_currency_code'])) ?>"<?= selectOptionClient($form_client['client_id'], $form_client['client_name'], $form_client['client_abbreviation'] ?? '') ?><?= intval($form_client['client_lead']) ? selectOptionData(['description' => 'Lead']) : '' ?>><?= escapeHtml($form_client['client_name']) ?></option>
                     <?php } ?>
                 </select>
             </div>
@@ -188,6 +198,21 @@ $form_scope_placeholder = [
         <?php } ?>
     <?php } ?>
 
+    <?php if ($form_type === 'quote') { ?>
+        <div class="col-sm-6">
+            <label class="form-label" for="<?= $form_id ?>_currency"><?= escapeHtml(rekovT('Quote currency')) ?> <strong class="text-danger">*</strong></label>
+            <select class="form-select select2" name="quote_currency_code" id="<?= $form_id ?>_currency" required data-billing-currency-select>
+                <?php if (!isset($currencies_array[$form_currency])) { ?>
+                    <option value="<?= escapeHtml($form_currency) ?>" selected><?= escapeHtml($form_currency . ' — ' . rekovT('saved currency')) ?></option>
+                <?php } ?>
+                <?php foreach ($currencies_array as $form_currency_code => $form_currency_name) { ?>
+                    <option value="<?= escapeHtml($form_currency_code) ?>" <?= strtoupper($form_currency) === $form_currency_code ? 'selected' : '' ?>><?= escapeHtml($form_currency_code . ' — ' . $form_currency_name) ?></option>
+                <?php } ?>
+            </select>
+            <div class="form-text"><?= escapeHtml(rekovT('Amounts are not converted when you change currency. Review every quote line before sending.')) ?></div>
+        </div>
+    <?php } ?>
+
     <div class="col-sm-6">
         <label class="form-label"><?= rekovT('Discount') ?></label>
         <div class="input-group">
@@ -195,7 +220,7 @@ $form_scope_placeholder = [
             <input type="text" class="form-control text-end" inputmode="decimal" pattern="-?[0-9]*\.?[0-9]{0,2}"
                 name="<?= ['invoice' => 'invoice_discount', 'quote' => 'quote_discount', 'recurring' => 'recurring_invoice_discount'][$form_type] ?>"
                 placeholder="0.00" value="<?= $form_discount != 0 ? number_format($form_discount, 2, '.', '') : '' ?>">
-            <span class="input-group-text"><?= escapeHtml($form_currency) ?></span>
+            <span class="input-group-text"<?= $form_type === 'quote' ? ' data-billing-currency-label' : '' ?>><?= escapeHtml($form_currency) ?></span>
         </div>
         <div class="form-text">Descuento comercial aplicado al total después de sumar los conceptos. Las retenciones se registran por separado.</div>
     </div>
@@ -275,6 +300,8 @@ $form_scope_placeholder = [
     // A new invoice: the due date follows the date and the client's terms
     var due = root.querySelector('[data-billing-due][disabled]');
     var client = root.querySelector('[data-billing-client]');
+    var currency = root.querySelector('[data-billing-currency-select]');
+    var currencyLabel = root.querySelector('[data-billing-currency-label]');
     var note = root.querySelector('[data-billing-terms-note]');
     function terms() {
         var option = client && client.options[client.selectedIndex];
@@ -295,6 +322,21 @@ $form_scope_placeholder = [
         if (client) {
             client.addEventListener('change', follow);
         }
+    }
+    if (client && currency) {
+        client.addEventListener('change', function () {
+            var option = client.options[client.selectedIndex];
+            var clientCurrency = option && option.getAttribute('data-currency');
+            var currencyIsAvailable = clientCurrency && Array.prototype.some.call(currency.options, function (item) { return item.value === clientCurrency; });
+            if (currencyIsAvailable) {
+                currency.value = clientCurrency;
+                if (window.jQuery && jQuery.fn.select2) jQuery(currency).trigger('change.select2');
+                if (currencyLabel) currencyLabel.textContent = clientCurrency;
+            }
+        });
+        currency.addEventListener('change', function () {
+            if (currencyLabel) currencyLabel.textContent = currency.value;
+        });
     }
 
     // A quote: valid for so many days from its date

@@ -453,6 +453,7 @@ document.addEventListener('DOMContentLoaded', function () {
     itflowBillingItems({
         csrf: <?= json_encode($csrf) ?>,
         currency: <?= json_encode($currency) ?>,
+        currencyMismatch: <?= json_encode(rekovT('This product is priced in {product_currency}, but this document is {document_currency}. Change the document currency or add the item manually with a price in the document currency.')) ?>,
         locale: <?= json_encode(str_replace('_', '-', (string) $session_company_locale)) ?>
     });
 });

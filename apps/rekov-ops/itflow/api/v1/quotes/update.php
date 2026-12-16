@@ -3,9 +3,9 @@
  * API - Quotes - Update
  * POST /api/v1/quotes/update.php
  *
- * Change a quote's date, expiry, scope, category, discount or note - only
- * what you send. Its total follows the discount, as on its page. Its lines
- * change through quote_items/.
+ * Change a draft quote's date, expiry, scope, category, discount or note -
+ * only what you send. Sent and answered offers are kept as issued; copy one
+ * to prepare revised terms. Its lines change through quote_items/ while draft.
  *
  * Parameters (POST, JSON body):
  *   api_key, quote_id, client_id (the quote's client)
@@ -23,9 +23,17 @@ $update_count = false;
 
 if (!empty($quote_id)) {
 
-    $quote = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number FROM quotes WHERE quote_id = $quote_id AND quote_client_id = $client_id LIMIT 1"));
+    $quote = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number, quote_status FROM quotes WHERE quote_id = $quote_id AND quote_client_id = $client_id LIMIT 1"));
 
     if ($quote) {
+
+        if ($quote['quote_status'] !== 'Draft') {
+            http_response_code(409);
+            $return_arr['success'] = "False";
+            $return_arr['message'] = 'Only a draft quote can be edited. Create a copy to offer revised terms.';
+            echo json_encode($return_arr);
+            exit();
+        }
 
         require_once 'quote_model.php';
 

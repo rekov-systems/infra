@@ -221,7 +221,7 @@ echo agentBannersHtml($client_id);
                 <?php } ?>
             <?php } ?>
 
-            <?php if ($can_edit) { ?>
+            <?php if ($can_edit && $status === 'Draft') { ?>
                 <button type="button" class="btn btn-outline-secondary ajax-modal" data-modal-url="modals/quote/quote_edit.php?id=<?= $quote_id ?>">
                     <i class="fas fa-edit me-2"></i><?= escapeHtml(rekovT('Edit')) ?>
                 </button>
@@ -256,7 +256,7 @@ echo agentBannersHtml($client_id);
                             <i class="far fa-fw fa-copy text-secondary me-2"></i><?= escapeHtml(rekovT('Copy')) ?>
                         </a>
                     <?php } ?>
-                    <?php if ($can_delete) { ?>
+                    <?php if ($can_delete && $status === 'Draft') { ?>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item text-danger fw-bold confirm-link" href="post.php?delete_quote=<?= $quote_id ?>&csrf_token=<?= $csrf ?>"
                             data-confirm-text="<?= escapeHtml($number) ?> goes for good, with its lines and history.">
@@ -282,7 +282,7 @@ echo agentBannersHtml($client_id);
     <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 d-print-none">
         <i class="fas fa-hourglass-end"></i>
         <span class="me-auto"><?= escapeHtml(rekovT('It ran out on')) ?> <?= formatDate($quote['quote_expire']) ?> <?= escapeHtml(rekovT('without an answer - the client can still see it but can\'t accept it.')) ?></span>
-        <button type="button" class="btn btn-sm btn-warning ajax-modal" data-modal-url="modals/quote/quote_edit.php?id=<?= $quote_id ?>"><i class="fas fa-calendar-plus me-1"></i><?= escapeHtml(rekovT('Extend')) ?></button>
+        <?php if (in_array($status, ['Sent', 'Viewed'], true)) { ?><button type="button" class="btn btn-sm btn-warning ajax-modal" data-modal-url="modals/quote/quote_extend.php?id=<?= $quote_id ?>"><i class="fas fa-calendar-plus me-1"></i><?= escapeHtml(rekovT('Extend')) ?></button><?php } ?>
     </div>
 <?php } ?>
 
@@ -414,6 +414,7 @@ document.addEventListener('DOMContentLoaded', function () {
     itflowBillingItems({
         csrf: <?= json_encode($csrf) ?>,
         currency: <?= json_encode($currency) ?>,
+        currencyMismatch: <?= json_encode(rekovT('This product is priced in {product_currency}, but this document is {document_currency}. Change the document currency or add the item manually with a price in the document currency.')) ?>,
         locale: <?= json_encode(str_replace('_', '-', (string) $session_company_locale)) ?>
     });
 });

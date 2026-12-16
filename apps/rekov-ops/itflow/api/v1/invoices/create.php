@@ -46,7 +46,7 @@ if ($client_ok) {
     }
     $lines = [];
     foreach (array_values($items) as $i => $item) {
-        $line = billingLineFromApi($item, $client_id, $error, "items[$i]");
+        $line = billingLineFromApi($item, $client_id, $error, "items[$i]", (string) $session_company_currency);
         if (!$line) {
             http_response_code(400);
             $return_arr['success'] = "False";

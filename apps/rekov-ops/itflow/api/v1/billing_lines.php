@@ -93,10 +93,11 @@ $delete_count = false;
 if ($doc) {
 
     $doc_client_id = intval($doc["{$billing_col}_client_id"]);
+    $doc_currency = (string) $doc["{$billing_col}_currency_code"];
     $number = escapeSql(billingNumber($billing_type, $doc));
 
     if (!billingCanEditItems($billing_type, $doc)) {
-        billingLinesFail(billingNumber($billing_type, $doc) . " can't be changed now - " . ($billing_type === 'quote' ? 'it has been answered or invoiced.' : 'it is paid, cancelled or non-billable.'));
+        billingLinesFail(billingNumber($billing_type, $doc) . " can't be changed now - " . ($billing_type === 'quote' ? 'it is no longer a draft.' : 'it is paid, cancelled or non-billable.'));
     }
 
     if ($billing_op === 'delete') {
@@ -117,7 +118,7 @@ if ($doc) {
 
         // The line as it is sent - on an update, what isn't sent stays as the line has it
         if ($billing_op === 'create') {
-            $in = billingLineFromApi((array) $_POST, $doc_client_id, $error);
+            $in = billingLineFromApi((array) $_POST, $doc_client_id, $error, '', $doc_currency);
             if (!$in) {
                 billingLinesFail($error);
             }

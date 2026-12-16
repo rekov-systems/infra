@@ -1071,6 +1071,7 @@ function getProductsForAutocomplete($mysqli, $client_id = 0): string
             product_type AS type,
             product_description AS description,
             product_price AS price,
+            product_currency_code AS currency_code,
             product_tax_id AS tax,
             tax_percent,
             product_id AS prod_id,

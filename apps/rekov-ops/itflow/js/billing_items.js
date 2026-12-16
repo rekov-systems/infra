@@ -87,13 +87,19 @@ function itflowBillingProductRow(item, opts) {
     if (item.description) {
         facts.push(item.description);
     }
+    var productCurrency = String(item.currency_code || opts.currency || '');
+    var documentCurrency = String(opts.currency || '');
+    var currencyMismatch = productCurrency && documentCurrency && productCurrency !== documentCurrency;
+    var asideNotes = [];
+    if (tracked) asideNotes.push(stock + ' in stock');
+    if (currencyMismatch) asideNotes.push('Price in ' + productCurrency);
     return {
         icon: isService ? 'fas fa-wrench' : 'fas fa-box-open',
         iconTitle: isService ? 'Service' : 'Product',
         label: item.product_name || item.label,
         description: facts.join(' \u00b7 '),
-        aside: item.price != null && item.price !== '' ? itflowBillingMoney(Number(item.price), opts.currency, opts.locale) : '',
-        asideNote: tracked ? stock + ' in stock' : '',
+        aside: item.price != null && item.price !== '' ? itflowBillingMoney(Number(item.price), productCurrency, opts.locale) : '',
+        asideNote: asideNotes.join(' · '),
         asideTone: tracked && stock <= 0 ? 'danger' : ''
     };
 }
@@ -764,6 +770,14 @@ function itflowBillingItems(options) {
                 },
                 // A product goes on as it is in the list - billed as it usually is on a quote, counted as it usually is on a recurring invoice
                 onSelect: function (item) {
+                    if (item.currency_code && opts.currency && item.currency_code !== opts.currency) {
+                        var mismatch = opts.currencyMismatch || 'This product is priced in {product_currency}, but this document is {document_currency}. Change the document currency or add the item manually with a price in the document currency.';
+                        mismatch = mismatch.replace('{product_currency}', item.currency_code).replace('{document_currency}', opts.currency);
+                        toast(mismatch, 'error');
+                        addInput.value = item.product_name || item.label || '';
+                        addInput.focus();
+                        return;
+                    }
                     var line = { name: item.product_name, description: item.description || '', price: item.price, tax_id: item.tax || 0, product_id: item.prod_id };
                     if (type === 'quote') {
                         line.frequency = item.frequency || '';

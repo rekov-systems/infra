@@ -3,8 +3,9 @@
  * API - Quotes - Delete
  * POST /api/v1/quotes/delete.php
  *
- * Delete a quote, as Delete does on its page - its lines and history go with
- * it, and invoices and recurring invoices made from it no longer point at it.
+ * Delete a draft quote, as Delete does on its page. Sent and answered offers
+ * remain in the commercial record. Its lines and history go with a deleted
+ * draft, and any generated documents no longer point at it.
  *
  * Parameters (POST, JSON body): api_key, quote_id, client_id (the quote's client)
  */
@@ -20,9 +21,9 @@ $delete_count = false;
 
 if (!empty($quote_id)) {
 
-    $quote = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number FROM quotes WHERE quote_id = $quote_id AND quote_client_id = $client_id LIMIT 1"));
+    $quote = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_id, quote_prefix, quote_number, quote_status FROM quotes WHERE quote_id = $quote_id AND quote_client_id = $client_id LIMIT 1"));
 
-    if ($quote) {
+    if ($quote && $quote['quote_status'] === 'Draft') {
 
         mysqli_query($mysqli, "DELETE FROM quotes WHERE quote_id = $quote_id AND quote_client_id = $client_id LIMIT 1");
         $delete_count = mysqli_affected_rows($mysqli);
@@ -43,6 +44,12 @@ if (!empty($quote_id)) {
             logAudit("Quote", "Delete", "Deleted quote $reference via API ($api_key_name)", $client_id);
             logAudit("API", "Success", "Deleted quote $reference via API ($api_key_name)", $client_id);
         }
+    } elseif ($quote) {
+        http_response_code(409);
+        $return_arr['success'] = "False";
+        $return_arr['message'] = 'Only a draft quote can be deleted. Sent and answered quotes remain in the commercial record.';
+        echo json_encode($return_arr);
+        exit();
     }
 }
 

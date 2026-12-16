@@ -310,7 +310,8 @@ function billingNumberInput($value) {
 
 /**
  * May a document's lines change? Not once an invoice is paid, cancelled or
- * non-billable, nor once a quote has been answered or invoiced.
+ * non-billable. Quote terms and lines can only change while it is a draft;
+ * once sent, the issued offer is kept as the version the client received.
  */
 function billingCanEditItems($type, $row) {
     if (!$row || lookupUserPermission('module_sales') < 2) {
@@ -320,7 +321,7 @@ function billingCanEditItems($type, $row) {
         return !in_array($row['invoice_status'], ['Paid', 'Cancelled', 'Non-Billable'], true);
     }
     if ($type === 'quote') {
-        return !in_array($row['quote_status'], ['Accepted', 'Declined', 'Invoiced'], true);
+        return $row['quote_status'] === 'Draft';
     }
     return true;
 }
@@ -3049,7 +3050,7 @@ function billingInvoiceIssue($invoice_id, $by) {
  * 'default' is the client's usual rate (taxDefaultFor()). Null with $error,
  * which names the line by $label ("items[2]"), or speaks of "a line" without one.
  */
-function billingLineFromApi($item, $client_id, &$error = '', $label = '') {
+function billingLineFromApi($item, $client_id, &$error = '', $label = '', $document_currency = '') {
     global $mysqli;
     $error = '';
     if (!is_array($item)) {
@@ -3058,10 +3059,14 @@ function billingLineFromApi($item, $client_id, &$error = '', $label = '') {
     }
     $product = null;
     if (!empty($item['product_id'])) {
-        $product = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT product_id, product_name, product_description, product_price FROM products
+        $product = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT product_id, product_name, product_description, product_price, product_currency_code FROM products
             WHERE product_id = " . intval($item['product_id']) . " AND product_archived_at IS NULL"));
         if (!$product) {
             $error = ($label === '' ? 'There' : "$label: there") . " is no product " . intval($item['product_id']) . " - it may be archived.";
+            return null;
+        }
+        if (!array_key_exists('price', $item) && $document_currency !== '' && !empty($product['product_currency_code']) && strtoupper((string) $product['product_currency_code']) !== strtoupper($document_currency)) {
+            $error = ($label === '' ? 'The product price' : "$label product price") . " is in {$product['product_currency_code']}, but the document is in $document_currency. Send a price explicitly in the document currency or change the document currency.";
             return null;
         }
     }
@@ -3120,7 +3125,7 @@ function recurringInvoiceCreate(array $in, $by) {
     // Each line as billingItemSave() takes it - checked before anything is made
     $lines = [];
     foreach ($items as $i => $item) {
-        $line = billingLineFromApi($item, $client_id, $error, "items[$i]");
+        $line = billingLineFromApi($item, $client_id, $error, "items[$i]", $currency);
         if (!$line) {
             return [null, $error];
         }

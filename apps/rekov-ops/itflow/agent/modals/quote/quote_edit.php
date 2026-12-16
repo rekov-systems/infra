@@ -14,6 +14,9 @@ $form_row = billingRow($form_type, intval($_GET['id'] ?? 0));
 if (!$form_row) {
     exit(json_encode(['error' => 'That quote no longer exists.']));
 }
+if (($form_row['quote_status'] ?? '') !== 'Draft') {
+    exit(json_encode(['error' => rekovT('Only draft quotes can be edited. Copy a sent quote to prepare a new offer.')]));
+}
 $client_id = intval($form_row['client_id']);
 enforceClientAccess();
 $form_client_id = $client_id;

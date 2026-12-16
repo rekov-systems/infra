@@ -18,6 +18,13 @@ if (isset($_POST['add_quote'])) {
 
     enforceClientAccess();
 
+    $quote_currency_code = strtoupper(trim((string) ($_POST['quote_currency_code'] ?? $session_company_currency)));
+    if (!isset($currencies_array[$quote_currency_code])) {
+        flashAlert('Selecciona una moneda válida para la cotización.', 'error');
+        redirect();
+    }
+    $quote_currency_code = escapeSql($quote_currency_code);
+
     $commercial_error = '';
     if (!billingQuoteDraftAmountsCheck([], $quote_discount, $commercial_error)) {
         flashAlert(escapeHtml($commercial_error), 'error');
@@ -38,7 +45,7 @@ if (isset($_POST['add_quote'])) {
     //Generate a unique URL key for clients to access
     $quote_url_key = randomString(32);
 
-    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = 0, quote_amount = 0, quote_currency_code = '$session_company_currency', quote_category_id = $category, quote_status = 'Draft', quote_url_key = '$quote_url_key', quote_client_id = $client_id");
+    mysqli_query($mysqli,"INSERT INTO quotes SET quote_prefix = '$config_quote_prefix', quote_number = $quote_number, quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = 0, quote_amount = 0, quote_currency_code = '$quote_currency_code', quote_category_id = $category, quote_status = 'Draft', quote_url_key = '$quote_url_key', quote_client_id = $client_id");
 
     $quote_id = mysqli_insert_id($mysqli);
 
@@ -339,11 +346,15 @@ if (isset($_POST['edit_quote'])) {
     $quote_id = intval($_POST['quote_id']);
 
     // Get Quote Details for logging
-    $sql = mysqli_query($mysqli,"SELECT quote_client_id, quote_number, quote_prefix FROM quotes WHERE quote_id = $quote_id");
+    $sql = mysqli_query($mysqli,"SELECT quote_client_id, quote_number, quote_prefix, quote_currency_code, quote_status FROM quotes WHERE quote_id = $quote_id");
     $row = mysqli_fetch_assoc($sql);
     if (!$row) {
         flashAlert('That quote no longer exists.', 'error');
         redirect();
+    }
+    if ($row['quote_status'] !== 'Draft') {
+        flashAlert(escapeHtml(rekovT('Only draft quotes can be edited. Copy a sent quote to prepare a new offer.')), 'error');
+        redirect("quote.php?quote_id=$quote_id");
     }
     $quote_prefix = escapeSql($row['quote_prefix']);
     $quote_number = escapeSql($row['quote_number']);
@@ -351,13 +362,21 @@ if (isset($_POST['edit_quote'])) {
 
     enforceClientAccess();
 
+    $quote_currency_code = strtoupper(trim((string) ($_POST['quote_currency_code'] ?? '')));
+    $existing_currency_code = strtoupper((string) $row['quote_currency_code']);
+    if (!isset($currencies_array[$quote_currency_code]) && $quote_currency_code !== $existing_currency_code) {
+        flashAlert('Selecciona una moneda válida para la cotización.', 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
+    $quote_currency_code = escapeSql($quote_currency_code);
+
     $commercial_error = '';
     if (!billingQuoteDraftAmountsCheck(billingItems('quote', $quote_id), $quote_discount, $commercial_error)) {
         flashAlert(escapeHtml($commercial_error), 'error');
         redirect("quote.php?quote_id=$quote_id");
     }
 
-    mysqli_query($mysqli,"UPDATE quotes SET quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = $quote_discount, quote_category_id = $category WHERE quote_id = $quote_id");
+    mysqli_query($mysqli,"UPDATE quotes SET quote_scope = '$scope', $quote_proposal_sql, quote_date = '$date', quote_expire = '$expire', quote_discount_amount = $quote_discount, quote_category_id = $category, quote_currency_code = '$quote_currency_code' WHERE quote_id = $quote_id");
 
     billingRecalc('quote', $quote_id);
 
@@ -369,6 +388,46 @@ if (isset($_POST['edit_quote'])) {
 
 }
 
+if (isset($_POST['extend_quote'])) {
+
+    validateCSRFToken();
+    enforceUserPermission('module_sales', 2);
+
+    $quote_id = intval($_POST['quote_id'] ?? 0);
+    $row = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT quote_client_id, quote_number, quote_prefix, quote_status, quote_expire FROM quotes WHERE quote_id = $quote_id AND quote_archived_at IS NULL"));
+    if (!$row) {
+        flashAlert('That quote no longer exists.', 'error');
+        redirect();
+    }
+    enforceClientAccess(intval($row['quote_client_id']));
+    if (!in_array($row['quote_status'], ['Sent', 'Viewed'], true) || !quoteExpired($row)) {
+        flashAlert(escapeHtml(rekovT('Only expired sent quotes can have their validity extended.')), 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
+
+    $new_expiry_raw = trim((string) ($_POST['quote_expire'] ?? ''));
+    $new_expiry = DateTimeImmutable::createFromFormat('!Y-m-d', $new_expiry_raw);
+    if (!$new_expiry || $new_expiry->format('Y-m-d') !== $new_expiry_raw || $new_expiry_raw <= date('Y-m-d') || $new_expiry_raw <= $row['quote_expire']) {
+        flashAlert(escapeHtml(rekovT('The new date must be valid, in the future, and later than the current deadline.')), 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
+
+    $new_expiry_sql = escapeSql($new_expiry_raw);
+    if (!mysqli_query($mysqli, "UPDATE quotes SET quote_expire = '$new_expiry_sql' WHERE quote_id = $quote_id AND quote_status IN ('Sent','Viewed') AND quote_expire = '" . escapeSql($row['quote_expire']) . "'")) {
+        flashAlert(escapeHtml(rekovT('The quote validity could not be updated.')), 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
+    if (mysqli_affected_rows($mysqli) !== 1) {
+        flashAlert(escapeHtml(rekovT('The quote changed at the same time. Reload it and try again.')), 'error');
+        redirect("quote.php?quote_id=$quote_id");
+    }
+
+    logAudit('Quote', 'Extend', "$session_name extended quote " . escapeSql($row['quote_prefix'] . $row['quote_number']) . " through $new_expiry_sql", intval($row['quote_client_id']), $quote_id);
+    billingLog('quote', $quote_id, $row['quote_status'], 'Validity extended from ' . $row['quote_expire'] . ' to ' . $new_expiry_raw . ' by ' . stripslashes($session_name));
+    flashAlert(escapeHtml(rekovT('The deadline is updated. Its sent prices and terms did not change.')));
+    redirect("quote.php?quote_id=$quote_id");
+}
+
 if (isset($_GET['delete_quote'])) {
 
     validateCSRFToken();
@@ -378,11 +437,15 @@ if (isset($_GET['delete_quote'])) {
     $quote_id = intval($_GET['delete_quote']);
 
     // Get Quote Details for logging
-    $sql = mysqli_query($mysqli,"SELECT quote_client_id, quote_number, quote_prefix FROM quotes WHERE quote_id = $quote_id");
+    $sql = mysqli_query($mysqli,"SELECT quote_client_id, quote_number, quote_prefix, quote_status FROM quotes WHERE quote_id = $quote_id");
     $row = mysqli_fetch_assoc($sql);
     if (!$row) {
         flashAlert('That quote no longer exists.', 'error');
         redirect();
+    }
+    if ($row['quote_status'] !== 'Draft') {
+        flashAlert('A sent or answered quote is part of the commercial record. Copy it to prepare revised terms.', 'error');
+        redirect("quote.php?quote_id=$quote_id");
     }
     $quote_prefix = escapeSql($row['quote_prefix']);
     $quote_number = escapeSql($row['quote_number']);

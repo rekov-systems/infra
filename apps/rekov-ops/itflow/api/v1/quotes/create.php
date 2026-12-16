@@ -4,7 +4,7 @@
  * POST /api/v1/quotes/create.php
  *
  * Makes a draft quote for a client, as New Quote does - the next number, in
- * the company's currency - with its lines. Send it with quotes/send.php.
+ * the requested or company's currency - with its lines. Send it with quotes/send.php.
  *
  * Parameters (POST, JSON body):
  *   api_key      required - Your API key
@@ -15,8 +15,10 @@
  *   category_id  optional - An income category
  *   discount     optional - An amount off it
  *   note         optional - The note it carries
+ *   currency_code optional - A supported currency code; defaults to the company's currency. No conversion is performed.
  *   items        optional - Its lines, up to 100: [{"product_id": 4, "qty": 2}, {"name": "Setup", "price": 150, "frequency": "month"}]
  *                           each a product_id (its name, description and price unless sent) or a name and price;
+ *                           an explicit price is in currency_code; a product's default price must have the same currency;
  *                           qty (1 if left out), description, tax_id - a tax's id, or 'default' for the client's
  *                           usual rate - and frequency: billed once (left out), or each month, quarter or year
  *
@@ -36,6 +38,15 @@ if ($client_ok) {
 
     require_once 'quote_model.php';
 
+    $currency_code = strtoupper(trim((string) ($_POST['currency_code'] ?? $session_company_currency)));
+    if (!isset($currencies_array[$currency_code])) {
+        http_response_code(400);
+        $return_arr['success'] = "False";
+        $return_arr['message'] = 'currency_code must be one of the currencies ITFlow offers; prices are not converted.';
+        echo json_encode($return_arr);
+        exit();
+    }
+
     // Its lines - each checked before anything is made
     $items = $_POST['items'] ?? [];
     if (!is_array($items) || count($items) > 100) {
@@ -47,7 +58,7 @@ if ($client_ok) {
     }
     $lines = [];
     foreach (array_values($items) as $i => $item) {
-        $line = billingLineFromApi($item, $client_id, $error, "items[$i]");
+        $line = billingLineFromApi($item, $client_id, $error, "items[$i]", $currency_code);
         if (!$line) {
             http_response_code(400);
             $return_arr['success'] = "False";
@@ -71,7 +82,7 @@ if ($client_ok) {
     // Atomically increment and get the new quote number
     $quote_number = billingNextNumber('quote');
     $prefix = escapeSql($config_quote_prefix);
-    $currency = escapeSql($session_company_currency);
+    $currency = escapeSql($currency_code);
     $url_key = randomString(32);
 
     $insert_sql = mysqli_query($mysqli, "INSERT INTO quotes SET quote_prefix = '$prefix', quote_number = $quote_number, quote_scope = $scope, quote_date = '$date', quote_expire = '$expire',
