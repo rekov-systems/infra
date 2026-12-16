@@ -365,7 +365,7 @@ jobs:
                       smtp.ehlo()
                       smtp.starttls(context=ssl.create_default_context())
                   smtp.ehlo()
-                  smtp.auth('PLAIN', lambda challenge: f'\0{username}\0{password}')
+                  smtp.auth('PLAIN', lambda challenge=None: f'\0{username}\0{password}')
                   print(f'OCI SMTP AUTH PLAIN succeeded on port {port}; no email was sent.')
                   smtp.quit()
               except smtplib.SMTPAuthenticationError as exc:
