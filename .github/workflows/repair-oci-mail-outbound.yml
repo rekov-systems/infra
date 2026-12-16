@@ -10,6 +10,7 @@ on:
           - repair
           - spf-only
           - inspect
+          - identity-inspect
         default: repair
         required: true
 
@@ -38,6 +39,7 @@ jobs:
           env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
 
       - name: Add OCI Email Delivery to the existing SPF record
+        if: inputs.mode == 'repair' || inputs.mode == 'spf-only'
         env:
           CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
           CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
@@ -378,6 +380,23 @@ jobs:
           oci iam smtp-credential list --user-id "$OCI_USER" --all --output json \
             | jq -r 'if (.data | type) == "array" then .data[] else (.data.items // [])[] end | {id,description,username,lifecycleState:(."lifecycle-state")}'
           rm -f "$auth" "$RUNNER_TEMP/relay-query.json" "$RUNNER_TEMP/relay-get.json"
+
+      - name: Inspect OCI identity model without changing credentials
+        if: inputs.mode == 'identity-inspect'
+        env:
+          OCI_USER: ${{ env.TF_VAR_user_ocid }}
+          OCI_TENANCY: ${{ env.TF_VAR_tenancy_ocid }}
+        run: |
+          set -euo pipefail
+          domains="$RUNNER_TEMP/oci-identity-domains.json"
+          user="$RUNNER_TEMP/oci-iam-user.json"
+          oci iam domain list --compartment-id "$OCI_TENANCY" --all --output json > "$domains"
+          echo 'Identity domains in the tenancy (non-secret identifiers only):'
+          jq -r '(.data.items // .data // [])[] | {name,displayName,licenseType:(."license-type"),lifecycleState:(."lifecycle-state"),id,url,homeRegionUrl:(."home-region-url")}' "$domains"
+          oci iam user get --user-id "$OCI_USER" --output json > "$user"
+          echo 'Configured API identity (selected non-secret fields):'
+          jq '.data | {id,name,description,identityDomainId:(."identity-domain-id"),lifecycleState:(."lifecycle-state"),capabilities}' "$user"
+          rm -f "$domains" "$user"
 
       - name: Remove temporary credentials
         if: always()
