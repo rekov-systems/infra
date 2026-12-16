@@ -94,7 +94,7 @@ foreach ($legacy_sources as $table => [$primary_key, $candidate_columns]) {
         "SELECT COUNT(*) AS missing_count FROM `" . $table . "` s
          LEFT JOIN external_fiscal_document_history h
            ON h.source_table='" . addslashes($table) . "'
-          AND h.source_id=CAST(s.`" . $primary_key . "` AS CHAR)
+          AND h.source_id=CAST(s.`" . $primary_key . "` AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci
          WHERE h.history_id IS NULL",
         "Could not verify archived IDs for $table"
     );

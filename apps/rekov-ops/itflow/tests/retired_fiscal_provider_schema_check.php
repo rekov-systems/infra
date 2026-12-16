@@ -16,6 +16,7 @@ $migration = file_get_contents($root . '/admin/database_updates/4.4.27.php');
 $assert(is_string($migration) && str_contains($migration, 'external_fiscal_document_history') && str_contains($migration, 'JSON_OBJECT'), 'migration archives remaining provider-specific values before cleanup');
 $assert(is_string($migration) && str_contains($migration, 'DROP COLUMN') && str_contains($migration, 'DROP TABLE `invoice_jcflow_notes`'), 'migration removes obsolete source schema after archiving');
 $assert(is_string($migration) && str_contains($migration, 'not validated against an external authority'), 'historical values cannot be mistaken for verified fiscal documents');
+$assert(is_string($migration) && str_contains($migration, 'CAST(s.`" . $primary_key . "` AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci'), 'history verification explicitly aligns source IDs with the archive collation');
 
 $historic_import = file_get_contents($root . '/admin/database_updates/4.4.20.php');
 $assert(is_string($historic_import) && str_contains($historic_import, 'CONVERT(x.fiscal_number USING utf8mb4) COLLATE utf8mb4_general_ci'), 'existing-install note deduplication handles mixed MariaDB collations');
