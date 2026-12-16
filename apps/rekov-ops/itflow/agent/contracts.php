@@ -283,7 +283,7 @@ $csrf = $_SESSION['csrf_token'];
                             <div class="dropdown-menu">
                                 <a class="dropdown-item" href="<?= $row_url ?>"><i class="fas fa-fw fa-eye text-secondary me-2"></i><?= escapeHtml(rekovT('Open')) ?></a>
                                 <?php if ($can_edit) { ?>
-                                    <a class="dropdown-item ajax-modal" href="#" data-modal-size="lg" data-modal-url="modals/contract/contract_edit.php?id=<?= $contract_id ?>"><i class="fas fa-fw fa-edit text-secondary me-2"></i><?= escapeHtml(rekovT('Edit')) ?></a>
+                                    <a class="dropdown-item ajax-modal" href="#" data-modal-size="<?= $row['contract_status'] === 'Draft' ? 'lg' : 'md' ?>" data-modal-url="modals/contract/<?= $row['contract_status'] === 'Draft' ? 'contract_edit' : 'contract_internal_edit' ?>.php?id=<?= $contract_id ?>"><i class="fas fa-fw fa-edit text-secondary me-2"></i><?= escapeHtml(rekovT($row['contract_status'] === 'Draft' ? 'Edit' : 'Edit internal details')) ?></a>
                                     <?php if ($row['contract_status'] !== 'Draft' && $row['contract_end_date']) { ?>
                                         <a class="dropdown-item ajax-modal" href="#" data-modal-url="modals/contract/contract_renew.php?id=<?= $contract_id ?>"><i class="fas fa-fw fa-sync-alt text-secondary me-2"></i><?= escapeHtml(rekovT('Renew')) ?></a>
                                     <?php } ?>

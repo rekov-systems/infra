@@ -8,6 +8,10 @@ $schema = file_get_contents($root . '/db.sql');
 $functions = file_get_contents($root . '/functions/contract_amendment.php');
 $signing = file_get_contents($root . '/functions/contract_signature.php');
 $post = file_get_contents($root . '/agent/post/contract.php');
+$api_update = file_get_contents($root . '/api/v1/contracts/update.php');
+$edit_modal = file_get_contents($root . '/agent/modals/contract/contract_edit.php');
+$internal_modal = file_get_contents($root . '/agent/modals/contract/contract_internal_edit.php');
+$contracts_list = file_get_contents($root . '/agent/contracts.php');
 $billing = file_get_contents($root . '/functions/billing.php');
 $page = file_get_contents($root . '/agent/contract.php');
 $guest = file_get_contents($root . '/guest/guest_view_contract.php');
@@ -23,6 +27,9 @@ $checks = [
     'public signature page displays the stored amendment' => str_contains($guest, 'contract_amendment_title') && str_contains($guest, 'contract_signature_document'),
     'signed price changes map to a selected recurring line without rewriting invoices' => str_contains($billing_migration, 'contract_amendment_recurring_item_id') && str_contains($billing_migration, 'contract_amendment_recurring_item_name') && str_contains($schema, '`contract_amendment_billing_applied_at`') && str_contains($functions, 'contractAmendmentApplyRecurringPrice') && str_contains($billing, 'contractAmendmentApplyRecurringPrice($recurring_invoice_id, $due)') && str_contains($page, 'contractAmendmentBillingState') && str_contains($page, 'contract_amendment_recurring_item_name') && str_contains($post, 'contract_amendment_recurring_item_id'),
     'recurring amendment prices are checked against cadence and old unit price' => str_contains($post, 'contractAmendmentFrequencyMatchesRecurring') && str_contains($post, '$price') && str_contains($functions, 'The recurring line price changed after the amendment was sent'),
+    'active contracts reject full edits in the web handler and API' => str_contains($post, "\$row['contract_status'] !== 'Draft'") && str_contains($api_update, "\$contract['contract_status'] !== 'Draft'") && str_contains($edit_modal, "\$form_contract['contract_status'] !== 'Draft'"),
+    'non-draft contracts can edit only owner and internal notes through a separate form' => str_contains($internal_modal, 'name="owner_id"') && str_contains($internal_modal, 'name="notes"') && str_contains($post, 'SET contract_owner_id = $owner_id, contract_notes = $notes_sql') && !str_contains($internal_modal, 'name="details"'),
+    'contract lists route drafts and active agreements to their appropriate editor' => str_contains($contracts_list, "'contract_edit' : 'contract_internal_edit'"),
 ];
 $failed = array_keys(array_filter($checks, static fn($passed) => !$passed));
 if ($failed) {

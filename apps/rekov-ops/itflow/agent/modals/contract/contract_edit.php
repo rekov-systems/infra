@@ -21,6 +21,8 @@ ob_start();
 
 if (!$form_contract) { ?>
     <div class="modal-body text-center text-secondary py-5">That contract is gone - it may have been deleted.</div>
+<?php } elseif ($form_contract['contract_status'] !== 'Draft') { ?>
+    <div class="modal-body"><div class="alert alert-warning mb-0">Un contrato activo, terminado o cancelado no se puede editar desde este formulario. Cambia las condiciones mediante un otrosí o una renovación, según corresponda.</div></div>
 <?php } else { ?>
 
 <div class="modal-header bg-dark">

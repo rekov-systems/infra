@@ -40,6 +40,40 @@ function contractSignaturePostRound($id) {
     return $round;
 }
 
+if (isset($_POST['edit_contract_internal'])) {
+    validateCSRFToken();
+    enforceUserPermission('module_sales', 2);
+    $row = contractPostRow($_POST['contract_id'] ?? 0);
+    $contract_id = intval($row['contract_id']);
+    $client_id = intval($row['contract_client_id']);
+    if ($row['contract_status'] === 'Draft') {
+        flashAlert('El borrador se edita desde Editar contrato.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
+    }
+    $owner_id = intval($_POST['owner_id'] ?? 0);
+    $notes = (string) ($_POST['notes'] ?? '');
+    if (mb_strlen($notes) > 10000) {
+        flashAlert('Las notas internas no pueden superar 10.000 caracteres.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
+    }
+    if ($owner_id && !mysqli_num_rows(mysqli_query($mysqli, "SELECT user_id FROM users WHERE user_id = $owner_id AND user_type = 1 AND (user_archived_at IS NULL OR user_id = " . intval($row['contract_owner_id']) . ") " . serviceAccountsOutSql() . " LIMIT 1"))) {
+        flashAlert('Selecciona un responsable activo.', 'error');
+        redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
+    }
+    $notes = trim($notes);
+    $notes_sql = $notes !== '' ? "'" . mysqli_real_escape_string($mysqli, $notes) . "'" : 'NULL';
+    $changed = $owner_id !== intval($row['contract_owner_id']) || $notes !== trim((string) $row['contract_notes']);
+    if ($changed) {
+        if (!mysqli_query($mysqli, "UPDATE contracts SET contract_owner_id = $owner_id, contract_notes = $notes_sql WHERE contract_id = $contract_id AND contract_status <> 'Draft'")) {
+            flashAlert('No se pudieron guardar los datos internos del contrato.', 'error');
+            redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
+        }
+        logAudit('Contract', 'Edit', "$session_name updated internal owner or notes for contract " . escapeSql($row['contract_name']), $client_id, $contract_id);
+    }
+    flashAlert($changed ? 'Se actualizaron el responsable y las notas internas. Las condiciones firmadas no cambiaron.' : 'No hubo cambios en los datos internos.');
+    redirect("contract.php?client_id=$client_id&contract_id=$contract_id");
+}
+
 if (isset($_POST['send_contract_amendment'])) {
     validateCSRFToken();
     enforceUserPermission('module_sales', 2);
@@ -151,6 +185,10 @@ if (isset($_POST['add_contract']) || isset($_POST['edit_contract'])) {
     enforceUserPermission('module_sales', 2);
 
     $row = isset($_POST['edit_contract']) ? contractPostRow($_POST['contract_id'] ?? 0) : null;
+    if ($row && $row['contract_status'] !== 'Draft') {
+        flashAlert('Un contrato que ya no está en borrador no se edita directamente. Usa un otrosí para cambiar sus condiciones.', 'error');
+        redirect('contract.php?client_id=' . intval($row['contract_client_id']) . '&contract_id=' . intval($row['contract_id']));
+    }
     $input = $_POST;
     if ($row) {
         // A contract stays with its client, and in its status - those change through their own actions

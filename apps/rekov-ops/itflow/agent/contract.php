@@ -139,7 +139,11 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <?php } elseif ($contract['contract_end_date']) { ?>
                         <button type="button" class="btn btn-outline-primary ajax-modal" data-modal-url="modals/contract/contract_renew.php?id=<?= $contract_id ?>"><i class="fas fa-sync-alt me-2"></i><?= escapeHtml(rekovT('Renew')) ?></button>
                     <?php } ?>
-                    <button type="button" class="btn btn-outline-secondary ajax-modal" data-modal-size="lg" data-modal-url="modals/contract/contract_edit.php?id=<?= $contract_id ?>"><i class="fas fa-edit me-2"></i><?= escapeHtml(rekovT('Edit')) ?></button>
+                    <?php if ($status === 'Draft') { ?>
+                        <button type="button" class="btn btn-outline-secondary ajax-modal" data-modal-size="lg" data-modal-url="modals/contract/contract_edit.php?id=<?= $contract_id ?>"><i class="fas fa-edit me-2"></i><?= escapeHtml(rekovT('Edit')) ?></button>
+                    <?php } else { ?>
+                        <button type="button" class="btn btn-outline-secondary ajax-modal" data-modal-url="modals/contract/contract_internal_edit.php?id=<?= $contract_id ?>"><i class="fas fa-edit me-2"></i><?= escapeHtml(rekovT('Edit internal details')) ?></button>
+                    <?php } ?>
                     <div class="dropdown dropstart">
                         <button class="btn btn-outline-secondary" title="<?= escapeHtml(rekovT('More actions')) ?>" type="button" data-bs-toggle="dropdown"><i class="fas fa-fw fa-ellipsis-v"></i></button>
                         <div class="dropdown-menu">
@@ -610,7 +614,7 @@ if (!$contract || ($client_url && intval($contract['contract_client_id']) !== in
                     <?php if (trim(strip_tags((string) $contract['contract_details'])) !== '') { ?>
                         <div class="prettyContent" style="overflow-wrap: anywhere;"><?= documentHtmlPurify((string) $contract['contract_details']) ?></div>
                     <?php } else { ?>
-                        <div class="small text-body-secondary"><?= escapeHtml(rekovT('No terms written down.')) ?><?php if ($can_edit) { ?> <a class="ajax-modal" href="#" data-modal-size="lg" data-modal-url="modals/contract/contract_edit.php?id=<?= $contract_id ?>"><?= escapeHtml(rekovT('Add them')) ?></a><?php } ?></div>
+                        <div class="small text-body-secondary"><?= escapeHtml(rekovT('No terms written down.')) ?><?php if ($can_edit && $status === 'Draft') { ?> <a class="ajax-modal" href="#" data-modal-size="lg" data-modal-url="modals/contract/contract_edit.php?id=<?= $contract_id ?>"><?= escapeHtml(rekovT('Add them')) ?></a><?php } elseif ($can_edit && $status === 'Active') { ?> <a class="ajax-modal" href="#" data-modal-size="xl" data-modal-url="modals/contract/contract_amendment.php?id=<?= $contract_id ?>"><?= escapeHtml(rekovT('Add terms through an amendment')) ?></a><?php } ?></div>
                     <?php } ?>
                 </div>
             </div>

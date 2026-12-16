@@ -21,6 +21,13 @@ require_once 'contract_find.php';
 $update_count = false;
 
 if ($contract) {
+    if ($contract['contract_status'] !== 'Draft') {
+        http_response_code(409);
+        $return_arr['success'] = 'False';
+        $return_arr['message'] = 'Only draft contracts can be edited. Use an amendment or renewal to change an active agreement.';
+        echo json_encode($return_arr);
+        exit();
+    }
     $in = apiFormInput($contract_map, $contract);
     $in['client_id'] = $contract['contract_client_id'];
     $in['status'] = $contract['contract_status'] === 'Draft' ? 'Draft' : 'Active';
