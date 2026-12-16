@@ -71,6 +71,35 @@ jobs:
           docker compose -p rekov-ops-ci -f apps/rekov-ops/compose.yml up --build --detach --wait --wait-timeout 240
           test "$(docker inspect --format '{{.State.Status}}' rekov-ops-cron)" = running
           docker exec rekov-ops-itflow php -r '$context=stream_context_create(["http"=>["header"=>"X-Forwarded-Proto: https\r\n"]]); $html=@file_get_contents("http://127.0.0.1/login.php", false, $context); $text=is_string($html) ? html_entity_decode($html, ENT_QUOTES | ENT_HTML5, "UTF-8") : ""; if (!str_contains($text, "lang=\"es-CO\"") || !str_contains($text, "Iniciar sesión")) exit(1); echo "Spanish Colombia login rendered.\n";'
+          docker exec -i rekov-ops-mcp python - <<'PY'
+          import http.cookiejar
+          import json
+          from urllib.parse import urlencode
+          from urllib.request import build_opener, HTTPCookieProcessor, Request
+
+          base = 'http://itflow'
+          opener = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+          with opener.open(base + '/login.php') as response:
+              assert response.status == 200
+          login = Request(base + '/login.php', data=urlencode({
+              'email': 'ops@rekov.co',
+              'password': 'fake-admin-password-for-smoke-only',
+              'login': 'Iniciar sesión',
+          }).encode(), headers={'Content-Type': 'application/x-www-form-urlencoded'})
+          with opener.open(login) as response:
+              assert response.status == 200
+          modal_request = Request(base + '/agent/modals/quote/quote_add.php', headers={'Accept': 'application/json'})
+          with opener.open(modal_request) as response:
+              assert response.status == 200
+              assert response.headers.get_content_charset() == 'utf-8'
+              modal = json.load(response)
+          html = modal.get('content', '')
+          assert 'Reemplazo de firewall, migración a Microsoft 365, paquete de ingreso' in html
+          assert 'migraciÃ³n' not in html
+          assert 'No constituye factura electrónica de venta ni documento equivalente fiscal' in html
+          assert 'JCFlow' not in html
+          print('Authenticated quote modal renders Colombian Spanish without mojibake or retired-provider copy.')
+          PY
           docker exec rekov-ops-itflow php -r '$archive=@file_get_contents("http://127.0.0.1/rekov-ops-source.tar.gz"); if (!is_string($archive) || strlen($archive) < 1024 || substr($archive,0,2) !== "\x1f\x8b") exit(1); echo "Public Corresponding Source bundle served.\n";'
           docker exec -i rekov-ops-mcp python - <<'PY'
           import asyncio
