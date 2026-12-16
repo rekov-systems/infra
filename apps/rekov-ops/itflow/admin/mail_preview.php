@@ -14,7 +14,7 @@ require_once "../includes/check_login.php";
 enforceAdminPermission();
 validateCSRFToken();
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 $preview = emailPreview((string) ($_GET['email'] ?? ''));
