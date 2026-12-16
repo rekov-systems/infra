@@ -401,10 +401,9 @@ jobs:
             OCI_USER_NAME="$(jq -er '.data.name' "$user")"
             echo "::add-mask::$OCI_USER_NAME"
             scim="$RUNNER_TEMP/oci-domain-users.json"
-            filter="userName eq \"$OCI_USER_NAME\""
-            oci identity-domains users list --endpoint "$identity_url" --filter "$filter" --output json > "$scim"
-            echo 'Identity-domain match summary (username and credentials are not printed):'
-            OCI_USER_NAME="$OCI_USER_NAME" jq '[.. | objects | select(.userName? != null and .userName == env.OCI_USER_NAME) | {id,active,schemas,fields:(keys)}]' "$scim"
+            oci identity-domains users list --endpoint "$identity_url" --all --output json > "$scim"
+            echo 'Rekov identity-domain account summary (addresses are not printed):'
+            OCI_USER_NAME="$OCI_USER_NAME" jq '[.. | objects | select(.userName? != null) | select((.userName | ascii_downcase | contains("rekov")) or ([.emails[]?.value // empty] | any(ascii_downcase | contains("rekov.co")))) | {id,active,usernameMatchesLegacy:(.userName == env.OCI_USER_NAME),hasRekovEmail:([.emails[]?.value // empty] | any(ascii_downcase | contains("rekov.co"))),fields:(keys)}]' "$scim"
             rm -f "$scim"
           fi
           rm -f "$domains" "$user"
