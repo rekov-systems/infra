@@ -684,6 +684,7 @@ echo "Standalone Getting Started localization checks passed.\n";
 $fragment = '<div class="modal-header"><h5 class="modal-title">Copy Invoice</h5></div>'
     . '<div class="modal-body"><label>Invoice date</label><label>Category</label>'
     . '<p>Drafts made more than 3 days ago and still not sent</p>'
+    . '<input placeholder="Reemplazo de firewall, migración a Microsoft 365, paquete de ingreso">'
     . '<p>Customer written content stays unchanged.</p>'
     . '<script>const action = "Open";</script></div>';
 $translatedFragment = rekovTranslateHtmlResponse($fragment);
@@ -693,6 +694,7 @@ foreach ([
     'translated modal form text' => 'Fecha de factura',
     'fragment accents remain valid UTF-8' => 'Categoría',
     'fragment interpolated accents remain valid UTF-8' => '3 días',
+    'quote placeholder accents remain valid UTF-8' => 'Reemplazo de firewall, migración a Microsoft 365, paquete de ingreso',
     'customer content unchanged in modal' => 'Customer written content stays unchanged.',
     'modal script unchanged' => 'const action = "Open";',
 ] as $assertion => $needle) {
@@ -701,7 +703,7 @@ foreach ([
         exit(1);
     }
 }
-if (str_contains($decodedFragment, 'CategorÃ­a') || str_contains($decodedFragment, 'dÃ­as')) {
+if (str_contains($decodedFragment, 'CategorÃ­a') || str_contains($decodedFragment, 'dÃ­as') || str_contains($decodedFragment, 'migraciÃ³n')) {
     fwrite(STDERR, "HTML fragment contains mojibake in translated UTF-8 text.\n");
     exit(1);
 }
