@@ -1,11 +1,9 @@
-# syntax=docker/dockerfile:1
-
 # ---------------------------------------------------------------------------
 # Rekov Ops internal MCP component.
 # Build and run it only through ../compose.yml with the integrated application.
 # ---------------------------------------------------------------------------
 
-FROM python:3.12-slim AS builder
+FROM public.ecr.aws/docker/library/python:3.12-slim AS builder
 
 WORKDIR /app
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -19,7 +17,7 @@ RUN python -m venv /opt/venv && \
     /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock && \
     /opt/venv/bin/pip install --no-cache-dir --no-deps .
 
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim
 
 # Non-root user (the server only needs outbound network access).
 RUN groupadd --gid 10001 itflow && \

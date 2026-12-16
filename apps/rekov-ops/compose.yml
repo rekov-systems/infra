@@ -2,7 +2,7 @@ name: rekov-ops
 
 services:
   database:
-    image: mariadb:10.11
+    image: public.ecr.aws/docker/library/mariadb:10.11
     restart: unless-stopped
     environment:
       MARIADB_DATABASE: itflow
@@ -24,6 +24,7 @@ services:
     build:
       context: ./mcp
     image: rekov/ops-mcp:local
+    pull_policy: build
     container_name: rekov-ops-mcp
     restart: unless-stopped
     entrypoint: ["/usr/local/bin/rekov-mcp-entrypoint"]
@@ -57,6 +58,7 @@ services:
     build:
       context: ./itflow
     image: rekov/ops-itflow:local
+    pull_policy: build
     container_name: rekov-ops-itflow
     restart: unless-stopped
     depends_on:
@@ -91,6 +93,7 @@ services:
 
   cron:
     image: rekov/ops-itflow:local
+    pull_policy: never
     container_name: rekov-ops-cron
     restart: unless-stopped
     depends_on:
