@@ -1,4 +1,4 @@
-name: Deploy ChatterMate Stalwart MTA support
+name: Deploy ChatterMate Rekov MCP identity
 
 on:
   workflow_dispatch:
@@ -53,12 +53,9 @@ jobs:
           git -C "$source" fetch --quiet --depth=1 origin "$CHATTERMATE_SOURCE_REVISION"
           git -C "$source" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$source" rev-parse HEAD)" = "$CHATTERMATE_SOURCE_REVISION"
-          git -C "$source" apply --check --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
-          git -C "$source" apply --unidiff-zero "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch"
           git -C "$source" apply --check "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch"
           git -C "$source" apply "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch"
           printf 'source_revision=%s\n' "$CHATTERMATE_SOURCE_REVISION" > "$source/.rekov-build-metadata"
-          sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/stalwart-mta.patch" | awk '{print "patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
           sha256sum "$GITHUB_WORKSPACE/overlays/chattermate/rekov-mcp-identity.patch" | awk '{print "identity_patch_sha256=" $1}' >> "$source/.rekov-build-metadata"
           echo "$source" > "$RUNNER_TEMP/chattermate-source-path"
 
@@ -67,7 +64,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run ChatterMate MTA backend regression tests
+      - name: Run ChatterMate MCP identity regression tests
         env:
           NO_ENTERPRISE: '1'
         run: |
@@ -78,22 +75,18 @@ jobs:
           cd "$source/backend"
           PYTHONPATH="$source/backend" python -m pytest \
             tests/tools/test_mcp_manager.py \
-            tests/channels/test_stalwart_mta.py \
-            tests/services/test_stalwart_email_ingest.py \
-            tests/services/test_email_verification_relay.py \
-            tests/api/test_stalwart_mta_webhook.py -q
+            tests/services/test_email_verification_relay.py -q
 
       - name: Run ChatterMate frontend tests and type check
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Verify frontend integration changes
+      - name: Type-check ChatterMate frontend
         run: |
           source="$(cat "$RUNNER_TEMP/chattermate-source-path")"
           cd "$source/frontend"
           npm install --no-audit --no-fund
-          npm run test:unit -- src/__tests__/components/integrations/ChannelConnectModal.stalwart.spec.ts
           npm run type-check
 
       - uses: hashicorp/setup-terraform@v3
@@ -135,18 +128,18 @@ jobs:
             -czf "$RUNNER_TEMP/chattermate-source.tar.gz" .
           umask 077
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-stalwart-mta'
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'mkdir -p /tmp/rekov-mcp-identity'
           scp -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes \
             "$RUNNER_TEMP/chattermate-source.tar.gz" \
             "$RUNNER_TEMP/mcp-identity.env" \
             overlays/chattermate/docker-compose.override.yml \
-            scripts/deploy-chattermate-stalwart-mta.sh \
-            "ubuntu@$OCI_POS_IP:/tmp/rekov-stalwart-mta/"
+            scripts/deploy-chattermate-mcp-identity.sh \
+            "ubuntu@$OCI_POS_IP:/tmp/rekov-mcp-identity/"
 
       - name: Build and roll out the tested ChatterMate images
         run: |
           ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
-            'sudo install -o root -g root -m 0755 /tmp/rekov-stalwart-mta/deploy-chattermate-stalwart-mta.sh /usr/local/sbin/deploy-chattermate-stalwart-mta && sudo mv /tmp/rekov-stalwart-mta/chattermate-source.tar.gz /tmp/chattermate-stalwart-mta-source.tar.gz && sudo mv /tmp/rekov-stalwart-mta/docker-compose.override.yml /tmp/chattermate-stalwart-mta-compose.override.yml && sudo /usr/local/sbin/deploy-chattermate-stalwart-mta'
+            'sudo install -o root -g root -m 0755 /tmp/rekov-mcp-identity/deploy-chattermate-mcp-identity.sh /usr/local/sbin/deploy-chattermate-mcp-identity && sudo mv /tmp/rekov-mcp-identity/chattermate-source.tar.gz /tmp/chattermate-mcp-identity-source.tar.gz && sudo mv /tmp/rekov-mcp-identity/docker-compose.override.yml /tmp/chattermate-mcp-identity-compose.override.yml && sudo /usr/local/sbin/deploy-chattermate-mcp-identity'
           rm -f "$RUNNER_TEMP/oci_key" "$RUNNER_TEMP/mcp-identity.env"

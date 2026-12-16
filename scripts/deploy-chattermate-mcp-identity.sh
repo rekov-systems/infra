@@ -3,16 +3,16 @@ set -Eeuo pipefail
 
 readonly expected_host="rekov-control"
 readonly root="/opt/rekov/chattermate"
-readonly source_dir="$root/stalwart-mta-source-0b015346"
-readonly staged_archive="/tmp/chattermate-stalwart-mta-source.tar.gz"
-readonly staged_identity_env="/tmp/rekov-stalwart-mta/mcp-identity.env"
-readonly staged_override="/tmp/chattermate-stalwart-mta-compose.override.yml"
+readonly source_dir="$root/mcp-identity-source-0b015346"
+readonly staged_archive="/tmp/chattermate-mcp-identity-source.tar.gz"
+readonly staged_identity_env="/tmp/rekov-mcp-identity/mcp-identity.env"
+readonly staged_override="/tmp/chattermate-mcp-identity-compose.override.yml"
 readonly override="$root/docker-compose.override.yml"
 readonly identity_env="$root/.env.rekov"
-readonly backup_override="/tmp/chattermate-stalwart-mta-compose.override.previous"
-readonly backup_identity_env="/tmp/chattermate-stalwart-mta-identity-env.previous"
-readonly backend_image="rekov/chattermate-backend:1.0.35-stalwart-mta"
-readonly frontend_image="rekov/chattermate-frontend:1.0.35-stalwart-mta"
+readonly backup_override="/tmp/chattermate-mcp-identity-compose.override.previous"
+readonly backup_identity_env="/tmp/chattermate-mcp-identity-identity-env.previous"
+readonly backend_image="rekov/chattermate-backend:1.0.35-mcp-identity"
+readonly frontend_image="rekov/chattermate-frontend:1.0.35-mcp-identity"
 readonly compose=(docker compose --project-name chattermate -f "$root/docker-compose.yml" -f "$override")
 readonly service_candidates=(backend frontend knowledge_processor crm_sync ticket_investigator)
 
@@ -49,7 +49,7 @@ for name in chattermate-backend-1 chattermate-frontend-1; do
   revision="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")"
   version="$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$name")"
   if [[ "$revision" != "0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9" || \
-        ("$version" != "1.0.35" && "$version" != "1.0.35-stalwart-mta") ]]; then
+        ("$version" != "1.0.35" && "$version" != "1.0.35-mcp-identity") ]]; then
     echo "Refusing rebuild: $name is not the audited ChatterMate 1.0.35 source revision." >&2
     exit 72
   fi
@@ -136,7 +136,7 @@ rollback() {
     docker compose --project-name chattermate -f "$root/docker-compose.yml" \
       up -d --no-deps frontend backend || true
   fi
-  echo "ChatterMate MTA deployment failed; restored the previous Compose config and image references." >&2
+  echo "ChatterMate MCP identity deployment failed; restored the previous Compose config and image references." >&2
   exit "$rc"
 }
 trap rollback ERR
@@ -174,12 +174,12 @@ import json
 import urllib.request
 spec = json.load(urllib.request.urlopen("http://127.0.0.1:8000/openapi.json", timeout=10))
 path = "/api/v1/webhooks/email/stalwart/{account_id}"
-if path not in spec.get("paths", {}):
-    raise SystemExit("Stalwart MTA Hook endpoint is missing from the running backend")
+if path in spec.get("paths", {}):
+    raise SystemExit("Stalwart mail webhook endpoint must remain absent from ChatterMate")
 relay = "/api/v1/internal/email-verification/send"
 if relay not in spec.get("paths", {}):
     raise SystemExit("Private email verification relay is missing from the running backend")
-print("Stalwart MTA Hook and private email verification relay are present in the running backend.")
+print("Stalwart email hook is absent; the private MCP identity relay remains available.")
 from app.core.config import settings
 from app.services.mcp_identity import signed_identity_header
 if len(settings.REKOV_MCP_IDENTITY_SIGNING_SECRET.encode()) < 32:
@@ -193,10 +193,11 @@ if "X-ChatterMate-Identity" not in header:
 print("Shared Rekov Ops MCP identity signing is configured in the running backend.")
 PY
 
-docker image inspect rekov/chattermate-backend:1.0.35-stalwart-mta \
+docker image inspect rekov/chattermate-backend:1.0.35-mcp-identity \
   --format 'backend={{index .Config.Labels "org.opencontainers.image.revision"}}'
-docker image inspect rekov/chattermate-frontend:1.0.35-stalwart-mta \
+docker image inspect rekov/chattermate-frontend:1.0.35-mcp-identity \
   --format 'frontend={{index .Config.Labels "org.opencontainers.image.revision"}}'
 "${compose[@]}" ps --format '{{.Name}} | {{.Status}}'
 rm -f "$backup_override" "$backup_identity_env" "$staged_archive" "$staged_override" "$staged_identity_env"
+rm -rf "$root/stalwart-mta-source-0b015346" "$root/stalwart-mta-source-0b015346.previous"
 trap - ERR
