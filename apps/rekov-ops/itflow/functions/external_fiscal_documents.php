@@ -1,20 +1,52 @@
 <?php
 
-/** Normalize a non-negative commercial/fiscal amount without binary floating-point rounding. */
-function externalFiscalNormalizeAmount($value) {
+/** Current ISO 4217 minor units published by SIX; loaded from the vendored, versioned snapshot. */
+function externalFiscalCurrencyMinorUnits() {
+    static $minor_units = null;
+    if ($minor_units !== null) {
+        return $minor_units;
+    }
+    $data = json_decode((string) file_get_contents(__DIR__ . '/data/iso4217_minor_units.json'), true);
+    $minor_units = is_array($data['codes'] ?? null) ? $data['codes'] : [];
+    return $minor_units;
+}
+
+/** Normalize a non-negative external-document amount to its ISO currency precision without floating point. */
+function externalFiscalNormalizeAmount($value, $currency_code, $legacy_scale = null) {
+    $currency_code = strtoupper(trim((string) $currency_code));
+    $minor_units = externalFiscalCurrencyMinorUnits();
+    $scale = $minor_units[$currency_code] ?? $legacy_scale;
+    if (!is_int($scale) || $scale < 0 || $scale > 4) {
+        return null;
+    }
     $value = str_replace(',', '.', trim((string) $value));
-    if (!preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', $value)) {
+    if (!preg_match('/^\d{1,15}(?:\.\d{1,4})?$/D', $value)) {
         return null;
     }
     [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
     $whole = ltrim($whole, '0');
-    return ($whole === '' ? '0' : $whole) . '.' . str_pad($fraction, 2, '0');
+    $fraction = rtrim($fraction, '0');
+    if (strlen($fraction) > $scale) {
+        return null;
+    }
+    return ($whole === '' ? '0' : $whole) . ($scale ? '.' . str_pad($fraction, $scale, '0') : '');
 }
 
-/** Compare normalized decimal amounts exactly; both inputs must fit DECIMAL(15,2). */
+/** Canonicalize an already stored DECIMAL value for exact comparison and legacy-preserving edits. */
+function externalFiscalNormalizeStoredAmount($value) {
+    $value = str_replace(',', '.', trim((string) $value));
+    if (!preg_match('/^\d{1,15}(?:\.\d{1,4})?$/D', $value)) {
+        return null;
+    }
+    [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
+    $whole = ltrim($whole, '0');
+    return ($whole === '' ? '0' : $whole) . '.' . str_pad($fraction, 4, '0');
+}
+
+/** Compare already validated external-document amounts exactly at their stored decimal scale. */
 function externalFiscalAmountGreaterThan($left, $right) {
-    $left = externalFiscalNormalizeAmount($left);
-    $right = externalFiscalNormalizeAmount($right);
+    $left = externalFiscalNormalizeStoredAmount($left);
+    $right = externalFiscalNormalizeStoredAmount($right);
     if ($left === null || $right === null) {
         return false;
     }
@@ -25,6 +57,16 @@ function externalFiscalAmountGreaterThan($left, $right) {
         $whole_comparison = strcmp($left_whole, $right_whole) <=> 0;
     }
     return $whole_comparison > 0 || ($whole_comparison === 0 && strcmp($left_fraction, $right_fraction) > 0);
+}
+
+/** Format an exact stored decimal for display using the ISO currency precision. */
+function externalFiscalFormatAmount($value, $currency_code, $legacy_scale = null) {
+    $amount = externalFiscalNormalizeAmount($value, $currency_code, $legacy_scale);
+    if ($amount === null) {
+        return (string) $value;
+    }
+    [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
+    return number_format((int) $whole, 0, ',', '.') . ($fraction === '' ? '' : ',' . $fraction);
 }
 
 /** Fiscal documents entered manually after issue in an external provider. */

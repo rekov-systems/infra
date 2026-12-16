@@ -36,14 +36,28 @@ if (isset($_POST['save_external_fiscal_document'])) {
     $issue_date = (string) ($_POST['issue_date'] ?? '');
     $due_date = trim((string) ($_POST['due_date'] ?? ''));
     $currency = strtoupper(trim((string) ($_POST['currency_code'] ?? '')));
+    $legacy_currency_scale = null;
+    if ((externalFiscalCurrencyMinorUnits()[$currency] ?? null) === null) {
+        if (($existing && $currency === (string) $existing['currency_code']) || isset($currencies_array[$currency])) {
+            // Preserve editing of legacy codes that were accepted before ISO minor-unit validation.
+            $legacy_currency_scale = 2;
+        }
+    }
     $notes = trim((string) ($_POST['notes'] ?? ''));
     $related_id = intval($_POST['related_external_document_id'] ?? 0);
     $amounts = [];
     foreach (['subtotal', 'discount_amount', 'tax_amount', 'withholding_amount', 'total_amount', 'outstanding_amount'] as $field) {
         $raw = str_replace(',', '.', trim((string) ($_POST[$field] ?? '')));
-        $amount = externalFiscalNormalizeAmount($raw);
+        $amount = externalFiscalNormalizeAmount($raw, $currency, $legacy_currency_scale);
+        if ($amount === null && $existing && $currency === (string) $existing['currency_code']) {
+            $submitted_legacy_amount = externalFiscalNormalizeStoredAmount($raw);
+            $stored_legacy_amount = externalFiscalNormalizeStoredAmount($existing[$field]);
+            if ($submitted_legacy_amount !== null && $submitted_legacy_amount === $stored_legacy_amount) {
+                $amount = $stored_legacy_amount;
+            }
+        }
         if ($amount === null) {
-            flashAlert('Revisa los valores monetarios; usa hasta 13 dígitos enteros y 2 decimales, sin separadores de miles.', 'error');
+            flashAlert('Revisa los valores monetarios: usa la precisión de la moneda ISO 4217 seleccionada y no incluyas separadores de miles.', 'error');
             redirect("invoice.php?invoice_id=$invoice_id");
         }
         $amounts[$field] = $amount;
@@ -58,7 +72,7 @@ if (isset($_POST['save_external_fiscal_document'])) {
     elseif ($existing && $kind !== (string) $existing['document_kind']) $error = 'El tipo del documento no se puede cambiar después de registrarlo. Crea un registro nuevo si seleccionaste el tipo equivocado.';
     elseif (!in_array($status, $statuses, true)) $error = 'El estado ingresado no es válido.';
     elseif ($provider === '' || mb_strlen($provider) > 160 || $number === '' || mb_strlen($number) > 80 || mb_strlen($prefix) > 40 || mb_strlen($cufe) > 160) $error = 'Completa el proveedor y número fiscal, y verifica sus longitudes.';
-    elseif (!preg_match('/^[A-Z]{3}$/', $currency)) $error = 'Indica una moneda ISO 4217 de tres letras, por ejemplo COP o USD.';
+    elseif (!preg_match('/^[A-Z]{3}$/', $currency) || (externalFiscalCurrencyMinorUnits()[$currency] ?? null) === null && $legacy_currency_scale === null) $error = 'Selecciona una moneda ISO 4217 vigente con precisión decimal definida.';
     elseif (!$valid_date($issue_date) || ($due_date !== '' && !$valid_date($due_date))) $error = 'Las fechas no tienen un formato válido.';
     elseif (externalFiscalAmountGreaterThan($amounts['outstanding_amount'], $amounts['total_amount'])) $error = 'El saldo pendiente no puede superar el total registrado.';
     elseif ($kind === 'invoice' && $related_id > 0) $error = 'Solo las notas crédito o débito pueden relacionarse con una factura externa.';

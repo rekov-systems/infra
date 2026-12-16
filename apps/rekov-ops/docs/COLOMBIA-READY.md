@@ -7,7 +7,7 @@ Actualizado el 16 de diciembre de 2026. Este documento describe las capacidades 
 - CRM de clientes, contactos, sedes, proveedores, proyectos, tareas, tickets, activos, dominios y contratos.
 - Productos y servicios, cotizaciones con conceptos, descuentos y moneda, aprobación del cliente, contratos con vigencia/plantillas/firma, servicios recurrentes e hitos con precio y fecha.
 - Solicitudes y documentos administrativos internos de cobro, vencimientos, saldos, pagos, gastos e informes operativos.
-- Registro manual de facturas, notas crédito y débito emitidas externamente, asociadas al cliente y opcionalmente a una operación interna; guarda proveedor, prefijo/número, CUFE, fechas, moneda, bases, descuentos, impuestos, retenciones, totales, saldo, estado y referencias a PDF/XML/soporte. Cargar un archivo no valida su autenticidad ni aceptación DIAN.
+- Registro manual de facturas, notas crédito y débito emitidas externamente, asociadas al cliente y opcionalmente a una operación interna; guarda proveedor, prefijo/número, CUFE, fechas, moneda, bases, descuentos, impuestos, retenciones, totales, saldo, estado y referencias a PDF/XML/soporte. La captura manual usa la cantidad de decimales de ISO 4217 para códigos vigentes; esto no valida el documento, no calcula impuestos ni convierte monedas. Cargar un archivo no valida su autenticidad ni aceptación DIAN.
 - Canal público de peticiones, quejas y reclamos: asigna radicado con fecha y hora, entrega una URL privada para seguimiento sin cuenta y permite publicar respuestas desde la bandeja de ITFlow. El equipo puede asociar el radicado con una ficha de cliente del CRM bajo los permisos de acceso por cliente. El formulario muestra la razón social, NIT/DV, dirección de notificación judicial, teléfono y correo que estén configurados, y enlaza a la SIC. La bandeja permite clasificar manualmente la vía legal revisada, registrar la fecha límite y vigilar vencimientos; una ampliación de un trámite de datos personales debe incluir motivo y aviso antes del vencimiento, y queda publicada en el enlace privado. El sistema no determina aplicabilidad ni calcula días hábiles/festivos.
 - Integración MCP de ChatterMate con ITFlow, con identidad/verificación y vistas de cliente limitadas. El MCP no expide documentos fiscales.
 
@@ -26,6 +26,8 @@ Pendientes para declarar localización completa: hacer QA de impuestos, retencio
 ## Internacional
 
 Hay ISO-4217 por cliente y documento, direcciones con país/estado/ciudad/código postal, campos tributarios genéricos y formatos regionales configurables. Los proveedores pueden guardar país de domicilio y jurisdicción/tipo/número de ID fiscal extranjero. Aún no existe una validación completa por jurisdicción de ID fiscal, impuestos, retenciones, cláusulas contractuales, privacidad, moneda/FX o requisitos de consumidor. No etiquetar la configuración genérica como cumplimiento fiscal internacional.
+
+Para documentos fiscales externos, la migración `4.4.35` amplía los importes a cuatro posiciones decimales sin alterar los valores históricos y el formulario aplica la precisión ISO 4217 de la copia vigente de SIX List One. El resto de los modelos comerciales conserva su escala anterior de dos decimales; no afirmar que todo ITFlow maneja correctamente la precisión monetaria de cada jurisdicción.
 
 ## Contratos y cambios
 
