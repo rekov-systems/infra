@@ -28,15 +28,16 @@ $form_value = function ($column, $default = '') use ($form_row, $form_c) {
     return $form_row ? (string) ($form_row["{$form_c}_$column"] ?? $default) : $default;
 };
 $form_currency = $form_edit ? (string) $form_row["{$form_c}_currency_code"] : (string) $session_company_currency;
-if ($form_type === 'quote' && !$form_edit && $form_client_id > 0) {
+if (!$form_edit && $form_client_id > 0) {
     $form_quote_client_currency = mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_currency_code FROM clients WHERE client_id = " . intval($form_client_id) . " AND client_archived_at IS NULL"));
     if (!empty($form_quote_client_currency['client_currency_code'])) {
         $form_currency = strtoupper((string) $form_quote_client_currency['client_currency_code']);
     }
 }
-if ($form_type === 'quote' && !$form_edit && !isset($currencies_array[$form_currency])) {
+if (!$form_edit && !isset($currencies_array[$form_currency])) {
     $form_currency = isset($currencies_array[$session_company_currency]) ? $session_company_currency : (string) array_key_first($currencies_array);
 }
+$form_currency_field = ['invoice' => 'invoice_currency_code', 'quote' => 'quote_currency_code', 'recurring' => 'recurring_invoice_currency_code'][$form_type];
 $form_category_id = intval($form_value('category_id', '0'));
 $form_discount = floatval($form_value('discount_amount', '0'));
 
@@ -198,10 +199,10 @@ $form_scope_placeholder = [
         <?php } ?>
     <?php } ?>
 
-    <?php if ($form_type === 'quote') { ?>
+    <?php if (!$form_edit || $form_type === 'quote') { ?>
         <div class="col-sm-6">
-            <label class="form-label" for="<?= $form_id ?>_currency"><?= escapeHtml(rekovT('Quote currency')) ?> <strong class="text-danger">*</strong></label>
-            <select class="form-select select2" name="quote_currency_code" id="<?= $form_id ?>_currency" required data-billing-currency-select>
+            <label class="form-label" for="<?= $form_id ?>_currency"><?= escapeHtml(rekovT('Billing currency')) ?> <strong class="text-danger">*</strong></label>
+            <select class="form-select select2" name="<?= escapeHtml($form_currency_field) ?>" id="<?= $form_id ?>_currency" required data-billing-currency-select>
                 <?php if (!isset($currencies_array[$form_currency])) { ?>
                     <option value="<?= escapeHtml($form_currency) ?>" selected><?= escapeHtml($form_currency . ' — ' . rekovT('saved currency')) ?></option>
                 <?php } ?>
@@ -209,8 +210,10 @@ $form_scope_placeholder = [
                     <option value="<?= escapeHtml($form_currency_code) ?>" <?= strtoupper($form_currency) === $form_currency_code ? 'selected' : '' ?>><?= escapeHtml($form_currency_code . ' — ' . $form_currency_name) ?></option>
                 <?php } ?>
             </select>
-            <div class="form-text"><?= escapeHtml(rekovT('Amounts are not converted when you change currency. Review every quote line before sending.')) ?></div>
+            <div class="form-text"><?= escapeHtml(rekovT('Changing currency does not convert amounts. Check every line before sending.')) ?></div>
         </div>
+    <?php } else { ?>
+        <div class="col-sm-6"><span class="form-label d-block"><?= escapeHtml(rekovT('Billing currency')) ?></span><strong><?= escapeHtml($form_currency) ?></strong><div class="form-text"><?= escapeHtml(rekovT('The currency is fixed for this document.')) ?></div></div>
     <?php } ?>
 
     <div class="col-sm-6">
@@ -220,7 +223,7 @@ $form_scope_placeholder = [
             <input type="text" class="form-control text-end" inputmode="decimal" pattern="-?[0-9]*\.?[0-9]{0,2}"
                 name="<?= ['invoice' => 'invoice_discount', 'quote' => 'quote_discount', 'recurring' => 'recurring_invoice_discount'][$form_type] ?>"
                 placeholder="0.00" value="<?= $form_discount != 0 ? number_format($form_discount, 2, '.', '') : '' ?>">
-            <span class="input-group-text"<?= $form_type === 'quote' ? ' data-billing-currency-label' : '' ?>><?= escapeHtml($form_currency) ?></span>
+            <span class="input-group-text" data-billing-currency-label><?= escapeHtml($form_currency) ?></span>
         </div>
         <div class="form-text">Descuento comercial aplicado al total después de sumar los conceptos. Las retenciones se registran por separado.</div>
     </div>

@@ -4,7 +4,7 @@
  * POST /api/v1/invoices/create.php
  *
  * Makes a draft invoice for a client, as New Invoice does - the next number,
- * due on the client's terms, in the company's currency - with its lines.
+ * due on the client's terms, in the requested or company's currency - with its lines.
  * Send it with invoices/send.php, or mark it sent with invoices/mark_sent.php.
  *
  * Parameters (POST, JSON body):
@@ -15,8 +15,10 @@
  *   category_id  optional - An income category
  *   discount     optional - An amount off it
  *   note         optional - The note it carries
+ *   currency_code optional - A supported currency code; defaults to the client's currency, then the company's. No conversion is performed.
  *   items        optional - Its lines, up to 100: [{"product_id": 4, "qty": 2}, {"name": "Setup", "price": 150}]
  *                           each a product_id (its name, description and price unless sent) or a name and price;
+ *                           an explicit price is in currency_code; a product's default price must have the same currency;
  *                           qty (1 if left out), description, and tax_id - a tax's id, or 'default' for the client's usual rate
  *
  * Answer: insert_id, and invoice_reference, amount and url (where it is viewed and paid).
@@ -29,11 +31,23 @@ require_once "../../../includes/load_company_settings.php";
 
 $insert_id = false;
 
-$client_ok = $client_id && mysqli_num_rows(mysqli_query($mysqli, "SELECT 1 FROM clients WHERE client_id = $client_id AND client_archived_at IS NULL"));
+$client = $client_id ? mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_currency_code FROM clients WHERE client_id = $client_id AND client_archived_at IS NULL")) : null;
+$client_ok = (bool) $client;
 
 if ($client_ok) {
 
     require_once 'invoice_model.php';
+
+    $client_currency_code = strtoupper((string) ($client['client_currency_code'] ?? ''));
+    $default_currency_code = isset($currencies_array[$client_currency_code]) ? $client_currency_code : (string) $session_company_currency;
+    $currency_code = strtoupper(trim((string) ($_POST['currency_code'] ?? $default_currency_code)));
+    if (!isset($currencies_array[$currency_code])) {
+        http_response_code(400);
+        $return_arr['success'] = "False";
+        $return_arr['message'] = 'currency_code must be one of the currencies ITFlow offers; prices are not converted.';
+        echo json_encode($return_arr);
+        exit();
+    }
 
     // Its lines - each checked before anything is made
     $items = $_POST['items'] ?? [];
@@ -46,7 +60,7 @@ if ($client_ok) {
     }
     $lines = [];
     foreach (array_values($items) as $i => $item) {
-        $line = billingLineFromApi($item, $client_id, $error, "items[$i]", (string) $session_company_currency);
+        $line = billingLineFromApi($item, $client_id, $error, "items[$i]", $currency_code);
         if (!$line) {
             http_response_code(400);
             $return_arr['success'] = "False";
@@ -70,7 +84,7 @@ if ($client_ok) {
 
     $by = 'the API (' . html_entity_decode($api_key_name, ENT_QUOTES, 'UTF-8') . ')';
     $date = isset($invoice_set['invoice_date']) ? trim($invoice_set['invoice_date'], "'") : date('Y-m-d');
-    $invoice_id = billingInvoiceCreate($client_id, $date, intval($invoice_set['invoice_category_id'] ?? 0), (string) ($_POST['scope'] ?? ''), $by);
+    $invoice_id = billingInvoiceCreate($client_id, $date, intval($invoice_set['invoice_category_id'] ?? 0), (string) ($_POST['scope'] ?? ''), $by, $currency_code);
 
     if ($invoice_id) {
         $insert_id = $invoice_id;

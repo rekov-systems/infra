@@ -1337,9 +1337,10 @@ function billingTimeDescription(array $ticket) {
 
 /**
  * A new draft invoice for a client, as New Invoice makes one: the next
- * number, due on the client's terms, in the company's currency. Its id.
+ * number, due on the client's terms, in the requested currency (the company's
+ * when omitted). Its id.
  */
-function billingInvoiceCreate($client_id, $date, $category_id, $scope, $by) {
+function billingInvoiceCreate($client_id, $date, $category_id, $scope, $by, $currency_code = '') {
     global $mysqli, $config_invoice_prefix, $session_company_currency;
     $client_id = intval($client_id);
     $date = ($parsed = DateTime::createFromFormat('!Y-m-d', (string) $date)) && $parsed->format('Y-m-d') === (string) $date ? (string) $date : date('Y-m-d');
@@ -1348,7 +1349,12 @@ function billingInvoiceCreate($client_id, $date, $category_id, $scope, $by) {
     $number = billingNextNumber('invoice');
     $prefix = escapeSql($config_invoice_prefix);
     $scope = escapeSql(mb_substr(trim((string) $scope), 0, 255));
-    $currency = escapeSql($session_company_currency);
+    $currency_code = strtoupper(trim((string) ($currency_code ?: $session_company_currency)));
+    global $currencies_array;
+    if (!isset($currencies_array[$currency_code])) {
+        $currency_code = (string) $session_company_currency;
+    }
+    $currency = escapeSql($currency_code);
     $category_id = intval($category_id);
     $url_key = randomString(32);
     mysqli_query($mysqli, "INSERT INTO invoices SET invoice_prefix = '$prefix', invoice_number = $number, invoice_scope = '$scope', invoice_date = '$date',
@@ -3097,7 +3103,7 @@ function billingLineFromApi($item, $client_id, &$error = '', $label = '', $docum
  * raw. [id, null] or [null, why].
  */
 function recurringInvoiceCreate(array $in, $by) {
-    global $mysqli;
+    global $mysqli, $currencies_array, $session_company_currency;
     $client_id = intval($in['client_id'] ?? 0);
     $client = $client_id ? mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_id, client_currency_code FROM clients WHERE client_id = $client_id AND client_archived_at IS NULL")) : null;
     if (!$client) {
@@ -3120,7 +3126,15 @@ function recurringInvoiceCreate(array $in, $by) {
     }
     $discount = round(max(0, floatval($in['discount'] ?? 0)), 2);
     $auto_send = intval($in['auto_send'] ?? 1) ? 1 : 0;
-    $currency = escapeSql((string) ($client['client_currency_code'] ?: (mysqli_fetch_row(mysqli_query($mysqli, "SELECT company_currency FROM companies WHERE company_id = 1"))[0] ?? 'USD')));
+    $client_currency = strtoupper((string) ($client['client_currency_code'] ?: $session_company_currency));
+    if (!isset($currencies_array[$client_currency])) {
+        $client_currency = (string) $session_company_currency;
+    }
+    $currency_code = strtoupper(trim((string) ($in['currency_code'] ?? $client_currency)));
+    if (!isset($currencies_array[$currency_code])) {
+        return [null, 'currency_code must be one of the currencies ITFlow offers; prices are not converted.'];
+    }
+    $currency = escapeSql($currency_code);
 
     // Each line as billingItemSave() takes it - checked before anything is made
     $lines = [];

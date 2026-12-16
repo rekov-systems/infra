@@ -100,6 +100,12 @@ if (isset($_POST['add_recurring_invoice'])) {
     $scope = escapeSql($_POST['scope']);
     $recurring_invoice_discount = round(floatval($_POST['recurring_invoice_discount'] ?? 0), 2);
     $auto_send = intval($_POST['auto_send'] ?? 1) ? 1 : 0;
+    $recurring_invoice_currency_code = strtoupper(trim((string) ($_POST['recurring_invoice_currency_code'] ?? $session_company_currency)));
+    if (!isset($currencies_array[$recurring_invoice_currency_code])) {
+        flashAlert('Selecciona una moneda válida para el cobro recurrente.', 'error');
+        redirect();
+    }
+    $recurring_invoice_currency_code = escapeSql($recurring_invoice_currency_code);
     // Made ahead of its date, and when one made ahead is due (functions/billing.php)
     $ahead_sql = recurringAheadReady() ? ", recurring_invoice_lead_days = " . recurringInvoiceLeadDays($_POST['lead_days'] ?? 0, $frequency)
         . ", recurring_invoice_due_mode = '" . (($_POST['due_mode'] ?? '') === 'next' ? 'next' : 'terms') . "'" : '';
@@ -117,7 +123,7 @@ if (isset($_POST['add_recurring_invoice'])) {
 
     $recurring_invoice_number = mysqli_insert_id($mysqli);
 
-    mysqli_query($mysqli,"INSERT INTO recurring_invoices SET recurring_invoice_prefix = '$config_recurring_invoice_prefix', recurring_invoice_number = $recurring_invoice_number, recurring_invoice_scope = '$scope', recurring_invoice_frequency = '$frequency', recurring_invoice_next_date = '$start_date', recurring_invoice_anchor_day = DAY('$start_date'), recurring_invoice_category_id = $category, recurring_invoice_status = 1, recurring_invoice_discount_amount = $recurring_invoice_discount, recurring_invoice_amount = " . (0 - $recurring_invoice_discount) . ", recurring_invoice_auto_send = $auto_send, recurring_invoice_currency_code = '$session_company_currency', recurring_invoice_client_id = $client_id $ahead_sql");
+    mysqli_query($mysqli,"INSERT INTO recurring_invoices SET recurring_invoice_prefix = '$config_recurring_invoice_prefix', recurring_invoice_number = $recurring_invoice_number, recurring_invoice_scope = '$scope', recurring_invoice_frequency = '$frequency', recurring_invoice_next_date = '$start_date', recurring_invoice_anchor_day = DAY('$start_date'), recurring_invoice_category_id = $category, recurring_invoice_status = 1, recurring_invoice_discount_amount = $recurring_invoice_discount, recurring_invoice_amount = " . (0 - $recurring_invoice_discount) . ", recurring_invoice_auto_send = $auto_send, recurring_invoice_currency_code = '$recurring_invoice_currency_code', recurring_invoice_client_id = $client_id $ahead_sql");
 
     $recurring_invoice_id = mysqli_insert_id($mysqli);
 

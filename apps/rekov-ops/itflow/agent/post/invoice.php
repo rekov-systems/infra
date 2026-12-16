@@ -18,6 +18,13 @@ if (isset($_POST['add_invoice'])) {
 
     enforceClientAccess();
 
+    $invoice_currency_code = strtoupper(trim((string) ($_POST['invoice_currency_code'] ?? $session_company_currency)));
+    if (!isset($currencies_array[$invoice_currency_code])) {
+        flashAlert('Selecciona una moneda válida para la factura.', 'error');
+        redirect();
+    }
+    $invoice_currency_code = escapeSql($invoice_currency_code);
+
     $commercial_error = '';
     if (!billingInvoiceCommercialAmountsCheck([], $invoice_discount, $commercial_error)) {
         flashAlert(escapeHtml($commercial_error), 'error');
@@ -43,7 +50,7 @@ if (isset($_POST['add_invoice'])) {
     //Generate a unique URL key for clients to access
     $url_key = randomString(32);
 
-    mysqli_query($mysqli,"INSERT INTO invoices SET invoice_prefix = '$config_invoice_prefix', invoice_number = $invoice_number, invoice_scope = '$scope', invoice_date = '$date', invoice_due = DATE_ADD('$date', INTERVAL $client_net_terms day), invoice_discount_amount = '$invoice_discount', invoice_amount = '$invoice_amount', invoice_currency_code = '$session_company_currency', invoice_category_id = $category, invoice_status = 'Draft', invoice_url_key = '$url_key', invoice_client_id = $client_id");
+    mysqli_query($mysqli,"INSERT INTO invoices SET invoice_prefix = '$config_invoice_prefix', invoice_number = $invoice_number, invoice_scope = '$scope', invoice_date = '$date', invoice_due = DATE_ADD('$date', INTERVAL $client_net_terms day), invoice_discount_amount = '$invoice_discount', invoice_amount = '$invoice_amount', invoice_currency_code = '$invoice_currency_code', invoice_category_id = $category, invoice_status = 'Draft', invoice_url_key = '$url_key', invoice_client_id = $client_id");
 
     $invoice_id = mysqli_insert_id($mysqli);
 

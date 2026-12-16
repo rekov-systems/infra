@@ -19,6 +19,7 @@
  *   note           optional - The note each invoice carries
  *   category_id    optional - An income category
  *   discount       optional - An amount off each invoice
+ *   currency_code  optional - A supported currency code; defaults to the client's currency, then the company's. No conversion is performed.
  *   auto_send      optional - 1 (the default): each invoice it makes later is emailed by itself; 0: left as a draft
  *   invoice_now    optional - 1: make the first invoice now, in place of the run on start_date
  *   invoice_send   optional - With invoice_now, 1 (the default): email it to the primary and billing contacts
@@ -52,6 +53,7 @@ $recurring = billingRow('recurring', $recurring_invoice_id, false);
 $reference = billingNumber('recurring', $recurring);
 $return_arr['recurring_invoice_reference'] = $reference;
 $return_arr['amount'] = floatval($recurring['recurring_invoice_amount']);
+$return_arr['currency'] = (string) $recurring['recurring_invoice_currency_code'];
 
 logAudit("Recurring Invoice", "Create", escapeSql("Created recurring invoice $reference - " . $recurring['recurring_invoice_scope'] . " via API ($api_key_name)"), $client_id, $recurring_invoice_id);
 logAudit("API", "Success", escapeSql("Created recurring invoice $reference via API ($api_key_name)"), $client_id);

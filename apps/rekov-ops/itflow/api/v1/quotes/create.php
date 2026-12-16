@@ -15,7 +15,7 @@
  *   category_id  optional - An income category
  *   discount     optional - An amount off it
  *   note         optional - The note it carries
- *   currency_code optional - A supported currency code; defaults to the company's currency. No conversion is performed.
+ *   currency_code optional - A supported currency code; defaults to the client's currency, then the company's. No conversion is performed.
  *   items        optional - Its lines, up to 100: [{"product_id": 4, "qty": 2}, {"name": "Setup", "price": 150, "frequency": "month"}]
  *                           each a product_id (its name, description and price unless sent) or a name and price;
  *                           an explicit price is in currency_code; a product's default price must have the same currency;
@@ -32,13 +32,16 @@ require_once "../../../includes/load_company_settings.php";
 
 $insert_id = false;
 
-$client_ok = $client_id && mysqli_num_rows(mysqli_query($mysqli, "SELECT 1 FROM clients WHERE client_id = $client_id AND client_archived_at IS NULL"));
+$client = $client_id ? mysqli_fetch_assoc(mysqli_query($mysqli, "SELECT client_currency_code FROM clients WHERE client_id = $client_id AND client_archived_at IS NULL")) : null;
+$client_ok = (bool) $client;
 
 if ($client_ok) {
 
     require_once 'quote_model.php';
 
-    $currency_code = strtoupper(trim((string) ($_POST['currency_code'] ?? $session_company_currency)));
+    $client_currency_code = strtoupper((string) ($client['client_currency_code'] ?? ''));
+    $default_currency_code = isset($currencies_array[$client_currency_code]) ? $client_currency_code : (string) $session_company_currency;
+    $currency_code = strtoupper(trim((string) ($_POST['currency_code'] ?? $default_currency_code)));
     if (!isset($currencies_array[$currency_code])) {
         http_response_code(400);
         $return_arr['success'] = "False";
