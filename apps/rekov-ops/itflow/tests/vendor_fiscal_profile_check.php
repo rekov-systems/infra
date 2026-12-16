@@ -36,6 +36,7 @@ $cases = [
     'unsupported document types are rejected' => [[...$valid, 'dian_document_type' => '99'], 'document type'],
     'municipality requires five digits' => [[...$valid, 'dian_municipality_code' => '501'], 'five digits'],
     'a documented reviewed profile is accepted' => [$valid, null],
+    'Colombian temporary protection ID can be recorded' => [[...$valid, 'dian_document_type' => '48'], null],
     'an international vendor can use its local tax ID' => [$foreign, null],
     'foreign tax ID cannot be assigned a Colombian DIAN document type' => [[...$foreign, 'dian_document_type' => '31'], 'requires a Colombian tax ID'],
     'foreign invoice status cannot be marked as a reviewed Colombian obligation' => [[...$foreign, 'invoice_obligation' => 'obligated'], 'Colombian invoice-obligation review'],
@@ -48,6 +49,10 @@ foreach ($cases as $label => [$input, $expected]) {
         $failed[] = $label;
     }
 }
+foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
+    $input = [...$valid, 'dian_document_type' => $code];
+    if (vendorFiscalProfileError($input) !== null) $failed[] = "Colombian supplier identity type $code is accepted";
+}
 $before = ['vendor_tax_id_number' => '1018293847', 'vendor_tax_id_type' => '', 'vendor_tax_id_jurisdiction' => 'CO', 'vendor_dian_document_type' => '13', 'vendor_tax_address' => '',
     'vendor_dian_municipality_code' => '05001', 'vendor_dian_regime_code' => '49', 'vendor_invoice_obligation' => 'not_obligated',
     'vendor_invoice_obligation_basis' => 'RUT revisado por contabilidad el 2026-12-04'];
@@ -57,6 +62,7 @@ if (!str_contains($migration, "vendor_invoice_obligation` varchar(20) NOT NULL D
 if (!preg_match('/vendor_economic_activity_ciiu/', file_get_contents($root . '/admin/database_updates/4.4.19.php'))) $failed[] = 'supplier CIIU is stored by an idempotent migration';
 if (!preg_match('/vendor_tax_id_jurisdiction/', file_get_contents($root . '/admin/database_updates/4.4.28.php'))) $failed[] = 'supplier tax jurisdiction is added by an idempotent migration';
 if (!str_contains($form, 'name="legal_name"') || !str_contains($form, 'name="tax_id_jurisdiction"')) $failed[] = 'supplier legal identity and international tax jurisdiction can be entered';
+if (!str_contains($form, 'colombiaDianIdentityTypes()')) $failed[] = 'supplier form uses the complete supported Colombian identity catalog';
 if (!str_contains($imports, "'legal_name' => \$f('Legal Name'") || !str_contains($imports, "'country' => \$f('Country', ['País'])")) $failed[] = 'vendor legal identity and international address can be imported';
 if (!str_contains($exports, "'vendor_tax_id_jurisdiction' => ['label' => 'Tax ID Jurisdiction'")) $failed[] = 'vendor identity fields can be selected for export';
 if (!str_contains($client_export, "'legal_name' => \$row['vendor_legal_name']") || !str_contains($client_export, "'country' => \$row['vendor_country']")) $failed[] = 'client archive includes supplier legal identity and address';

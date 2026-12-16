@@ -179,13 +179,12 @@ ob_start();
 
                     <div class="row g-2">
                         <div class="col-md-4 mb-3" data-colombia-tax-fields>
-                            <label class="form-label">Tipo de identificación</label>
+                            <label class="form-label"><?= escapeHtml(rekovT('Identification type (Colombia)')) ?></label>
                             <select class="form-select" name="dian_document_type">
                                 <option value="">Seleccionar</option>
-                                <option value="31" <?= ($row['client_dian_document_type'] ?? '') === '31' ? 'selected' : '' ?>>NIT</option>
-                                <option value="13" <?= ($row['client_dian_document_type'] ?? '') === '13' ? 'selected' : '' ?>>Cédula de ciudadanía</option>
-                                <option value="22" <?= ($row['client_dian_document_type'] ?? '') === '22' ? 'selected' : '' ?>>Cédula de extranjería</option>
-                                <option value="41" <?= ($row['client_dian_document_type'] ?? '') === '41' ? 'selected' : '' ?>>Pasaporte</option>
+                                <?php foreach (colombiaDianIdentityTypes() as $code => $label) { ?>
+                                    <option value="<?= escapeHtml($code) ?>" <?= ($row['client_dian_document_type'] ?? '') === $code ? 'selected' : '' ?>><?= escapeHtml(rekovT($label)) ?></option>
+                                <?php } ?>
                             </select>
                         </div>
                         <div class="col-md-3 mb-3" data-colombia-tax-fields>

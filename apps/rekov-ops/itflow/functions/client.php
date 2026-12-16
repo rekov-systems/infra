@@ -1,10 +1,12 @@
 <?php
 
+require_once __DIR__ . '/colombia_identity.php';
+
 /** Normalize customer tax identity; only Colombian IDs retain DIAN-specific fields. */
 function clientTaxIdentity(array $post) {
     $jurisdiction = preg_match('/^[A-Za-z]{2}$/', (string) ($post['tax_id_jurisdiction'] ?? ''))
         ? strtoupper((string) $post['tax_id_jurisdiction']) : '';
-    $document_type = in_array((string) ($post['dian_document_type'] ?? ''), ['13', '22', '31', '41'], true)
+    $document_type = isColombiaDianIdentityType((string) ($post['dian_document_type'] ?? ''))
         && $jurisdiction === 'CO' ? (string) $post['dian_document_type'] : '';
     return [
         'tax_id_type' => mb_substr(trim(strip_tags((string) ($post['tax_id_type'] ?? ''))), 0, 100),

@@ -324,11 +324,11 @@ $vendor_localization = settingsLocalizationArrays();
             <input type="text" class="form-control" name="tax_id_number" maxlength="50" value="<?= $vendor_tax_id_number ?>" autocomplete="off">
         </div>
         <div class="col-md-6" data-colombia-tax-fields>
-            <label class="form-label">Tipo de documento de identidad DIAN (Colombia)</label>
+            <label class="form-label"><?= escapeHtml(rekovT('Colombian identity document type')) ?></label>
             <select class="form-select" name="dian_document_type">
                 <option value=""><?= escapeHtml(rekovT('- Select -')) ?></option>
-                <?php foreach (['13' => 'Cédula de ciudadanía', '22' => 'Cédula de extranjería', '31' => 'NIT', '41' => 'Pasaporte'] as $code => $label) { ?>
-                    <option value="<?= $code ?>" <?= $vendor_dian_document_type === $code ? 'selected' : '' ?>><?= $code ?> · <?= escapeHtml($label) ?></option>
+                <?php foreach (colombiaDianIdentityTypes() as $code => $label) { ?>
+                    <option value="<?= escapeHtml($code) ?>" <?= $vendor_dian_document_type === $code ? 'selected' : '' ?>><?= escapeHtml(rekovT($label)) ?></option>
                 <?php } ?>
             </select>
         </div>

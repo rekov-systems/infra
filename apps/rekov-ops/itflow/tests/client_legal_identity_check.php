@@ -36,6 +36,7 @@ $checks = [
     'billing identity prints NIT with separately stored check digit' => str_contains($billing, 'client_tax_id_check_digit') && str_contains($billing, "'NIT: ' . \$tax_id . (\$dv !== '' ? '-' . \$dv : '')"),
     'generic client tax IDs retain their country/type and hide DIAN data for other jurisdictions' => str_contains($schema, '`client_tax_id_jurisdiction` char(2)') && str_contains($post, 'client_tax_id_jurisdiction = NULLIF') && str_contains($client_helper, "\$jurisdiction === 'CO'") && str_contains($billing, "\$row['client_tax_id_type']"),
     'client tax jurisdiction upgrade backfills only identified Colombian records' => str_contains(file_get_contents($root . '/admin/database_updates/4.4.29.php'), "client_dian_document_type IN ('13', '22', '31', '41')"),
+    'client create/edit forms use the supported Colombian identity catalog' => str_contains($add, 'colombiaDianIdentityTypes()') && str_contains($edit, 'colombiaDianIdentityTypes()'),
 ];
 $failed = array_keys(array_filter($checks, static fn($passed) => !$passed));
 if ($failed) {

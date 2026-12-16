@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/colombia_identity.php';
+
 /*
  * Vendors - who a client (or we) buy from and call for support.
  *
@@ -197,7 +199,7 @@ function vendorFiscalProfileError(array $post) {
     if ($jurisdiction !== '' && $jurisdiction !== 'CO' && $tax_id !== '' && $tax_id_type === '') {
         return 'Enter the foreign tax-ID type, for example VAT, EIN, or GST.';
     }
-    if ($document_type !== '' && !in_array($document_type, ['13', '22', '31', '41'], true)) {
+    if ($document_type !== '' && !isColombiaDianIdentityType($document_type)) {
         return 'Choose a supported DIAN supplier document type.';
     }
     if ($jurisdiction !== '' && $jurisdiction !== 'CO' && $document_type !== '') {

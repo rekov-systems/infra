@@ -12,6 +12,7 @@ DEFINE("MAX_EMAIL_ATTACHMENT_BYTES", 10 * 1024 * 1024);
 // under functions/ - see each file's header comment for scope.
 
 require_once __DIR__ . '/functions/rekov_i18n.php';
+require_once __DIR__ . '/functions/colombia_identity.php';
 
 // ITFlow's regional locale formats dates/currency but does not localize its UI.
 // Apply the reviewed Rekov vocabulary to static HTML labels only; API output,

@@ -18,6 +18,10 @@ $cases = [
         ['tax_id_jurisdiction' => 'CO', 'tax_id_type' => 'NIT', 'dian_document_type' => '31', 'tax_id_check_digit' => '7', 'dian_organization_type' => '1', 'dian_municipality_code' => '05001'],
         ['tax_id_jurisdiction' => 'CO', 'tax_id_type' => 'NIT', 'dian_document_type' => '31', 'tax_id_check_digit' => '7', 'dian_organization_type' => '1', 'dian_municipality_code' => '05001'],
     ],
+    'Colombian PEP and PPT identity types are preserved' => [
+        ['tax_id_jurisdiction' => 'CO', 'tax_id_type' => 'Documento de identificación', 'dian_document_type' => '48'],
+        ['tax_id_jurisdiction' => 'CO', 'tax_id_type' => 'Documento de identificación', 'dian_document_type' => '48', 'tax_id_check_digit' => '', 'dian_organization_type' => '', 'dian_municipality_code' => ''],
+    ],
     'invalid jurisdiction is not saved' => [
         ['tax_id_jurisdiction' => 'Colombia', 'dian_document_type' => '31'],
         ['tax_id_jurisdiction' => '', 'dian_document_type' => ''],
@@ -33,5 +37,11 @@ if (!str_contains($migration, 'client_dian_document_type IN') || !str_contains($
 if (!str_contains($add, 'data-client-tax-jurisdiction') || !str_contains($edit, 'data-client-tax-jurisdiction')) $failed[] = 'client create and edit capture tax-ID jurisdiction';
 if (substr_count($handler, 'client_tax_id_type =') < 2 || substr_count($handler, 'client_tax_id_jurisdiction =') < 2) $failed[] = 'create and update persist both tax-ID fields';
 if (!str_contains($billing, "\$row['client_tax_id_type']")) $failed[] = 'commercial document identifies a generic foreign tax ID';
+foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
+    if (!isColombiaDianIdentityType($code) || clientTaxIdentity(['tax_id_jurisdiction' => 'CO', 'dian_document_type' => $code])['dian_document_type'] !== $code) {
+        $failed[] = "Colombian identity type $code is accepted and retained";
+    }
+}
+if (isColombiaDianIdentityType('42') || isColombiaDianIdentityType('43') || isColombiaDianIdentityType('99')) $failed[] = 'foreign/no-identity reporting codes are not presented as Colombian-issued IDs';
 if ($failed) { fwrite(STDERR, implode("\n", array_unique($failed)) . "\n"); exit(1); }
 echo "" . (count($cases) + 5) . " client tax identity assertions passed.\n";

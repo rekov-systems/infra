@@ -104,6 +104,19 @@ jobs:
           assert 'No constituye factura electrónica de venta ni documento equivalente fiscal' in html
           assert 'JCFlow' not in html
           print('Authenticated quote modal renders Colombian Spanish without mojibake or retired-provider copy.')
+
+          for path, expected in [
+              ('/agent/modals/client/client_add.php', 'Permiso por Protección Temporal (PPT)'),
+              ('/agent/modals/vendor/vendor_add.php', 'Tipo de documento de identidad colombiano'),
+          ]:
+              request = Request(base + path, headers={**forwarded, 'Accept': 'application/json'})
+              with opener.open(request) as response:
+                  assert response.status == 200
+                  assert response.headers.get_content_charset() == 'utf-8'
+                  form = json.load(response).get('content', '')
+              assert expected in form
+              assert 'value="48"' in form
+          print('Authenticated client and vendor forms render the Colombian PPT identity option.')
           PY
           docker exec rekov-ops-itflow php -r '$archive=@file_get_contents("http://127.0.0.1/rekov-ops-source.tar.gz"); if (!is_string($archive) || strlen($archive) < 1024 || substr($archive,0,2) !== "\x1f\x8b") exit(1); echo "Public Corresponding Source bundle served.\n";'
           docker exec -i rekov-ops-mcp python - <<'PY'
