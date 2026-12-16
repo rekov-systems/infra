@@ -185,7 +185,7 @@ jobs:
 
           sender_list="$RUNNER_TEMP/oci-senders.json"
           oci email sender list --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --all --output json > "$sender_list"
-          if [[ "$(jq -r '(.data.items // .data // []) | length' "$sender_list")" == 0 ]]; then
+          if [[ "$(jq -r 'if (.data | type) == "array" then (.data | length) elif (.data.items | type) == "array" then (.data.items | length) else 0 end' "$sender_list")" == 0 ]]; then
             oci email sender create --compartment-id "$OCI_TENANCY" --email-address '@rekov.co' --output json >/dev/null
           fi
 
@@ -200,7 +200,7 @@ jobs:
           printf '%s\n' "$smtp_username" > "$RUNNER_TEMP/oci-smtp-username"
           printf '%s' "$smtp_password" > "$RUNNER_TEMP/oci-smtp-password"
           chmod 0600 "$RUNNER_TEMP/oci-smtp-username" "$RUNNER_TEMP/oci-smtp-password"
-          rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns" "$root_txt"
+          rm -f "$creds" "$sender_list" "$domains" "$dkim_list" "$dkim" "$dns"
 
       - name: Configure Stalwart to send through OCI Email Delivery
         if: inputs.mode != 'spf-only'
