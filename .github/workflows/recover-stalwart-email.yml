@@ -1,0 +1,103 @@
+name: Restore normal Rekov email acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Repair the ChatterMate hook so mail continues if that integration is unavailable
+        type: choice
+        options:
+          - inspect
+          - make-mail-fail-open
+        default: make-mail-fail-open
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-stalwart-email-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Load Stalwart administrator credential from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Inspect or repair the ChatterMate mail hook without restarting Stalwart
+        env:
+          STALWART_ADMIN_PASSWORD: ${{ env.STALWART_ADMIN_PASSWORD }}
+          ACTION_MODE: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          : "${STALWART_ADMIN_PASSWORD:?Missing STALWART_ADMIN_PASSWORD in Infisical}"
+          python3 <<'PY'
+          import base64, json, os, urllib.request
+          from urllib.parse import urlsplit
+
+          base = "https://mail.rekov.co/jmap/"
+          password = os.environ["STALWART_ADMIN_PASSWORD"]
+          mode = os.environ["ACTION_MODE"]
+          auth = base64.b64encode(f"ops@rekov.co:{password}".encode()).decode()
+          context = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
+
+          def call(methods):
+              body = json.dumps({"using": context, "methodCalls": methods}).encode()
+              req = urllib.request.Request(base, data=body, method="POST", headers={
+                  "Authorization": f"Basic {auth}",
+                  "Content-Type": "application/json",
+              })
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  payload = json.loads(response.read())
+              failures = [item for item in payload.get("methodResponses", []) if item[0] == "error"]
+              if failures:
+                  raise RuntimeError("Stalwart JMAP returned an error: " + json.dumps(failures))
+              return payload["methodResponses"]
+
+          def hooks():
+              responses = call([["x:MtaHook/query", {}, "q"]])
+              ids = next((args.get("ids", []) for name, args, _ in responses if name == "x:MtaHook/query"), [])
+              if not ids:
+                  return []
+              responses = call([["x:MtaHook/get", {"ids": ids}, "g"]])
+              return next((args.get("list", []) for name, args, _ in responses if name == "x:MtaHook/get"), [])
+
+          current = hooks()
+          if not current:
+              print("No Stalwart MTA hooks are configured; no settings changed.")
+              raise SystemExit(0)
+
+          for hook in current:
+              url = hook.get("url", "")
+              host = urlsplit(url).hostname if url else "unset"
+              print(json.dumps({
+                  "hook_id": hook.get("id"),
+                  "endpoint_host": host,
+                  "data_stage": (hook.get("stages") or {}).get("data", False),
+                  "temp_fail_on_error": hook.get("tempFailOnError"),
+              }))
+
+          if mode == "make-mail-fail-open":
+              updates = {hook["id"]: {"tempFailOnError": False}
+                         for hook in current if hook.get("tempFailOnError") is not False}
+              if updates:
+                  responses = call([["x:MtaHook/set", {"update": updates}, "repair"]])
+                  result = next((args for name, args, _ in responses if name == "x:MtaHook/set"), {})
+                  if result.get("notUpdated"):
+                      raise RuntimeError("Stalwart rejected part of the hook update: " + json.dumps(result["notUpdated"]))
+              verified = hooks()
+              bad = [hook.get("id") for hook in verified if hook.get("tempFailOnError") is not False]
+              if bad:
+                  raise RuntimeError("Mail hooks still reject messages when the integration fails: " + ",".join(bad))
+              print("Verified: ChatterMate hook failures no longer reject mail. No message was sent and Stalwart was not restarted.")
+          PY
