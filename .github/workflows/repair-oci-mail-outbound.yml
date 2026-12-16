@@ -402,7 +402,7 @@ jobs:
             echo "::add-mask::$OCI_USER_NAME"
             scim="$RUNNER_TEMP/oci-domain-users.json"
             filter="userName eq \"$OCI_USER_NAME\""
-            oci identity-domains users list --endpoint "$identity_url/admin/v1/" --filter "$filter" --output json > "$scim"
+            oci identity-domains users list --endpoint "$identity_url" --filter "$filter" --output json > "$scim"
             echo 'Identity-domain match summary (username and credentials are not printed):'
             OCI_USER_NAME="$OCI_USER_NAME" jq '[.. | objects | select(.userName? != null and .userName == env.OCI_USER_NAME) | {id,active,schemas,fields:(keys)}]' "$scim"
             rm -f "$scim"
