@@ -35,6 +35,7 @@ $cases = [
     'a DIAN document type without tax identification is rejected' => [[...$valid, 'tax_id_number' => ''], 'requires a Colombian tax ID'],
     'unsupported document types are rejected' => [[...$valid, 'dian_document_type' => '99'], 'document type'],
     'municipality requires five digits' => [[...$valid, 'dian_municipality_code' => '501'], 'five digits'],
+    'municipality code is not repaired by stripping other characters' => [[...$valid, 'dian_municipality_code' => 'abc05001'], 'five digits'],
     'unknown municipality code is rejected' => [[...$valid, 'dian_municipality_code' => '99999'], 'official DIVIPOLA catalog'],
     'DANE municipality code is checked against the current catalog' => [[...$valid, 'dian_municipality_code' => '05001'], null],
     'a documented reviewed profile is accepted' => [$valid, null],
@@ -76,4 +77,4 @@ if ($failed) {
     fwrite(STDERR, implode("\n", $failed) . "\n");
     exit(1);
 }
-echo count($cases) + 6 . " supplier fiscal profile assertions passed.\n";
+echo count($cases) + 7 . " supplier fiscal profile assertions passed.\n";

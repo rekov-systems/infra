@@ -34,6 +34,7 @@ foreach ($cases as $label => [$input, $expected]) {
 }
 if (!isColombiaDivipolaMunicipalityCode('05001') || isColombiaDivipolaMunicipalityCode('99999')) $failed[] = 'municipality validation uses the official code catalog';
 if ((clientTaxIdentityError(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => '99999']) ?? '') === '') $failed[] = 'invalid Colombian municipality is rejected on create and edit';
+if (clientTaxIdentity(['tax_id_jurisdiction' => 'CO', 'dian_municipality_code' => ' 05001 '])['dian_municipality_code'] !== '05001') $failed[] = 'whitespace around a valid municipality code is trimmed consistently';
 if (clientTaxIdentityError(['tax_id_jurisdiction' => 'US', 'dian_municipality_code' => '99999']) !== null) $failed[] = 'municipality lookup is not applied to foreign clients';
 if (count(colombiaDivipolaMunicipalities()) !== 1122) $failed[] = 'catalog matches the October 2026 DANE municipality workbook';
 if (!str_contains($schema, '`client_tax_id_type` varchar(100)') || !str_contains($schema, '`client_tax_id_jurisdiction` char(2)')) $failed[] = 'fresh schema stores generic client tax identity';
@@ -48,4 +49,4 @@ foreach (['11', '12', '13', '21', '22', '31', '41', '47', '48'] as $code) {
 }
 if (isColombiaDianIdentityType('42') || isColombiaDianIdentityType('43') || isColombiaDianIdentityType('99')) $failed[] = 'foreign/no-identity reporting codes are not presented as Colombian-issued IDs';
 if ($failed) { fwrite(STDERR, implode("\n", array_unique($failed)) . "\n"); exit(1); }
-echo "" . (count($cases) + 9) . " client tax identity assertions passed.\n";
+echo "" . (count($cases) + 10) . " client tax identity assertions passed.\n";

@@ -182,7 +182,7 @@ function vendorFiscalProfileError(array $post) {
     $tax_id_type = trim((string) ($post['tax_id_type'] ?? ''));
     $jurisdiction = strtoupper(trim((string) ($post['tax_id_jurisdiction'] ?? '')));
     $document_type = trim((string) ($post['dian_document_type'] ?? ''));
-    $municipality = preg_replace('/[^0-9]/', '', (string) ($post['dian_municipality_code'] ?? ''));
+    $municipality = trim((string) ($post['dian_municipality_code'] ?? ''));
     $basis = trim((string) ($post['invoice_obligation_basis'] ?? ''));
     if ($jurisdiction !== '' && !preg_match('/^[A-Z]{2}$/', $jurisdiction)) {
         return 'Choose the two-letter country code for the tax-ID jurisdiction.';
@@ -205,7 +205,7 @@ function vendorFiscalProfileError(array $post) {
     if ($jurisdiction !== '' && $jurisdiction !== 'CO' && $document_type !== '') {
         return 'DIAN identification types apply only to Colombian suppliers.';
     }
-    if ($municipality !== '' && (strlen($municipality) !== 5 || !ctype_digit($municipality))) {
+    if ($municipality !== '' && !preg_match('/^[0-9]{5}$/', $municipality)) {
         return 'The DANE municipality code must contain five digits.';
     }
     if ($municipality !== '' && !isColombiaDivipolaMunicipalityCode($municipality)) {

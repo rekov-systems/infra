@@ -18,7 +18,9 @@ La interfaz puede configurarse en español y tiene formato regional separado par
 
 El perfil del proveedor guarda razón social/nombre comercial, dirección postal y país. La identificación fiscal distingue país ISO de jurisdicción y tipo genérico (por ejemplo, VAT/EIN/GST); sólo permite clasificación DIAN para proveedores colombianos. La obligación de facturar del proveedor requiere soporte revisado y sólo aplica a Colombia; `no aplica` exige motivo. Esto guarda datos ingresados por el equipo, no verifica registros oficiales.
 
-Pendientes para declarar localización completa: comprobar cada código municipal contra DIVIPOLA (hoy se valida el formato de cinco dígitos, no la pertenencia al catálogo oficial) y hacer QA de impuestos, retenciones, fechas y documentos para cada flujo colombiano. Las tarifas y tratamientos dependen de partes, operación y fecha; requieren revisión del contador/asesor tributario.
+El código municipal de clientes y proveedores colombianos se contrasta con un catálogo local de los 1.122 códigos de municipios, islas y áreas no municipalizadas publicados por DANE en DIVIPOLA, edición octubre de 2026. La referencia y fecha de descarga están documentadas junto al CSV. Esto valida que el código exista en esa edición; no confirma que corresponda a la dirección, que el domicilio esté actualizado ni que una identificación sea auténtica.
+
+Pendientes para declarar localización completa: hacer QA de impuestos, retenciones, fechas y documentos para cada flujo colombiano. Las tarifas y tratamientos dependen de partes, operación y fecha; requieren revisión del contador/asesor tributario.
 
 ## Internacional
 
