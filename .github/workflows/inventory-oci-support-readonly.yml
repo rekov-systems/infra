@@ -83,8 +83,20 @@ jobs:
             sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml config --services
             sudo docker compose --project-name chattermate \
               --file /opt/rekov/chattermate/docker-compose.yml config --format json | \
-              jq -r '.services | to_entries[] | "\(.key) | image=\(.value.image // "built-locally") | ports=\((.value.ports // []) | map(((.published // "") | tostring) + ":" + (.target | tostring)) | join(",")) | volumes=\((.value.volumes // []) | map(.target) | join(","))"'
+              jq -r '.services | to_entries[] | "\(.key) | image=\(.value.image // "built-locally") | build=\(.value.build.context // "none")/\(.value.build.dockerfile // "") | ports=\((.value.ports // []) | map(((.published // "") | tostring) + ":" + (.target | tostring)) | join(",")) | volumes=\((.value.volumes // []) | map(.target) | join(","))"'
           fi
+          printf '\nCHATTERMATE SOURCE TREES (path/revision/filenames only)\n'
+          for source in /opt/rekov/chattermate/*source-0b015346; do
+            sudo test -d "$source" || continue
+            printf 'SOURCE %s\n' "$source"
+            if sudo git -C "$source" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+              sudo git -C "$source" rev-parse HEAD
+              sudo git -C "$source" status --short | head -40
+            fi
+            sudo find "$source" -maxdepth 2 -type f \
+              \( -name 'Dockerfile*' -o -name '.dockerignore' -o -name '.rekov-build-metadata' \) \
+              -printf '%P\n' | sort | head -50
+          done
           printf '\nCHATTERMATE PUBLIC ROUTE ONLY\n'
           sudo python3 - <<'PY'
           from pathlib import Path
