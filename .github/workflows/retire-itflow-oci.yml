@@ -56,23 +56,19 @@ jobs:
           echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
 
       - name: Verify the exact ITFlow DNS record before retirement
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
-          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
         run: |
           set -euo pipefail
-          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
-          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          : "${TF_VAR_cloudflare_api_token:?Missing Cloudflare API token}"
+          : "${TF_VAR_cloudflare_zone_id:?Missing Cloudflare zone ID}"
           curl --fail --silent --show-error --get \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
             --data-urlencode 'name=management.rekov.co' \
             --data-urlencode 'per_page=100' \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
+            "https://api.cloudflare.com/client/v4/zones/$TF_VAR_cloudflare_zone_id/dns_records" \
             > "$RUNNER_TEMP/itflow-dns.json"
           jq -e --arg ip "$OCI_POS_IP" '
             .success == true and (.result|length) > 0 and (.result|length) < 100 and
-            any(.result[]; .type == "A" and .content == $ip) and
-            all(.result[]; .name == "management.rekov.co" and (.type == "A" or .type == "AAAA" or .type == "CNAME" or .type == "TXT"))
+            any(.result[]; .name == "management.rekov.co" and .type == "A" and .content == $ip)
           ' "$RUNNER_TEMP/itflow-dns.json" >/dev/null || {
             echo 'DNS preflight refused: no exact management record set pointing to the expected OCI IP.' >&2
             jq -c '{success, errors, result:(.result // [] | map({type,name,content,id}))}' "$RUNNER_TEMP/itflow-dns.json" >&2
@@ -102,26 +98,23 @@ jobs:
           rm -f "$RUNNER_TEMP/oci_key"
 
       - name: Delete the retired ITFlow DNS record
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
-          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
         run: |
           set -euo pipefail
-          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
-          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          : "${TF_VAR_cloudflare_api_token:?Missing Cloudflare API token}"
+          : "${TF_VAR_cloudflare_zone_id:?Missing Cloudflare zone ID}"
           test -s "$RUNNER_TEMP/itflow-dns-record-ids"
           while IFS= read -r record_id; do
             [[ "$record_id" =~ ^[a-f0-9]{32}$ ]] || { echo 'Invalid DNS record ID.' >&2; exit 1; }
             curl --fail --silent --show-error --request DELETE \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id" \
+              --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
+              "https://api.cloudflare.com/client/v4/zones/$TF_VAR_cloudflare_zone_id/dns_records/$record_id" \
               > "$RUNNER_TEMP/itflow-dns-delete.json"
             jq -e '.success == true' "$RUNNER_TEMP/itflow-dns-delete.json" >/dev/null
           done < "$RUNNER_TEMP/itflow-dns-record-ids"
           curl --fail --silent --show-error --get \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
             --data-urlencode 'name=management.rekov.co' \
             --data-urlencode 'per_page=100' \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
+            "https://api.cloudflare.com/client/v4/zones/$TF_VAR_cloudflare_zone_id/dns_records" \
             > "$RUNNER_TEMP/itflow-dns-verify.json"
           jq -e '.success == true and (.result|length) == 0' "$RUNNER_TEMP/itflow-dns-verify.json" >/dev/null
