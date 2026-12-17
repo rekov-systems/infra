@@ -6,6 +6,7 @@ set -Eeuo pipefail
 : "${CONTABO_SSH_USER:?Missing CONTABO_SSH_USER}"
 : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
 : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key}"
+: "${CHATTERMATE_IMAGE_ARCHIVE:?Missing native x86_64 ChatterMate image archive}"
 : "${TF_VAR_cloudflare_api_token:?Missing Cloudflare API token}"
 : "${TF_VAR_cloudflare_account_id:?Missing Cloudflare account ID}"
 : "${TF_VAR_cloudflare_zone_id:?Missing Cloudflare zone ID}"
@@ -19,6 +20,7 @@ readonly target_user="$CONTABO_SSH_USER"
 source_stopped=0
 config_changed=0
 dns_changed=0
+rollback_done=0
 
 cleanup() {
   rm -rf "$work"
@@ -32,37 +34,41 @@ remote() {
 }
 
 rollback() {
-  local exit_code=$?
-  trap - ERR
-  if (( exit_code != 0 )); then
-    echo "ChatterMate cutover stopped before completion; restoring support routing and source service where required." >&2
-    if (( dns_changed == 1 )) && [[ -s "$work/original-dns.json" ]]; then
-      local record_id
-      record_id="$(jq -r '.result[0].id' "$work/original-dns.json")"
-      curl --silent --show-error --request PUT \
-        --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
-        --header 'Content-Type: application/json' \
-        --data "$(jq -c '.result[0] | {type,name,content,ttl,proxied} + (if .comment then {comment} else {} end) + (if .tags then {tags} else {} end)' "$work/original-dns.json")" \
-        "$api/zones/$TF_VAR_cloudflare_zone_id/dns_records/$record_id" >/dev/null || true
-    fi
-    if (( config_changed == 1 )) && [[ -s "$work/original-tunnel-config.json" && -n "${TUNNEL_ID:-}" ]]; then
-      curl --silent --show-error --request PUT \
-        --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
-        --header 'Content-Type: application/json' \
-        --data "$(jq -c '{config:.result.config}' "$work/original-tunnel-config.json")" \
-        "$api/accounts/$TF_VAR_cloudflare_account_id/cfd_tunnel/$TUNNEL_ID/configurations" >/dev/null || true
-    fi
-    if (( source_stopped == 1 )); then
-      remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-        "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.yml start backend frontend knowledge_processor ticket_investigator db redis || true" \
-        >/dev/null || true
-    fi
+  local exit_code="$1"
+  (( rollback_done == 0 )) || return 0
+  rollback_done=1
+  echo "ChatterMate cutover stopped before completion; restoring support routing and source service where required." >&2
+  if (( dns_changed == 1 )) && [[ -s "$work/original-dns.json" ]]; then
+    local record_id
+    record_id="$(jq -r '.result[0].id' "$work/original-dns.json")"
+    curl --silent --show-error --request PUT \
+      --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
+      --header 'Content-Type: application/json' \
+      --data "$(jq -c '.result[0] | {type,name,content,ttl,proxied} + (if .comment then {comment} else {} end) + (if .tags then {tags} else {} end)' "$work/original-dns.json")" \
+      "$api/zones/$TF_VAR_cloudflare_zone_id/dns_records/$record_id" >/dev/null || true
   fi
+  if (( config_changed == 1 )) && [[ -s "$work/original-tunnel-config.json" && -n "${TUNNEL_ID:-}" ]]; then
+    curl --silent --show-error --request PUT \
+      --header "Authorization: Bearer $TF_VAR_cloudflare_api_token" \
+      --header 'Content-Type: application/json' \
+      --data "$(jq -c '{config:.result.config}' "$work/original-tunnel-config.json")" \
+      "$api/accounts/$TF_VAR_cloudflare_account_id/cfd_tunnel/$TUNNEL_ID/configurations" >/dev/null || true
+  fi
+  if (( source_stopped == 1 )); then
+    remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
+      "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.yml start backend frontend knowledge_processor ticket_investigator db redis || true" \
+      >/dev/null || true
+  fi
+}
+
+on_exit() {
+  local exit_code=$?
+  trap - EXIT ERR
+  if (( exit_code != 0 )); then rollback "$exit_code"; fi
   cleanup
   exit "$exit_code"
 }
-trap rollback ERR
-trap cleanup EXIT
+trap on_exit EXIT
 
 umask 077
 printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$work/oci_key"
@@ -89,7 +95,12 @@ disk="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
 (( available > 3 * 1024 * 1024 * 1024 ))
 (( disk > 12 * 1024 * 1024 * 1024 ))
 ! ss -lntH | awk '{print $4}' | grep -Eq '(^|:)18080$'
-! docker ps -aq --filter name='chattermate-' | grep -q .
+containers="$(docker ps -a --filter name='chattermate-' --format '{{.Names}}')"
+while IFS= read -r container; do
+  [[ -z "$container" || "$container" == chattermate-db-1 || "$container" == chattermate-redis-1 ]]
+done <<<"$containers"
+! docker ps --filter name='chattermate-' --format '{{.Names}}' | grep -q .
+[[ "$(uname -m)" == x86_64 || "$(uname -m)" == amd64 ]]
 docker inspect --format '{{.State.Running}}' rekov-workspace-tunnel | grep -Fx true >/dev/null
 TARGET_PREFLIGHT
 
@@ -130,6 +141,9 @@ frontend_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo dock
 database_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-db-1")"
 redis_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-redis-1")"
 [[ -n "$backend_image" && -n "$frontend_image" && -n "$database_image" && -n "$redis_image" ]]
+[[ "$backend_image" == rekov/chattermate-backend:1.0.35-stalwart-mta ]]
+[[ "$frontend_image" == rekov/chattermate-frontend:1.0.35-stalwart-mta ]]
+[[ "$database_image" == chattermate-db:latest && "$redis_image" == redis:7-alpine ]]
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo bash -lc 'cd /opt/rekov/chattermate && docker compose --project-name chattermate --file docker-compose.yml config --format json'" \
   > "$work/source-compose.json"
@@ -157,6 +171,11 @@ for name, service in services.items():
         service["image"] = images[name]
     service.pop("build", None)
     service.pop("ports", None)
+    environment = service.get("environment")
+    if isinstance(environment, dict):
+        for key in list(environment):
+            if any(marker in key.upper() for marker in ("ITFLOW", "JCFLOW", "CRM_SYNC", "CREEM")):
+                environment.pop(key, None)
     if "depends_on" in service:
         if isinstance(service["depends_on"], dict):
             service["depends_on"].pop("caddy", None)
@@ -205,22 +224,17 @@ scp -q -i "$work/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-n
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo install -o root -g root -m 0644 /tmp/Caddyfile.support /opt/rekov/chattermate/Caddyfile.support && sudo rm -f /tmp/Caddyfile.support'
 
-images_to_transfer=()
-for image in "$backend_image" "$frontend_image" "$database_image" "$redis_image"; do
-  [[ "$image" =~ ^[A-Za-z0-9._/:@-]+$ ]]
-  source_id="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker image inspect --format '{{.Id}}' '$image'")"
-  target_id="$(remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" "sudo docker image inspect --format '{{.Id}}' '$image' 2>/dev/null || true")"
-  if [[ "$source_id" != "$target_id" ]]; then images_to_transfer+=("$image"); fi
+gzip -t "$CHATTERMATE_IMAGE_ARCHIVE"
+echo 'Transfer the verified native x86_64 ChatterMate images to Contabo.'
+cat "$CHATTERMATE_IMAGE_ARCHIVE" \
+  | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+  'bash -s' <<'TARGET_IMAGE_CHECK'
+set -Eeuo pipefail
+for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta chattermate-db:latest redis:7-alpine; do
+  test "$(sudo docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
 done
-if ((${#images_to_transfer[@]})); then
-  image_args=""
-  for image in "${images_to_transfer[@]}"; do image_args+=" '$image'"; done
-  remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-    "sudo bash -o pipefail -c \"docker image save$image_args | gzip -1\"" \
-    | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
-else
-  echo 'All ChatterMate images already match on Contabo; skipping image transfer.'
-fi
+TARGET_IMAGE_CHECK
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo docker image inspect caddy:2-alpine >/dev/null 2>&1 || sudo docker pull caddy:2-alpine >/dev/null'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
@@ -265,7 +279,7 @@ done
 
 echo 'Start the isolated target database and Redis, then stream the live ChatterMate database directly into the target.'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
-  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d db redis'
+  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d --force-recreate db redis'
 for attempt in $(seq 1 36); do
   if remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
     'sudo docker exec chattermate-db-1 pg_isready' >/dev/null 2>&1; then
@@ -286,7 +300,7 @@ remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
 
 echo 'Start ChatterMate on Contabo and verify its private origin before changing public routing.'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
-  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d'
+  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d --force-recreate'
 for attempt in $(seq 1 36); do
   code="$(remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
     "curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 -H 'Host: $domain' http://127.0.0.1:18080/" 2>/dev/null || true)"
