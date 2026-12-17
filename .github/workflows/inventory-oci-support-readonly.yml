@@ -69,6 +69,8 @@ jobs:
           printf '\nRESOURCES\n'; free -h; df -h / /opt 2>/dev/null || df -h /
           printf '\nDOCKER CONTAINERS\n'
           sudo docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}'
+          printf '\nCHATTERMATE IMAGES (names and sizes only)\n'
+          sudo docker image ls --format '{{.Repository}}:{{.Tag}} | {{.Size}}' | grep -E 'chattermate|redis' || true
           printf '\nDOCKER VOLUMES\n'; sudo docker volume ls --format '{{.Name}}'
           printf '\nDOCKER NETWORKS\n'; sudo docker network ls --format '{{.Name}}'
           printf '\nDOCKER RESOURCE USAGE\n'; sudo docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}}' 2>/dev/null || true
@@ -78,6 +80,7 @@ jobs:
           done
           printf '\nCHATTERMATE COMPOSE SHAPE (images, ports, volumes only)\n'
           if sudo test -f /opt/rekov/chattermate/docker-compose.yml; then
+            sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml config --services
             sudo docker compose --project-name chattermate \
               --file /opt/rekov/chattermate/docker-compose.yml config --format json | \
               jq -r '.services | to_entries[] | "\(.key) | image=\(.value.image // "built-locally") | ports=\((.value.ports // []) | map(((.published // "") | tostring) + ":" + (.target | tostring)) | join(",")) | volumes=\((.value.volumes // []) | map(.target) | join(","))"'

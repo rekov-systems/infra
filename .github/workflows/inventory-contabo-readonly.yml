@@ -52,6 +52,8 @@ jobs:
           printf '\nDOCKER\n'
           if command -v docker >/dev/null; then
             docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}'
+            printf '\nDOCKER IMAGES (names and sizes only)\n'; docker image ls --format '{{.Repository}}:{{.Tag}} | {{.Size}}'
+            printf '\nDOCKER TRANSFER PROCESSES\n'; ps -eo pid,etime,comm | grep -E 'docker|ssh|gzip' | head -30 || true
             printf '\nVOLUMES\n'; docker volume ls --format '{{.Name}}'
             printf '\nNETWORKS\n'; docker network ls --format '{{.Name}}'
             printf '\nDOCKER DISK\n'; docker system df

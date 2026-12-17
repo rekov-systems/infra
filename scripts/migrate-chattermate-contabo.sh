@@ -54,7 +54,7 @@ rollback() {
     fi
     if (( source_stopped == 1 )); then
       remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-        "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.yml start backend frontend knowledge_processor ticket_investigator crm_sync db redis" \
+        "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.yml start backend frontend knowledge_processor ticket_investigator db redis || true" \
         >/dev/null || true
     fi
   fi
@@ -79,7 +79,11 @@ remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
 curl -fsS --output /dev/null --max-time 20 "https://$domain/"
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'bash -s' <<'TARGET_PREFLIGHT'
 set -Eeuo pipefail
-test ! -e /opt/rekov/chattermate
+if test -e /opt/rekov/chattermate; then
+  test -f /opt/rekov/chattermate/docker-compose.json
+  test -f /opt/rekov/chattermate/Caddyfile.support
+  ! docker ps --format '{{.Names}}' | grep -Eq '^chattermate-(backend|frontend|db|redis|support_proxy|ticket_investigator|knowledge_processor|crm_sync)-'
+fi
 available="$(awk '/MemAvailable:/ {print $2 * 1024}' /proc/meminfo)"
 disk="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
 (( available > 3 * 1024 * 1024 * 1024 ))
@@ -130,12 +134,12 @@ remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo bash -lc 'cd /opt/rekov/chattermate && docker compose --project-name chattermate --file docker-compose.yml config --format json'" \
   > "$work/source-compose.json"
 jq -e '.services.backend and .services.frontend and .services.db and .services.redis' "$work/source-compose.json" >/dev/null
-
 BACKEND_IMAGE="$backend_image" FRONTEND_IMAGE="$frontend_image" DATABASE_IMAGE="$database_image" REDIS_IMAGE="$redis_image" \
 python3 - "$work/source-compose.json" "$work/target-compose.json" <<'PY'
 import json, os, sys
 source = json.load(open(sys.argv[1], encoding="utf-8"))
 services = source["services"]
+services.pop("crm_sync", None)
 for required in ("backend", "frontend", "db", "redis"):
     if required not in services:
         raise SystemExit(f"Missing expected service: {required}")
@@ -147,7 +151,6 @@ images = {
     "redis": os.environ["REDIS_IMAGE"],
     "knowledge_processor": os.environ["BACKEND_IMAGE"],
     "ticket_investigator": os.environ["BACKEND_IMAGE"],
-    "crm_sync": os.environ["BACKEND_IMAGE"],
 }
 for name, service in services.items():
     if name in images:
@@ -202,10 +205,24 @@ scp -q -i "$work/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-n
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo install -o root -g root -m 0644 /tmp/Caddyfile.support /opt/rekov/chattermate/Caddyfile.support && sudo rm -f /tmp/Caddyfile.support'
 
-remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-  "sudo bash -o pipefail -c \"docker image save '$backend_image' '$frontend_image' '$database_image' '$redis_image' | gzip -1\"" \
-  | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
-remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo docker pull caddy:2-alpine >/dev/null'
+images_to_transfer=()
+for image in "$backend_image" "$frontend_image" "$database_image" "$redis_image"; do
+  [[ "$image" =~ ^[A-Za-z0-9._/:@-]+$ ]]
+  source_id="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker image inspect --format '{{.Id}}' '$image'")"
+  target_id="$(remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" "sudo docker image inspect --format '{{.Id}}' '$image' 2>/dev/null || true")"
+  if [[ "$source_id" != "$target_id" ]]; then images_to_transfer+=("$image"); fi
+done
+if ((${#images_to_transfer[@]})); then
+  image_args=""
+  for image in "${images_to_transfer[@]}"; do image_args+=" '$image'"; done
+  remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
+    "sudo bash -o pipefail -c \"docker image save$image_args | gzip -1\"" \
+    | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+else
+  echo 'All ChatterMate images already match on Contabo; skipping image transfer.'
+fi
+remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+  'sudo docker image inspect caddy:2-alpine >/dev/null 2>&1 || sudo docker pull caddy:2-alpine >/dev/null'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json config --quiet && sudo docker run --rm -v /opt/rekov/chattermate/Caddyfile.support:/etc/caddy/Caddyfile:ro caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null'
 
@@ -230,10 +247,10 @@ for volume in "$backend_volume" "$redis_volume" "$database_volume"; do
   remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" "sudo docker volume create '$volume' >/dev/null"
 done
 
-echo 'Stop only ChatterMate writers and Redis on OCI; mail and the shared Caddy container are not stopped or reconfigured.'
-remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml stop backend frontend knowledge_processor ticket_investigator crm_sync redis'
+echo 'Stop ChatterMate writers, Redis, and the retired ITFlow connector on OCI; mail and shared Caddy stay untouched.'
 source_stopped=1
+remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
+  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml stop backend frontend knowledge_processor ticket_investigator redis && sudo docker stop chattermate-crm_sync-1 >/dev/null'
 
 echo 'Stream ChatterMate uploads and Redis state to their target volumes.'
 for pair in "$backend_volume:$backend_volume" "$redis_volume:$redis_volume"; do
@@ -320,7 +337,7 @@ done
 
 echo 'ChatterMate is serving from Contabo; leave only the OCI mail service and shared proxy active there.'
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
-  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml stop backend frontend knowledge_processor ticket_investigator crm_sync db redis'
+  'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml stop backend frontend knowledge_processor ticket_investigator db redis && sudo docker rm chattermate-crm_sync-1 >/dev/null'
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   'sudo docker ps --filter name=chattermate --format "{{.Names}} {{.Status}}"'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
