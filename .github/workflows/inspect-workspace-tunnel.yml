@@ -42,10 +42,11 @@ jobs:
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
           sudo docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} restarts={{.RestartCount}}' rekov-workspace-tunnel
+          sudo docker inspect rekov-workspace-tunnel | jq -r '.[] | "image=\(.Config.Image) entrypoint=\(.Config.Entrypoint) command=\(.Config.Cmd) tunnel_token_present=\([.Config.Env[] | select(startswith("TUNNEL_TOKEN="))] | length == 1)"'
           printf '\nTUNNEL LOGS (sanitized)\n'
           sudo docker logs --tail 80 rekov-workspace-tunnel 2>&1 | \
             sed -E 's/[A-Za-z0-9_=-]{100,}/[REDACTED]/g' | \
-            grep -Ei 'error|failed|starting tunnel|registered tunnel|connection|fatal|invalid|token' | tail -30 || true
+            tail -50 || true
           printf '\nLOCAL NEXTCLOUD ORIGIN\n'
           curl --silent --output /dev/null --write-out 'http=%{http_code}\n' \
             --max-time 5 http://127.0.0.1:11000 || true
