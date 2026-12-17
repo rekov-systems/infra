@@ -6,7 +6,6 @@ set -Eeuo pipefail
 : "${CONTABO_SSH_USER:?Missing CONTABO_SSH_USER}"
 : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
 : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key}"
-: "${CHATTERMATE_IMAGE_ARCHIVE:?Missing native x86_64 ChatterMate image archive}"
 : "${TF_VAR_cloudflare_api_token:?Missing Cloudflare API token}"
 : "${TF_VAR_cloudflare_account_id:?Missing Cloudflare account ID}"
 : "${TF_VAR_cloudflare_zone_id:?Missing Cloudflare zone ID}"
@@ -18,9 +17,17 @@ readonly project="chattermate"
 readonly source_user="ubuntu"
 readonly target_user="$CONTABO_SSH_USER"
 source_stopped=0
+target_started=0
 config_changed=0
 dns_changed=0
 rollback_done=0
+
+report_failure() {
+  local status=$?
+  printf 'Migration failed at shell line %s (exit %s); rollback will run if needed.\n' \
+    "${BASH_LINENO[0]:-unknown}" "$status" >&2
+}
+trap report_failure ERR
 
 cleanup() {
   rm -rf "$work"
@@ -53,6 +60,11 @@ rollback() {
       --header 'Content-Type: application/json' \
       --data "$(jq -c '{config:.result.config}' "$work/original-tunnel-config.json")" \
       "$api/accounts/$TF_VAR_cloudflare_account_id/cfd_tunnel/$TUNNEL_ID/configurations" >/dev/null || true
+  fi
+  if (( target_started == 1 )); then
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.json stop backend frontend knowledge_processor ticket_investigator db redis support_proxy || true" \
+      >/dev/null 2>&1 || true
   fi
   if (( source_stopped == 1 )); then
     remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
@@ -95,10 +107,20 @@ disk="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
 (( available > 3 * 1024 * 1024 * 1024 ))
 (( disk > 12 * 1024 * 1024 * 1024 ))
 ! ss -lntH | awk '{print $4}' | grep -Eq '(^|:)18080$'
+for stale in chattermate-backend-1 chattermate-frontend-1 chattermate-knowledge_processor-1 chattermate-ticket_investigator-1 chattermate-support_proxy-1; do
+  if docker inspect "$stale" >/dev/null 2>&1; then
+    if [[ "$(docker inspect --format '{{.State.Running}}' "$stale")" == true ]]; then
+      echo "Refusing to replace active target container $stale." >&2
+      exit 1
+    fi
+    docker rm "$stale" >/dev/null
+  fi
+done
 containers="$(docker ps -a --filter name='chattermate-' --format '{{.Names}}')"
 while IFS= read -r container; do
   [[ -z "$container" || "$container" == chattermate-db-1 || "$container" == chattermate-redis-1 ]]
 done <<<"$containers"
+docker stop chattermate-db-1 chattermate-redis-1 >/dev/null 2>&1 || true
 ! docker ps --filter name='chattermate-' --format '{{.Names}}' | grep -q .
 [[ "$(uname -m)" == x86_64 || "$(uname -m)" == amd64 ]]
 docker inspect --format '{{.State.Running}}' rekov-workspace-tunnel | grep -Fx true >/dev/null
@@ -140,13 +162,16 @@ backend_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docke
 frontend_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-frontend-1")"
 database_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-db-1")"
 redis_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-redis-1")"
+printf 'Source images: backend=%s frontend=%s database=%s redis=%s\n' \
+  "$backend_image" "$frontend_image" "$database_image" "$redis_image"
 [[ -n "$backend_image" && -n "$frontend_image" && -n "$database_image" && -n "$redis_image" ]]
 [[ "$backend_image" == rekov/chattermate-backend:1.0.35-stalwart-mta ]]
 [[ "$frontend_image" == rekov/chattermate-frontend:1.0.35-stalwart-mta ]]
-[[ "$database_image" == chattermate-db:latest && "$redis_image" == redis:7-alpine ]]
+[[ ( "$database_image" == chattermate-db || "$database_image" == chattermate-db:latest ) && "$redis_image" == redis:7-alpine ]]
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo bash -lc 'cd /opt/rekov/chattermate && docker compose --project-name chattermate --file docker-compose.yml config --format json'" \
   > "$work/source-compose.json"
+printf 'Resolved ChatterMate compose services: %s\n' "$(jq -r '.services | keys | join(", ")' "$work/source-compose.json")"
 jq -e '.services.backend and .services.frontend and .services.db and .services.redis' "$work/source-compose.json" >/dev/null
 BACKEND_IMAGE="$backend_image" FRONTEND_IMAGE="$frontend_image" DATABASE_IMAGE="$database_image" REDIS_IMAGE="$redis_image" \
 python3 - "$work/source-compose.json" "$work/target-compose.json" <<'PY'
@@ -174,28 +199,70 @@ for name, service in services.items():
     environment = service.get("environment")
     if isinstance(environment, dict):
         for key in list(environment):
-            if any(marker in key.upper() for marker in ("ITFLOW", "JCFLOW", "CRM_SYNC", "CREEM")):
+            if any(marker in key.upper() for marker in (
+                "ITFLOW", "JCFLOW", "CRM_SYNC", "REKOV_OPS", "CREEM"
+            )):
                 environment.pop(key, None)
     if "depends_on" in service:
         if isinstance(service["depends_on"], dict):
-            service["depends_on"].pop("caddy", None)
+            for retired in ("caddy", "crm_sync"):
+                service["depends_on"].pop(retired, None)
         else:
-            service["depends_on"] = [item for item in service["depends_on"] if item != "caddy"]
+            service["depends_on"] = [item for item in service["depends_on"]
+                                      if item not in ("caddy", "crm_sync")]
         if not service["depends_on"]:
             service.pop("depends_on")
+    kept_mounts = []
     for mount in service.get("volumes", []):
         if mount.get("type") == "bind":
             path = mount.get("source", "")
-            allowed = ("/opt/rekov/chattermate/", "/opt/rekov/mcp-compat")
+            allowed = ("/opt/rekov/chattermate/",)
             if not path.startswith(allowed):
                 raise SystemExit(f"Refusing unreviewed bind mount: {path}")
+        kept_mounts.append(mount)
+    if "volumes" in service:
+        service["volumes"] = kept_mounts
+for name in ("backend", "ticket_investigator"):
+    service = services.get(name)
+    if service is None:
+        continue
+    environment = service.setdefault("environment", {})
+    if isinstance(environment, dict):
+        environment["PYTHONPATH"] = "/opt/rekov/mcp-compat"
+    volumes = service.setdefault("volumes", [])
+    if not any(isinstance(mount, dict) and
+               mount.get("source") == "/opt/rekov/chattermate/mcp-compat" for mount in volumes):
+        volumes.append({
+            "type": "bind",
+            "source": "/opt/rekov/chattermate/mcp-compat",
+            "target": "/opt/rekov/mcp-compat",
+            "read_only": True,
+        })
+def network_names(service):
+    configured = service.get("networks", {})
+    if isinstance(configured, dict):
+        return set(configured)
+    if isinstance(configured, list):
+        return set(configured)
+    return {"default"}
+
+shared_app_networks = (network_names(services["frontend"])
+                       & network_names(services["backend"]))
+if not shared_app_networks:
+    raise SystemExit("Frontend and backend do not share a Docker network; refusing to generate proxy config")
 services["support_proxy"] = {
     "image": "caddy:2-alpine",
     "restart": "unless-stopped",
     "depends_on": ["backend", "frontend"],
+    "networks": {network: {} for network in sorted(shared_app_networks)},
     "ports": [{"target": 80, "published": "18080", "host_ip": "127.0.0.1", "protocol": "tcp"}],
     "volumes": [{"type": "bind", "source": "/opt/rekov/chattermate/Caddyfile.support", "target": "/etc/caddy/Caddyfile", "read_only": True}],
 }
+proxy_networks = network_names(services["support_proxy"])
+if not proxy_networks.intersection(network_names(services["frontend"])):
+    raise SystemExit("Generated support proxy cannot reach the frontend network")
+if not proxy_networks.intersection(network_names(services["backend"])):
+    raise SystemExit("Generated support proxy cannot reach the backend network")
 source["name"] = "chattermate"
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(source, f, separators=(",", ":"))
@@ -224,15 +291,23 @@ scp -q -i "$work/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-n
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo install -o root -g root -m 0644 /tmp/Caddyfile.support /opt/rekov/chattermate/Caddyfile.support && sudo rm -f /tmp/Caddyfile.support'
 
-gzip -t "$CHATTERMATE_IMAGE_ARCHIVE"
-echo 'Transfer the verified native x86_64 ChatterMate images to Contabo.'
-cat "$CHATTERMATE_IMAGE_ARCHIVE" \
-  | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+if [[ -n "${CHATTERMATE_IMAGE_ARCHIVE:-}" ]]; then
+  gzip -t "$CHATTERMATE_IMAGE_ARCHIVE"
+  echo 'Transfer the verified native x86_64 ChatterMate images to Contabo.'
+  cat "$CHATTERMATE_IMAGE_ARCHIVE" \
+    | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+else
+  echo 'Reuse the exact image set already loaded on Contabo by the previous verified build.'
+fi
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'bash -s' <<'TARGET_IMAGE_CHECK'
 set -Eeuo pipefail
 for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta chattermate-db:latest redis:7-alpine; do
   test "$(sudo docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+done
+revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
+for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta; do
+  test "$(sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$revision"
 done
 TARGET_IMAGE_CHECK
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
@@ -244,7 +319,7 @@ echo 'Transfer ChatterMate bind-mounted configuration files while the source rem
 mapfile -t bind_sources < <(jq -r '[.services[]?.volumes[]? | select(.type=="bind" and .source != "/opt/rekov/chattermate/Caddyfile.support") | .source] | unique[]' "$work/target-compose.json")
 for path in "${bind_sources[@]}"; do
   [[ "$path" =~ ^/opt/rekov/[A-Za-z0-9_./-]+$ ]]
-  [[ "$path" == /opt/rekov/chattermate/* || "$path" == /opt/rekov/mcp-compat ]]
+  [[ "$path" == /opt/rekov/chattermate/* ]]
   remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo test -e '$path'"
   remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo tar -C / -czf - '${path#/}'" \
     | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo tar -C / -xzf -'
@@ -278,6 +353,7 @@ for pair in "$backend_volume:$backend_volume" "$redis_volume:$redis_volume"; do
 done
 
 echo 'Start the isolated target database and Redis, then stream the live ChatterMate database directly into the target.'
+target_started=1
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d --force-recreate db redis'
 for attempt in $(seq 1 36); do
@@ -293,10 +369,13 @@ database_name="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
 database_user="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo docker exec chattermate-db-1 sh -lc 'printf %s \"\${POSTGRES_USER:-postgres}\"'")"
 [[ "$database_name" =~ ^[A-Za-z0-9_]+$ && "$database_user" =~ ^[A-Za-z0-9_]+$ ]]
+echo 'Recreate only the unpublished target database empty before restoring the authoritative OCI dump.'
+remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+  "sudo docker exec chattermate-db-1 dropdb --if-exists --force -U '$database_user' '$database_name' && sudo docker exec chattermate-db-1 createdb -U '$database_user' --owner='$database_user' '$database_name'"
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo docker exec chattermate-db-1 pg_dump -Fc -U '$database_user' '$database_name'" \
   | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
-    "sudo docker exec -i chattermate-db-1 pg_restore --no-owner --no-acl --exit-on-error -U '$database_user' -d '$database_name'"
+    "sudo docker exec -i chattermate-db-1 pg_restore --clean --if-exists --no-owner --no-acl --exit-on-error -U '$database_user' -d '$database_name'"
 
 echo 'Start ChatterMate on Contabo and verify its private origin before changing public routing.'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
@@ -342,10 +421,26 @@ dns_changed=1
 jq -e --arg target "$target" '.success == true and .result.type == "CNAME" and .result.content == $target and .result.proxied == true' "$work/updated-dns.json" >/dev/null
 
 echo 'Verify the public support URL through Cloudflare. The OCI mail service and its shared Caddy remain running.'
+cloudflare_edge_ip="$(getent ahostsv4 workspace.rekov.co | awk 'NR == 1 {print $1}')"
+[[ "$cloudflare_edge_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]
+echo "Use the current Cloudflare edge $cloudflare_edge_ip to avoid the runner's cached pre-cutover support DNS answer."
 for attempt in $(seq 1 24); do
-  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --location --max-time 15 "https://$domain/" || true)"
+  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --resolve "$domain:443:$cloudflare_edge_ip" --location --max-time 15 "https://$domain/" || true)"
   if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then break; fi
-  if [[ "$attempt" == 24 ]]; then echo "Public ChatterMate URL returned HTTP $code." >&2; exit 1; fi
+  if [[ "$attempt" == 24 ]]; then
+    echo "Public ChatterMate URL returned HTTP $code." >&2
+    echo 'Public response headers and first-hop status:' >&2
+    curl --silent --show-error --output /dev/null --dump-header - --resolve "$domain:443:$cloudflare_edge_ip" --max-time 15 "https://$domain/" \
+      | sed -n -E '/^HTTP\//Ip; /^location:/Ip; /^server:/Ip; /^cf-ray:/Ip' >&2 || true
+    echo 'Private Contabo origin headers:' >&2
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      "curl --silent --show-error --output /dev/null --dump-header - --max-time 10 -H 'Host: $domain' http://127.0.0.1:18080/" \
+      | sed -n -E '/^HTTP\//Ip; /^location:/Ip; /^server:/Ip' >&2 || true
+    echo 'Contabo support proxy recent errors:' >&2
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      'sudo docker logs --tail 40 chattermate-support_proxy-1 2>&1 | tail -20' >&2 || true
+    exit 1
+  fi
   sleep 5
 done
 

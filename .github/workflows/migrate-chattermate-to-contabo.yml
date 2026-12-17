@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   migrate:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-chattermate-migration]') }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 90
@@ -54,69 +55,34 @@ jobs:
       - name: Resolve the existing Contabo VPS without starting or changing it
         run: scripts/discover-contabo-instance.sh
 
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build ChatterMate images for the Contabo x86_64 host
+      - name: Verify the preloaded native ChatterMate images on Contabo
         env:
-          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
-          OCI_POS_IP: ${{ env.OCI_POS_IP }}
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          key="$RUNNER_TEMP/oci_source_key"
-          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$key"
-          chmod 0600 "$key"
-          ssh-keygen -y -f "$key" >/dev/null
-
-          archive="$RUNNER_TEMP/chattermate-source.tar.gz"
-          ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'sudo tar -C /opt/rekov/chattermate \
-              --exclude="*/.git" --exclude="*/node_modules" --exclude="*/.env" --exclude="*/.env.*" \
-              --exclude="*/__pycache__" --exclude="*/.pytest_cache" --exclude="*/.coverage" \
-              --exclude="*/temp" --exclude="*/dist" --exclude="*/.claude" \
-              --exclude="*/.github" --exclude="*/chattermate-test" --exclude="*/e2e" \
-              --exclude="*/wordpress" -czf - stalwart-mta-source-0b015346' > "$archive"
-          rm -f "$key"
-
-          source="$RUNNER_TEMP/chattermate-source"
-          mkdir -p "$source"
-          tar -xzf "$archive" -C "$source" --strip-components=1
-          grep -Fxq 'source_revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9' "$source/.rekov-build-metadata"
-          grep -Fxq 'patch_sha256=6a8755ec13376da89ba588a739226b11e827740b56efc353810e7bc6fd1dcad8' "$source/.rekov-build-metadata"
-          test -f "$source/Dockerfile.backend.prod"
-          test -f "$source/Dockerfile.frontend.prod"
-          test -f "$source/Dockerfile.postgres"
-          ! find "$source" -type f -name '.env*' -print -quit | grep -q .
-
-          backend='rekov/chattermate-backend:1.0.35-stalwart-mta'
-          frontend='rekov/chattermate-frontend:1.0.35-stalwart-mta'
-          database='chattermate-db:latest'
-          revision='0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9'
-          build_args=(--platform linux/amd64 --load --build-arg BUILDPLATFORM=linux/amd64)
-          docker buildx build "${build_args[@]}" \
-            --label org.opencontainers.image.revision="$revision" \
-            --label org.opencontainers.image.version=1.0.35-stalwart-mta \
-            --tag "$backend" --file "$source/Dockerfile.backend.prod" "$source"
-          docker buildx build "${build_args[@]}" \
-            --label org.opencontainers.image.revision="$revision" \
-            --label org.opencontainers.image.version=1.0.35-stalwart-mta \
-            --tag "$frontend" --file "$source/Dockerfile.frontend.prod" "$source"
-          docker buildx build "${build_args[@]}" \
-            --tag "$database" --file "$source/Dockerfile.postgres" "$source"
-          docker pull --platform linux/amd64 redis:7-alpine
-
-          for image in "$backend" "$frontend" "$database" redis:7-alpine; do
-            platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
-            test "$platform" = linux/amd64 || { echo "$image has unexpected platform $platform" >&2; exit 1; }
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
+          for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta; do
+            test "$(sudo docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+            test "$(sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$revision"
           done
-          docker image save "$backend" "$frontend" "$database" redis:7-alpine | gzip -1 > "$RUNNER_TEMP/chattermate-amd64-images.tar.gz"
-          chmod 0600 "$RUNNER_TEMP/chattermate-amd64-images.tar.gz"
+          for image in chattermate-db:latest redis:7-alpine caddy:2-alpine; do
+            sudo docker image inspect "$image" >/dev/null
+          done
+          REMOTE
+          python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink(missing_ok=True)' "$RUNNER_TEMP/contabo_key"
 
       - name: Migrate only ChatterMate and publish its support hostname
         env:
           CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
           CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
-          CHATTERMATE_IMAGE_ARCHIVE: ${{ runner.temp }}/chattermate-amd64-images.tar.gz
           TF_VAR_cloudflare_api_token: ${{ env.TF_VAR_cloudflare_api_token }}
           TF_VAR_cloudflare_account_id: ${{ env.TF_VAR_cloudflare_account_id }}
           TF_VAR_cloudflare_zone_id: ${{ env.TF_VAR_cloudflare_zone_id }}

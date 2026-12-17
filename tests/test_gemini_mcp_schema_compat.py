@@ -9,7 +9,7 @@ def _format(name, schema):
     ).function_declarations[0].parameters
 
 
-def test_live_freeitsm_api_get_query_union_converts_without_losing_types():
+def test_remote_api_get_query_union_converts_without_losing_types():
     schema = {
         "type": "object",
         "properties": {
@@ -22,7 +22,7 @@ def test_live_freeitsm_api_get_query_union_converts_without_losing_types():
         "required": ["path"],
     }
 
-    parameters = _format("freeitsm_api_get", schema)
+    parameters = _format("remote_api_get", schema)
     query = parameters.properties["query"]
 
     assert query.type == Type.STRING
@@ -30,7 +30,7 @@ def test_live_freeitsm_api_get_query_union_converts_without_losing_types():
     assert "string" in query.description and "number" in query.description and "boolean" in query.description
 
 
-def test_live_freeitsm_api_write_query_union_converts():
+def test_remote_api_write_query_union_converts():
     schema = {
         "type": "object",
         "properties": {
@@ -44,7 +44,7 @@ def test_live_freeitsm_api_write_query_union_converts():
         },
     }
 
-    parameters = _format("freeitsm_api_write", schema)
+    parameters = _format("remote_api_write", schema)
     assert parameters.properties["query"].type == Type.STRING
     assert parameters.properties["body"].type == Type.STRING
 

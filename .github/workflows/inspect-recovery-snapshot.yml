@@ -71,6 +71,14 @@ jobs:
               grep -Ei 'chattermate|itflow|stalwart|supabase|mailcow|postfix|dovecot|freeitsm' "$inventory" \
                 | sed -E 's/[[:space:]]+/ /g' | head -n 40 || true
             fi
+            sql_dump="$dir/$host-mariadb.sql.enc"
+            if aws s3 cp "$prefix/$host-mariadb.sql.enc" "$sql_dump" \
+                --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors; then
+              echo "Database names in $host SQL dump (names only):"
+              openssl enc -d -aes-256-cbc -pbkdf2 -salt -pass "file:$key" -in "$sql_dump" \
+                | sed -nE 's/^-- Current Database: `([^`]+)`.*/\1/p; s/^CREATE DATABASE[^`]*`([^`]+)`.*/\1/p' \
+                | sort -u | awk 'NF && NR <= 80'
+            fi
             archive="$dir/$host-state.tar.gz.enc"
             if aws s3 cp "$prefix/$host-state.tar.gz.enc" "$archive" \
                 --endpoint-url "$R2_STORAGE_ENDPOINT" --only-show-errors; then
