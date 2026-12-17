@@ -2,6 +2,9 @@ name: Move ChatterMate from OCI to Contabo
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - codex/finish-platform-transition
 
 permissions:
   contents: read
@@ -13,6 +16,7 @@ concurrency:
 
 jobs:
   migrate:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-chattermate-migration]') }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 90
