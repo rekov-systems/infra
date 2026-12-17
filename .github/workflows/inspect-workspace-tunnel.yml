@@ -53,6 +53,11 @@ jobs:
             nextcloud-aio-nextcloud nextcloud-aio-apache 2>/dev/null || true
           curl --silent --output /dev/null --write-out 'http=%{http_code}\n' \
             --max-time 5 http://127.0.0.1:11000 || true
+          printf '\nCHATTERMATE CONTABO ORIGIN\n'
+          sudo docker ps -a --filter name='chattermate-' --format '{{.Names}} {{.Status}}'
+          curl --silent --output /dev/null --write-out 'origin_http=%{http_code}\n' \
+            --max-time 10 -H 'Host: support.rekov.co' http://127.0.0.1:18080/ || true
+          sudo docker logs --tail 30 chattermate-support_proxy-1 2>&1 | tail -20 || true
           REMOTE
           rm -f "$RUNNER_TEMP/contabo_key"
 
