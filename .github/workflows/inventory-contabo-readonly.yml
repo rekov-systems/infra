@@ -1,0 +1,69 @@
+name: Read-only inventory of Contabo for workspace migration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-contabo-readonly-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Discover the existing Contabo VPS without starting or changing it
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Prepare existing SSH access
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - name: Inspect available resources and current routing (read-only)
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'HOST '; hostname
+          printf '\nRESOURCES\n'; free -h; df -h / /opt 2>/dev/null || df -h /
+          printf '\nDOCKER\n'
+          if command -v docker >/dev/null; then
+            docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}'
+            printf '\nVOLUMES\n'; docker volume ls --format '{{.Name}}'
+            printf '\nNETWORKS\n'; docker network ls --format '{{.Name}}'
+            printf '\nDOCKER DISK\n'; docker system df
+          fi
+          printf '\nLISTENING PORTS\n'; sudo ss -lntp | grep -E ':(80|443|8000|8080|11000|11001|11002|11003|11004|11005)\b' || true
+          printf '\nAPPLICATION DIRECTORIES\n'; sudo find /opt/rekov -maxdepth 3 -mindepth 1 -type d -printf '%p\n' 2>/dev/null | sort
+          printf '\nCADDY HOSTNAMES\n'
+          if sudo test -f /opt/rekov/chattermate/Caddyfile; then
+            sudo awk '/^[A-Za-z0-9.*_-]+\.[A-Za-z0-9.*_-]+[[:space:]]*\{/ {print $1}' /opt/rekov/chattermate/Caddyfile
+          elif sudo test -f /etc/caddy/Caddyfile; then
+            sudo awk '/^[A-Za-z0-9.*_-]+\.[A-Za-z0-9.*_-]+[[:space:]]*\{/ {print $1}' /etc/caddy/Caddyfile
+          else echo 'No known Caddyfile found'; fi
+          printf '\nCADDY AND SUPABASE STATUS\n'; systemctl is-active caddy docker 2>/dev/null || true
+          REMOTE
+          rm -f "$RUNNER_TEMP/contabo_key"
