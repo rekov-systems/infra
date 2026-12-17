@@ -1,0 +1,156 @@
+name: Deploy Nextcloud AIO to Contabo through a dedicated Cloudflare Tunnel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-nextcloud-contabo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo and Cloudflare credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Resolve the running Contabo VPS without powering it on
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Create or reuse an isolated remote-managed Cloudflare Tunnel
+        id: tunnel
+        env:
+          CF_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CF_ACCOUNT: ${{ env.TF_VAR_cloudflare_account_id }}
+          CF_ZONE: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${CF_TOKEN:?Missing Cloudflare API token}"
+          : "${CF_ACCOUNT:?Missing Cloudflare account ID}"
+          : "${CF_ZONE:?Missing Cloudflare zone ID}"
+          api="https://api.cloudflare.com/client/v4"
+          headers=(--header "Authorization: Bearer $CF_TOKEN" --header 'Content-Type: application/json')
+
+          tunnels="$(curl -fsS --get "${headers[@]}" \
+            --data-urlencode 'name=rekov-workspace-contabo' \
+            --data-urlencode 'is_deleted=false' \
+            "$api/accounts/$CF_ACCOUNT/cfd_tunnel")"
+          jq -e '.success == true' <<<"$tunnels" >/dev/null
+          count="$(jq '.result | length' <<<"$tunnels")"
+          if [[ "$count" == 0 ]]; then
+            created="$(curl -fsS --request POST "${headers[@]}" \
+              --data '{"name":"rekov-workspace-contabo","config_src":"cloudflare"}' \
+              "$api/accounts/$CF_ACCOUNT/cfd_tunnel")"
+            jq -e '.success == true' <<<"$created" >/dev/null
+            tunnel_id="$(jq -er '.result.id' <<<"$created")"
+          elif [[ "$count" == 1 ]]; then
+            tunnel_id="$(jq -er '.result[0].id' <<<"$tunnels")"
+          else
+            echo 'More than one tunnel has the dedicated workspace name; refusing to guess.' >&2
+            exit 1
+          fi
+
+          configuration="$(jq -n '{config:{ingress:[{hostname:"workspace.rekov.co",service:"http://127.0.0.1:11000",originRequest:{}},{service:"http_status:404"}]}}')"
+          configured="$(curl -fsS --request PUT "${headers[@]}" --data "$configuration" \
+            "$api/accounts/$CF_ACCOUNT/cfd_tunnel/$tunnel_id/configurations")"
+          jq -e '.success == true' <<<"$configured" >/dev/null
+
+          token_response="$(curl -fsS --get "${headers[@]}" \
+            "$api/accounts/$CF_ACCOUNT/cfd_tunnel/$tunnel_id/token")"
+          jq -e '.success == true' <<<"$token_response" >/dev/null
+          tunnel_token="$(jq -er '.result | strings' <<<"$token_response")"
+          [[ -n "$tunnel_token" ]] || { echo 'Cloudflare returned an empty tunnel token.' >&2; exit 1; }
+          echo "::add-mask::$tunnel_token"
+          printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "$tunnel_token" > "$RUNNER_TEMP/workspace.env"
+          chmod 0600 "$RUNNER_TEMP/workspace.env"
+          echo "tunnel_id=$tunnel_id" >> "$GITHUB_OUTPUT"
+          echo 'Dedicated Cloudflare route configured for workspace.rekov.co.'
+
+      - name: Prepare existing Contabo SSH access
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key in Infisical}"
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - name: Stage only the isolated workspace files on Contabo
+        run: |
+          set -euo pipefail
+          mkdir -m 0700 "$RUNNER_TEMP/workspace-deploy"
+          cp contabo/workspace/docker-compose.yml scripts/deploy-nextcloud-contabo.sh "$RUNNER_TEMP/workspace-deploy/"
+          cp "$RUNNER_TEMP/workspace.env" "$RUNNER_TEMP/workspace-deploy/.env"
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+            'mkdir -p /tmp/rekov-workspace && chmod 0700 /tmp/rekov-workspace'
+          scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$RUNNER_TEMP/workspace-deploy/docker-compose.yml" \
+            "$RUNNER_TEMP/workspace-deploy/deploy-nextcloud-contabo.sh" \
+            "$RUNNER_TEMP/workspace-deploy/.env" \
+            "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP:/tmp/rekov-workspace/"
+
+      - name: Install Nextcloud AIO and Tunnel without touching mail
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+            'sudo install -o root -g root -m 0750 /tmp/rekov-workspace/deploy-nextcloud-contabo.sh /usr/local/sbin/deploy-nextcloud-contabo && sudo /usr/local/sbin/deploy-nextcloud-contabo'
+
+      - name: Publish only workspace.rekov.co to the new tunnel
+        env:
+          CF_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CF_ZONE: ${{ env.TF_VAR_cloudflare_zone_id }}
+          TUNNEL_ID: ${{ steps.tunnel.outputs.tunnel_id }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          records="$(curl -fsS --get --header "Authorization: Bearer $CF_TOKEN" \
+            --data-urlencode 'name=workspace.rekov.co' --data-urlencode 'per_page=100' \
+            "$api/zones/$CF_ZONE/dns_records")"
+          jq -e '.success == true' <<<"$records" >/dev/null
+          target="$TUNNEL_ID.cfargotunnel.com"
+          count="$(jq '.result | length' <<<"$records")"
+          if [[ "$count" == 0 ]]; then
+            body="$(jq -n --arg target "$target" '{type:"CNAME",name:"workspace.rekov.co",content:$target,ttl:1,proxied:true}')"
+            result="$(curl -fsS --request POST --header "Authorization: Bearer $CF_TOKEN" \
+              --header 'Content-Type: application/json' --data "$body" "$api/zones/$CF_ZONE/dns_records")"
+          elif [[ "$count" == 1 ]] && \
+               [[ "$(jq -r '.result[0].type' <<<"$records")" == CNAME ]] && \
+               [[ "$(jq -r '.result[0].content' <<<"$records")" == "$target" ]]; then
+            record_id="$(jq -er '.result[0].id' <<<"$records")"
+            result="$(curl -fsS --request PATCH --header "Authorization: Bearer $CF_TOKEN" \
+              --header 'Content-Type: application/json' \
+              --data '{"proxied":true,"ttl":1}' "$api/zones/$CF_ZONE/dns_records/$record_id")"
+          else
+            echo 'workspace.rekov.co has an unexpected DNS record; refusing to replace it.' >&2
+            exit 1
+          fi
+          jq -e --arg target "$target" '.success == true and .result.type == "CNAME" and .result.content == $target and .result.proxied == true' <<<"$result" >/dev/null
+          echo 'workspace.rekov.co now points to the dedicated Contabo tunnel.'
+
+      - name: Remove temporary credential files
+        if: always()
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/contabo_key" && -n "${CONTABO_PUBLIC_IP:-}" ]]; then
+            ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+              -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+              'sudo rm -rf /tmp/rekov-workspace' || true
+          fi
+          rm -rf "$RUNNER_TEMP/contabo_key" "$RUNNER_TEMP/workspace.env" "$RUNNER_TEMP/workspace-deploy"
