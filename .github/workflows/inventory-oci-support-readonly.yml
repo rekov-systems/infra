@@ -72,6 +72,10 @@ jobs:
           printf '\nDOCKER VOLUMES\n'; sudo docker volume ls --format '{{.Name}}'
           printf '\nDOCKER NETWORKS\n'; sudo docker network ls --format '{{.Name}}'
           printf '\nDOCKER RESOURCE USAGE\n'; sudo docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}}' 2>/dev/null || true
+          printf '\nCHATTERMATE CONTAINER MOUNTS\n'
+          for container in $(sudo docker ps -aq --filter name=chattermate); do
+            sudo docker inspect --format '{{.Name}} | {{json .Mounts}}' "$container"
+          done
           printf '\nLISTENING PORTS\n'; sudo ss -lntp
           printf '\nAPPLICATION DIRECTORIES\n'; sudo find /opt/rekov -maxdepth 3 -mindepth 1 -type d -printf '%p\n' 2>/dev/null | sort
           printf '\nCOMPOSE FILE NAMES\n'; sudo find /opt/rekov -maxdepth 4 -type f \( -name 'docker-compose.yml' -o -name 'compose.yml' -o -name 'compose.yaml' \) -printf '%p\n' 2>/dev/null | sort
