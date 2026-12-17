@@ -82,6 +82,36 @@ jobs:
               --file /opt/rekov/chattermate/docker-compose.yml config --format json | \
               jq -r '.services | to_entries[] | "\(.key) | image=\(.value.image // "built-locally") | ports=\((.value.ports // []) | map(((.published // "") | tostring) + ":" + (.target | tostring)) | join(",")) | volumes=\((.value.volumes // []) | map(.target) | join(","))"'
           fi
+          printf '\nCHATTERMATE PUBLIC ROUTE ONLY\n'
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path('/opt/rekov/chattermate/Caddyfile')
+          if path.exists():
+              text = path.read_text()
+              marker = 'support.rekov.co'
+              start = text.find(marker)
+              if start >= 0:
+                  opening = text.find('{', start)
+                  depth = 0
+                  end = None
+                  for i in range(opening, len(text)):
+                      if text[i] == '{': depth += 1
+                      elif text[i] == '}':
+                          depth -= 1
+                          if depth == 0:
+                              end = i + 1
+                              break
+                  if end is None:
+                      print('Could not parse support route safely')
+                  else:
+                      block = text[start:end]
+                      block = re.sub(r'(?i)(token|secret|password|api[_-]?key)(\s+|=)[^\s;}]+', r'\1\2[REDACTED]', block)
+                      print(block)
+              else:
+                  print('Support route not found')
+          PY
           printf '\nCHATTERMATE DATA SIZES (metadata only)\n'
           sudo du -sh /opt/rekov/chattermate/config \
             /var/lib/docker/volumes/chattermate_backend_data/_data \
