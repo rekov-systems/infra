@@ -424,7 +424,20 @@ echo 'Verify the public support URL through Cloudflare. The OCI mail service and
 for attempt in $(seq 1 24); do
   code="$(curl --silent --output /dev/null --write-out '%{http_code}' --location --max-time 15 "https://$domain/" || true)"
   if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then break; fi
-  if [[ "$attempt" == 24 ]]; then echo "Public ChatterMate URL returned HTTP $code." >&2; exit 1; fi
+  if [[ "$attempt" == 24 ]]; then
+    echo "Public ChatterMate URL returned HTTP $code." >&2
+    echo 'Public response headers and first-hop status:' >&2
+    curl --silent --show-error --output /dev/null --dump-header - --max-time 15 "https://$domain/" \
+      | sed -n -E '/^HTTP\//Ip; /^location:/Ip; /^server:/Ip; /^cf-ray:/Ip' >&2 || true
+    echo 'Private Contabo origin headers:' >&2
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      "curl --silent --show-error --output /dev/null --dump-header - --max-time 10 -H 'Host: $domain' http://127.0.0.1:18080/" \
+      | sed -n -E '/^HTTP\//Ip; /^location:/Ip; /^server:/Ip' >&2 || true
+    echo 'Contabo support proxy recent errors:' >&2
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      'sudo docker logs --tail 40 chattermate-support_proxy-1 2>&1 | tail -20' >&2 || true
+    exit 1
+  fi
   sleep 5
 done
 
