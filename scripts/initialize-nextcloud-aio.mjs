@@ -3,22 +3,17 @@ import { writeFileSync } from 'node:fs';
 
 const baseUrl = process.env.AIO_BASE_URL ?? 'https://127.0.0.1:18280';
 const credentialsPath = process.env.NEXTCLOUD_CREDENTIALS_OUTPUT;
+const aioPassphrase = process.env.AIO_PASSPHRASE;
 if (!credentialsPath) throw new Error('NEXTCLOUD_CREDENTIALS_OUTPUT is required');
+if (!aioPassphrase) throw new Error('AIO_PASSPHRASE is required');
 
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ ignoreHTTPSErrors: true });
-const setupPage = await context.newPage();
-setupPage.setDefaultTimeout(30_000);
 
 try {
-  await setupPage.goto(`${baseUrl}/setup`, { waitUntil: 'domcontentloaded' });
-  const aioPassphrase = (await setupPage.locator('#initial-password').innerText()).trim();
-  if (!aioPassphrase) throw new Error('AIO passphrase was not rendered');
-
-  const loginPagePromise = context.waitForEvent('page');
-  await setupPage.getByRole('link', { name: /Open Nextcloud AIO login/ }).click();
-  const page = await loginPagePromise;
-  await page.waitForLoadState('domcontentloaded');
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
   await page.locator('#master-password').fill(aioPassphrase);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.waitForURL('**/containers', { timeout: 30_000 });

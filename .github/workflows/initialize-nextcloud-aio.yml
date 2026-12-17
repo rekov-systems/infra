@@ -56,6 +56,13 @@ jobs:
             -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
 
+          aio_passphrase="$(ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+            'sudo docker exec nextcloud-aio-mastercontainer cat /mnt/docker-aio-config/data/configuration.json' \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["password"])')"
+          : "${aio_passphrase:?Could not read the existing Nextcloud AIO passphrase}"
+          echo "::add-mask::$aio_passphrase"
+
           browser_dir="$RUNNER_TEMP/aio-browser"
           mkdir -m 0700 "$browser_dir"
           cp scripts/initialize-nextcloud-aio.mjs "$browser_dir/initialize-nextcloud-aio.mjs"
@@ -64,6 +71,7 @@ jobs:
           npm install --no-audit --no-fund playwright
           npx playwright install chromium
           AIO_BASE_URL='https://127.0.0.1:18280' \
+            AIO_PASSPHRASE="$aio_passphrase" \
             NEXTCLOUD_CREDENTIALS_OUTPUT="$NEXTCLOUD_CREDENTIALS_OUTPUT" \
             node initialize-nextcloud-aio.mjs
 
