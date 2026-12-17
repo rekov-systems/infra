@@ -52,6 +52,13 @@ jobs:
           printf '\nDOCKER\n'
           if command -v docker >/dev/null; then
             docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}'
+            printf '\nCHATTERMATE STARTUP STATE\n'
+            for name in chattermate-db-1 chattermate-redis-1; do
+              if docker inspect "$name" >/dev/null 2>&1; then
+                docker inspect --format '{{.Name}} | status={{.State.Status}} | exit={{.State.ExitCode}} | restarts={{.RestartCount}} | error={{.State.Error}}' "$name"
+                docker logs --tail 35 "$name" 2>&1 | sed -E 's/((password|secret|token|api[_-]?key)[[:space:]"=:]+)[^[:space:],"]+/\1[REDACTED]/Ig'
+              fi
+            done
             printf '\nDOCKER IMAGES (names and sizes only)\n'; docker image ls --format '{{.Repository}}:{{.Tag}} | {{.Size}}'
             printf '\nDOCKER TRANSFER PROCESSES\n'; ps -eo pid,etime,comm | grep -E 'docker|ssh|gzip' | head -30 || true
             printf '\nVOLUMES\n'; docker volume ls --format '{{.Name}}'
