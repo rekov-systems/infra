@@ -2,6 +2,9 @@ name: Permanently remove ITFlow and its data (no backup)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - codex/finish-platform-transition
 
 permissions:
   contents: read
@@ -13,6 +16,7 @@ concurrency:
 
 jobs:
   retire:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[retire-itflow]') }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 20
@@ -51,6 +55,26 @@ jobs:
             -backend-config="use_path_style=true"
           echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
 
+      - name: Verify the exact ITFlow DNS record before retirement
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=management.rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
+            > "$RUNNER_TEMP/itflow-dns.json"
+          jq -e --arg ip "$OCI_POS_IP" '
+            .success == true and (.result|length) == 1 and
+            .result[0].type == "A" and .result[0].content == $ip
+          ' "$RUNNER_TEMP/itflow-dns.json" >/dev/null
+          echo "ITFLOW_DNS_RECORD_ID=$(jq -er '.result[0].id' "$RUNNER_TEMP/itflow-dns.json")" >> "$GITHUB_ENV"
+
       - name: Prepare OCI SSH access
         env:
           OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
@@ -71,3 +95,23 @@ jobs:
             -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" \
             'sudo install -o root -g root -m 0750 /tmp/retire-itflow-oci.sh /usr/local/sbin/retire-itflow-oci && sudo /usr/local/sbin/retire-itflow-oci'
           rm -f "$RUNNER_TEMP/oci_key"
+
+      - name: Delete the retired ITFlow DNS record
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
+        run: |
+          set -euo pipefail
+          : "${ITFLOW_DNS_RECORD_ID:?ITFlow DNS record was not verified}"
+          curl --fail --silent --show-error --request DELETE \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$ITFLOW_DNS_RECORD_ID" \
+            > "$RUNNER_TEMP/itflow-dns-delete.json"
+          jq -e '.success == true' "$RUNNER_TEMP/itflow-dns-delete.json" >/dev/null
+          curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --data-urlencode 'name=management.rekov.co' \
+            --data-urlencode 'per_page=100' \
+            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
+            > "$RUNNER_TEMP/itflow-dns-verify.json"
+          jq -e '.success == true and (.result|length) == 0' "$RUNNER_TEMP/itflow-dns-verify.json" >/dev/null

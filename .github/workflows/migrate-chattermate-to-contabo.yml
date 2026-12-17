@@ -2,9 +2,6 @@ name: Move ChatterMate from OCI to Contabo
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - codex/finish-platform-transition
 
 permissions:
   contents: read
