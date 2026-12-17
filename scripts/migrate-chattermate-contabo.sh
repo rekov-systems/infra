@@ -18,6 +18,7 @@ readonly project="chattermate"
 readonly source_user="ubuntu"
 readonly target_user="$CONTABO_SSH_USER"
 source_stopped=0
+target_started=0
 config_changed=0
 dns_changed=0
 rollback_done=0
@@ -60,6 +61,11 @@ rollback() {
       --header 'Content-Type: application/json' \
       --data "$(jq -c '{config:.result.config}' "$work/original-tunnel-config.json")" \
       "$api/accounts/$TF_VAR_cloudflare_account_id/cfd_tunnel/$TUNNEL_ID/configurations" >/dev/null || true
+  fi
+  if (( target_started == 1 )); then
+    remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+      "sudo docker compose --project-name $project --file /opt/rekov/chattermate/docker-compose.json stop backend frontend knowledge_processor ticket_investigator db redis support_proxy || true" \
+      >/dev/null 2>&1 || true
   fi
   if (( source_stopped == 1 )); then
     remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
@@ -106,6 +112,7 @@ containers="$(docker ps -a --filter name='chattermate-' --format '{{.Names}}')"
 while IFS= read -r container; do
   [[ -z "$container" || "$container" == chattermate-db-1 || "$container" == chattermate-redis-1 ]]
 done <<<"$containers"
+docker stop chattermate-db-1 chattermate-redis-1 >/dev/null 2>&1 || true
 ! docker ps --filter name='chattermate-' --format '{{.Names}}' | grep -q .
 [[ "$(uname -m)" == x86_64 || "$(uname -m)" == amd64 ]]
 docker inspect --format '{{.State.Running}}' rekov-workspace-tunnel | grep -Fx true >/dev/null
@@ -312,6 +319,7 @@ for pair in "$backend_volume:$backend_volume" "$redis_volume:$redis_volume"; do
 done
 
 echo 'Start the isolated target database and Redis, then stream the live ChatterMate database directly into the target.'
+target_started=1
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.json up -d --force-recreate db redis'
 for attempt in $(seq 1 36); do
@@ -327,10 +335,13 @@ database_name="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
 database_user="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo docker exec chattermate-db-1 sh -lc 'printf %s \"\${POSTGRES_USER:-postgres}\"'")"
 [[ "$database_name" =~ ^[A-Za-z0-9_]+$ && "$database_user" =~ ^[A-Za-z0-9_]+$ ]]
+echo 'Recreate only the unpublished target database empty before restoring the authoritative OCI dump.'
+remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
+  "sudo docker exec chattermate-db-1 dropdb --if-exists --force -U '$database_user' '$database_name' && sudo docker exec chattermate-db-1 createdb -U '$database_user' --owner='$database_user' '$database_name'"
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo docker exec chattermate-db-1 pg_dump -Fc -U '$database_user' '$database_name'" \
   | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
-    "sudo docker exec -i chattermate-db-1 pg_restore --no-owner --no-acl --exit-on-error -U '$database_user' -d '$database_name'"
+    "sudo docker exec -i chattermate-db-1 pg_restore --clean --if-exists --no-owner --no-acl --exit-on-error -U '$database_user' -d '$database_name'"
 
 echo 'Start ChatterMate on Contabo and verify its private origin before changing public routing.'
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
