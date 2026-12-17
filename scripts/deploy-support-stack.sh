@@ -84,7 +84,6 @@ else
 fi
 
 # Keep the existing Caddy Cloudflare DNS provider for the ChatterMate domain.
-# Remove a legacy FreeITSM route if this is a redeployment after ITFlow cutover.
 install -d -m 0755 "$root/chattermate/caddy-cloudflare"
 install -m 0644 /tmp/rekov-support-deploy/caddy-cloudflare.Dockerfile \
   "$root/chattermate/caddy-cloudflare/Dockerfile"
@@ -96,24 +95,6 @@ from pathlib import Path
 import sys
 path = Path(sys.argv[1])
 content = path.read_text()
-marker = "# Rekov FreeITSM at itsm.rekov.co"
-if marker in content:
-    start = content.index(marker)
-    opening = content.index("{", start)
-    depth = 0
-    end = None
-    for i in range(opening, len(content)):
-        if content[i] == "{": depth += 1
-        elif content[i] == "}":
-            depth -= 1
-            if depth == 0:
-                end = i + 1
-                break
-    if end is None:
-        raise SystemExit("Malformed legacy FreeITSM route; refusing unsafe Caddy edit")
-    while end < len(content) and content[end] == "\n": end += 1
-    content = content[:start] + content[end:]
-path.write_text(content)
 compose_path = path.parent / "docker-compose.yml"
 compose = compose_path.read_text()
 stock = "  caddy:\n    image: caddy:2-alpine\n"

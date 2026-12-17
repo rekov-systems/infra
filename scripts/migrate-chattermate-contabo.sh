@@ -22,6 +22,13 @@ config_changed=0
 dns_changed=0
 rollback_done=0
 
+report_failure() {
+  local status=$?
+  printf 'Migration failed at shell line %s (exit %s); rollback will run if needed.\n' \
+    "${BASH_LINENO[0]:-unknown}" "$status" >&2
+}
+trap report_failure ERR
+
 cleanup() {
   rm -rf "$work"
 }
@@ -140,6 +147,8 @@ backend_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docke
 frontend_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-frontend-1")"
 database_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-db-1")"
 redis_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker inspect --format '{{.Config.Image}}' chattermate-redis-1")"
+printf 'Source images: backend=%s frontend=%s database=%s redis=%s\n' \
+  "$backend_image" "$frontend_image" "$database_image" "$redis_image"
 [[ -n "$backend_image" && -n "$frontend_image" && -n "$database_image" && -n "$redis_image" ]]
 [[ "$backend_image" == rekov/chattermate-backend:1.0.35-stalwart-mta ]]
 [[ "$frontend_image" == rekov/chattermate-frontend:1.0.35-stalwart-mta ]]
@@ -147,6 +156,7 @@ redis_image="$(remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo docker 
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo bash -lc 'cd /opt/rekov/chattermate && docker compose --project-name chattermate --file docker-compose.yml config --format json'" \
   > "$work/source-compose.json"
+printf 'Resolved ChatterMate compose services: %s\n' "$(jq -r '.services | keys | join(", ")' "$work/source-compose.json")"
 jq -e '.services.backend and .services.frontend and .services.db and .services.redis' "$work/source-compose.json" >/dev/null
 BACKEND_IMAGE="$backend_image" FRONTEND_IMAGE="$frontend_image" DATABASE_IMAGE="$database_image" REDIS_IMAGE="$redis_image" \
 python3 - "$work/source-compose.json" "$work/target-compose.json" <<'PY'
@@ -174,21 +184,45 @@ for name, service in services.items():
     environment = service.get("environment")
     if isinstance(environment, dict):
         for key in list(environment):
-            if any(marker in key.upper() for marker in ("ITFLOW", "JCFLOW", "CRM_SYNC", "CREEM")):
+            if any(marker in key.upper() for marker in (
+                "ITFLOW", "JCFLOW", "CRM_SYNC", "REKOV_OPS", "CREEM"
+            )):
                 environment.pop(key, None)
     if "depends_on" in service:
         if isinstance(service["depends_on"], dict):
-            service["depends_on"].pop("caddy", None)
+            for retired in ("caddy", "crm_sync"):
+                service["depends_on"].pop(retired, None)
         else:
-            service["depends_on"] = [item for item in service["depends_on"] if item != "caddy"]
+            service["depends_on"] = [item for item in service["depends_on"]
+                                      if item not in ("caddy", "crm_sync")]
         if not service["depends_on"]:
             service.pop("depends_on")
+    kept_mounts = []
     for mount in service.get("volumes", []):
         if mount.get("type") == "bind":
             path = mount.get("source", "")
-            allowed = ("/opt/rekov/chattermate/", "/opt/rekov/mcp-compat")
+            allowed = ("/opt/rekov/chattermate/",)
             if not path.startswith(allowed):
                 raise SystemExit(f"Refusing unreviewed bind mount: {path}")
+        kept_mounts.append(mount)
+    if "volumes" in service:
+        service["volumes"] = kept_mounts
+for name in ("backend", "ticket_investigator"):
+    service = services.get(name)
+    if service is None:
+        continue
+    environment = service.setdefault("environment", {})
+    if isinstance(environment, dict):
+        environment["PYTHONPATH"] = "/opt/rekov/mcp-compat"
+    volumes = service.setdefault("volumes", [])
+    if not any(isinstance(mount, dict) and
+               mount.get("source") == "/opt/rekov/chattermate/mcp-compat" for mount in volumes):
+        volumes.append({
+            "type": "bind",
+            "source": "/opt/rekov/chattermate/mcp-compat",
+            "target": "/opt/rekov/mcp-compat",
+            "read_only": True,
+        })
 services["support_proxy"] = {
     "image": "caddy:2-alpine",
     "restart": "unless-stopped",
@@ -244,7 +278,7 @@ echo 'Transfer ChatterMate bind-mounted configuration files while the source rem
 mapfile -t bind_sources < <(jq -r '[.services[]?.volumes[]? | select(.type=="bind" and .source != "/opt/rekov/chattermate/Caddyfile.support") | .source] | unique[]' "$work/target-compose.json")
 for path in "${bind_sources[@]}"; do
   [[ "$path" =~ ^/opt/rekov/[A-Za-z0-9_./-]+$ ]]
-  [[ "$path" == /opt/rekov/chattermate/* || "$path" == /opt/rekov/mcp-compat ]]
+  [[ "$path" == /opt/rekov/chattermate/* ]]
   remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo test -e '$path'"
   remote "$OCI_POS_IP" "$work/oci_key" "$source_user" "sudo tar -C / -czf - '${path#/}'" \
     | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo tar -C / -xzf -'

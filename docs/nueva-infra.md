@@ -1,20 +1,29 @@
-# Infraestructura de Rekov: transición a Nextcloud
+# Rekov: transición a Nextcloud y Contabo
 
-## Arquitectura objetivo
+## Estado y destinos
 
-| Servicio | Servidor | Estado en el repositorio |
+| Servicio | Destino | Estado verificado |
 |---|---|---|
-| Nextcloud Hub (`workspace.rekov.co`) | Contabo | Pendiente de configurar y desplegar |
-| ChatterMate (`support.rekov.co`) | Contabo | Despliegue actual aún requiere migración desde OCI |
-| Correo (`mail.rekov.co`) | OCI | Se conserva; esta transición no cambia su configuración ni sus datos |
-| ITFlow / Rekov Ops y su MCP | Ninguno | Retirados del árbol de trabajo y de los workflows de despliegue |
+| Nextcloud Hub AIO (`workspace.rekov.co`) | Contabo | Activo; contenedores de aplicación sanos y HTTP 200 |
+| ChatterMate (`support.rekov.co`) | Contabo | Pendiente de migrar; la compilación x86_64 funcionó, el preflight abortó antes del corte |
+| Correo Stalwart (`mail.rekov.co`) | OCI | Se conserva en OCI; no se cambia su configuración ni sus datos |
+| ITFlow y su MCP dedicado | Ninguno | Código retirado del repositorio; eliminación remota y limpieza de copias antiguas pendientes |
 
-Esta descripción expresa el destino solicitado, no certifica el estado remoto. La retirada local de ITFlow no elimina por sí sola sus contenedores, volúmenes o datos en los servidores. La instalación de Nextcloud y el traslado de ChatterMate tampoco se han desplegado todavía.
+La última migración de ChatterMate no cambió DNS ni detuvo el origen. OCI sigue sirviendo `support.rekov.co`; Contabo mantiene Nextcloud y sus volúmenes. Antes del siguiente corte se debe identificar y corregir la condición exacta del preflight.
 
-## Límites de esta transición
+## Nextcloud
 
-- No instalar, modificar, reiniciar ni borrar el servicio de correo en OCI.
-- No volver a desplegar ITFlow ni su MCP.
-- Antes de publicar `workspace.rekov.co`, validar el proxy y los puertos disponibles en Contabo sin afectar los servicios existentes.
-- Nextcloud debe usar almacenamiento persistente propio y un hostname dedicado detrás del proxy existente.
-- ChatterMate debe conservar sus datos y canales; su migración debe cambiar el destino de aplicación sin cambiar el servicio de correo.
+El AIO de Contabo responde en `workspace.rekov.co`. Están habilitados Assistant, Calendar, Collectives, Context Chat, Deck, Forms, Tables, Approval, Group folders, Workflow, Office y EuroOffice. Context Agent y el proveedor de IA aún no están configurados; por eso todavía no se puede afirmar que Nextcloud ejecute acciones solicitadas en lenguaje natural.
+
+## Retirada de ITFlow
+
+- No respaldar ni migrar datos de ITFlow.
+- Borrar su proyecto, bases de datos, archivos, volúmenes, servicio MCP dedicado y ruta `management.rekov.co` en OCI.
+- No borrar ChatterMate, Nextcloud, FreeITSM independiente ni Stalwart como parte de esa limpieza.
+- Revisar los snapshots cifrados existentes y retirar de ellos únicamente los componentes de ITFlow, preservando los datos de correo y de los demás servicios.
+
+## Límites operativos
+
+- No reiniciar, reconfigurar ni cambiar DNS/MX de Stalwart en OCI.
+- ChatterMate debe terminar en Contabo; no se considera cumplido solo porque siga respondiendo desde OCI.
+- El despliegue de Contabo debe preservar el túnel Cloudflare y todos los servicios ajenos a ChatterMate.

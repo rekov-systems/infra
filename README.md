@@ -1,52 +1,23 @@
-# Infraestructura Rekov
+# Rekov infrastructure
 
-## Arquitectura objetivo
+## Target services
 
-- `rekov.co`: sitio corporativo estático servido por Cloudflare Workers Static Assets.
-- `support.rekov.co`: atención, preventa y soporte con ChatterMate.
-- `itsm.rekov.co`: gestión de proyectos, tareas e incidencias con FreeITSM y su
-  inicio de sesión independiente.
-- La VM OCI **existente** de **2 vCPU y 12 GB RAM** será el único servidor para ChatterMate, FreeITSM, su
-  integración MCP, proxy HTTPS y las bases de datos que exijan sus despliegues.
-- Cloudflare DNS, Workers y Email Service para el sitio, DNS y correo transaccional.
-- No se crea ninguna VM adicional. RMS se retira de OCI y la instancia OCI se
-  reutiliza solo para esta plataforma. Contabo se conserva como instancia y se
-  limpia de las aplicaciones anteriores, sin reinstalar ni eliminar la VPS.
+- `support.rekov.co` — ChatterMate on the existing Contabo VPS.
+- `workspace.rekov.co` — Nextcloud Hub AIO on the existing Contabo VPS.
+- `mail.rekov.co` — Stalwart on OCI. Its mail containers, mailbox data, SMTP/IMAP ports, DNS and configuration are outside this transition.
+- ITFlow and its dedicated MCP integration are being permanently removed. No ITFlow data is to be backed up or moved.
 
-Se usará la OCI de 2 vCPU/12 GB ya disponible, no una VM nueva ni la alternativa
-de 1 vCPU/6 GB. No ejecutar Ollama local en esa máquina; usar un proveedor de
-modelos o un servicio administrado. Antes de limpiarla se inventariará lo que
-queda y se guardará un respaldo recuperable de lo que se retire.
+## Current verified state — 17 December 2026
 
-## Estado
+- Nextcloud AIO is running on Contabo; its application containers report healthy and `workspace.rekov.co` returns HTTP 200. Assistant, Calendar, Collectives, Deck, Forms, Tables, Approval, Group folders, Workflow, Office and Context Chat are enabled.
+- ChatterMate is still serving from OCI. The last Contabo migration built x86_64 images successfully but stopped during preflight; public support DNS was not changed and the source stayed online. The next attempt must report and fix that preflight failure before cutover.
+- Stalwart on OCI was observed healthy. No mail service configuration or mailbox data was changed during the failed attempt.
+- ITFlow source code is removed from this repository. Its OCI deployment, volumes, dedicated MCP service and historical backup copies still require removal.
+- Nextcloud Context Agent and an AI provider are not configured. Do not present AI actions as ready until configured and checked.
 
-- OCI (`rekov-control`) es el único servidor de aplicaciones. ChatterMate y
-  FreeITSM están desplegados allí; RMS y sus servicios anteriores se retiraron.
-- `support.rekov.co` llega por HTTPS a ChatterMate e `itsm.rekov.co` a FreeITSM
-  mediante Caddy. FreeITSM conserva un puerto solo en loopback para túneles SSH;
-  la base de datos sigue en la red Docker privada.
-- Correo propio con Stalwart + Bulwark Lite integrado en Contabo: preparado,
-  todavía no desplegado. Ver [docs/stalwart-contabo.md](docs/stalwart-contabo.md).
-- El servidor MCP está preparado en el repositorio, pero sigue desactivado. Hace
-  falta crear una API key de FreeITSM limitada a la empresa y permisos necesarios,
-  configurar la clave como secreto y probar autorización antes de habilitarlo.
-- El sitio se sirve como Worker de Cloudflare en `rekov.co` y `www.rekov.co`;
-  ambos responden HTTP 200. Se asociaron las rutas y se crearon registros web
-  proxied, conservando los MX/TXT existentes.
-- El código completo del sitio corporativo está versionado en `rekov-site/`.
-  El workflow `Publish Rekov site to Cloudflare Workers` construye y publica
-  desde esa copia del repositorio; no depende de clonar un repositorio externo.
-- No se han conectado todavía los canales de WhatsApp, correo, redes sociales,
-  proveedor de IA ni automatizaciones comerciales. Cada uno requiere credenciales
-  y configuración de la cuenta respectiva.
+## Operating constraints
 
-El despliegue y sus decisiones operativas están descritos en
-[docs/nueva-infra.md](docs/nueva-infra.md).
-
-El correo propio se monta en la VPS Contabo existente con **un contenedor
-Stalwart** y **Bulwark Lite servido por Stalwart**. El workflow no cambia DNS ni
-MX automáticamente. Consulta [docs/stalwart-contabo.md](docs/stalwart-contabo.md)
-para el primer inicio y la preparación de la migración.
-
-Consulta [docs/nueva-infra.md](docs/nueva-infra.md) para componentes, secuencia y
-condiciones de lanzamiento.
+- Never stop or reconfigure the OCI mail service as part of the application migration.
+- Keep Nextcloud and ChatterMate on Contabo; do not leave ChatterMate on OCI as the final state.
+- Do not create an ITFlow backup or copy its data to another host.
+- Use the existing Contabo VPS and its Cloudflare Tunnel; preserve unrelated routes and services.
