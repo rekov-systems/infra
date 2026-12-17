@@ -6,7 +6,6 @@ set -Eeuo pipefail
 : "${CONTABO_SSH_USER:?Missing CONTABO_SSH_USER}"
 : "${OCI_NEXT_SSH_PRIVATE_KEY:?Missing OCI SSH key}"
 : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key}"
-: "${CHATTERMATE_IMAGE_ARCHIVE:?Missing native x86_64 ChatterMate image archive}"
 : "${TF_VAR_cloudflare_api_token:?Missing Cloudflare API token}"
 : "${TF_VAR_cloudflare_account_id:?Missing Cloudflare account ID}"
 : "${TF_VAR_cloudflare_zone_id:?Missing Cloudflare zone ID}"
@@ -108,6 +107,15 @@ disk="$(df -PB1 /opt | awk 'NR == 2 {print $4}')"
 (( available > 3 * 1024 * 1024 * 1024 ))
 (( disk > 12 * 1024 * 1024 * 1024 ))
 ! ss -lntH | awk '{print $4}' | grep -Eq '(^|:)18080$'
+for stale in chattermate-backend-1 chattermate-frontend-1 chattermate-knowledge_processor-1 chattermate-ticket_investigator-1 chattermate-support_proxy-1; do
+  if docker inspect "$stale" >/dev/null 2>&1; then
+    if [[ "$(docker inspect --format '{{.State.Running}}' "$stale")" == true ]]; then
+      echo "Refusing to replace active target container $stale." >&2
+      exit 1
+    fi
+    docker rm "$stale" >/dev/null
+  fi
+done
 containers="$(docker ps -a --filter name='chattermate-' --format '{{.Names}}')"
 while IFS= read -r container; do
   [[ -z "$container" || "$container" == chattermate-db-1 || "$container" == chattermate-redis-1 ]]
@@ -283,15 +291,23 @@ scp -q -i "$work/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-n
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'sudo install -o root -g root -m 0644 /tmp/Caddyfile.support /opt/rekov/chattermate/Caddyfile.support && sudo rm -f /tmp/Caddyfile.support'
 
-gzip -t "$CHATTERMATE_IMAGE_ARCHIVE"
-echo 'Transfer the verified native x86_64 ChatterMate images to Contabo.'
-cat "$CHATTERMATE_IMAGE_ARCHIVE" \
-  | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+if [[ -n "${CHATTERMATE_IMAGE_ARCHIVE:-}" ]]; then
+  gzip -t "$CHATTERMATE_IMAGE_ARCHIVE"
+  echo 'Transfer the verified native x86_64 ChatterMate images to Contabo.'
+  cat "$CHATTERMATE_IMAGE_ARCHIVE" \
+    | remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'sudo sh -c "gzip -dc | docker image load"'
+else
+  echo 'Reuse the exact image set already loaded on Contabo by the previous verified build.'
+fi
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
   'bash -s' <<'TARGET_IMAGE_CHECK'
 set -Eeuo pipefail
 for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta chattermate-db:latest redis:7-alpine; do
   test "$(sudo docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+done
+revision=0b0153463d6a3206a7fb88fd7c21ab6d33bd2fe9
+for image in rekov/chattermate-backend:1.0.35-stalwart-mta rekov/chattermate-frontend:1.0.35-stalwart-mta; do
+  test "$(sudo docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$revision"
 done
 TARGET_IMAGE_CHECK
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
