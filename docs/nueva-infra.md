@@ -1,26 +1,20 @@
-# Infraestructura actual de Rekov Ops
+# Infraestructura de Rekov: transición a Nextcloud
 
-Revisado el 16 de diciembre de 2026. Este documento describe la configuración de código e infraestructura del repositorio; no prueba que los servicios estén sanos ni que una versión local esté desplegada.
+## Arquitectura objetivo
 
-| Componente | Responsabilidad | Ubicación/entrada |
+| Servicio | Servidor | Estado en el repositorio |
 |---|---|---|
-| ChatterMate | Atención, preventa y soporte | `support.rekov.co` |
-| ITFlow / Rekov Ops | CRM, cotizaciones, contratos, proyectos, soporte, cobros y pagos administrativos | `management.rekov.co` |
-| MariaDB | Persistencia de ITFlow | Volumen persistente de Compose |
-| ITFlow MCP | Consultas y acciones permitidas desde ChatterMate | Solo red Docker privada compartida |
-| Caddy | TLS y reverse proxy ya existente | Contenedor de ChatterMate |
-| Proveedor fiscal externo | Emisión y contabilidad fuera de Rekov Ops | Sin integración; cualquier referencia se registra manualmente |
+| Nextcloud Hub (`workspace.rekov.co`) | Contabo | Pendiente de configurar y desplegar |
+| ChatterMate (`support.rekov.co`) | Contabo | Despliegue actual aún requiere migración desde OCI |
+| Correo (`mail.rekov.co`) | OCI | Se conserva; esta transición no cambia su configuración ni sus datos |
+| ITFlow / Rekov Ops y su MCP | Ninguno | Retirados del árbol de trabajo y de los workflows de despliegue |
 
-Rekov Ops no se conecta con proveedores fiscales ni con servicios de la DIAN. No crea, transmite, consulta ni valida documentos tributarios. ITFlow conserva cotizaciones, contratos, solicitudes y documentos administrativos internos; el equipo puede registrar manualmente la referencia y archivos de documentos fiscales emitidos externamente. Un archivo adjunto o estado digitado no acredita que un documento haya sido aceptado por una autoridad.
+Esta descripción expresa el destino solicitado, no certifica el estado remoto. La retirada local de ITFlow no elimina por sí sola sus contenedores, volúmenes o datos en los servidores. La instalación de Nextcloud y el traslado de ChatterMate tampoco se han desplegado todavía.
 
-ChatterMate es el canal conversacional. La integración MCP obtiene acceso a datos de cliente solo después de verificar el correo contra un contacto registrado; el servidor deriva los registros permitidos y no confía en identificadores proporcionados por el modelo. Las acciones fiscales no están expuestas al chat.
+## Límites de esta transición
 
-## Despliegue y límites
-
-- El workflow `Deploy Rekov Ops` es de producción y apunta a OCI; comparte la red privada y Caddy existentes.
-- Antes de reemplazar la aplicación, genera un respaldo cifrado y verifica que quedó en R2. El despliegue actual no recrea datos de negocio desde cero.
-- **No hay un entorno de staging de ITFlow definido en este repositorio.** Por tanto, una migración comercial/administrativa no debe probarse en producción como sustituto de staging.
-- La rutina de despliegue conserva volúmenes de base de datos y archivos, pero el proceso de restauración de backup todavía necesita una prueba aislada documentada.
-- Cambios de infraestructura, rutas de Caddy, contenedores compartidos y datos persistentes requieren validar el impacto sobre ChatterMate y los demás servicios de la VPS.
-
-El estado local de esta revisión no se ha desplegado. Para datos y estado de la aplicación, consulta [README de Rekov Ops](../apps/rekov-ops/README.md), [auditoría funcional](../apps/rekov-ops/docs/AUDITORIA-FUNCIONAL.md) y [estado Colombia](../apps/rekov-ops/docs/COLOMBIA-READY.md).
+- No instalar, modificar, reiniciar ni borrar el servicio de correo en OCI.
+- No volver a desplegar ITFlow ni su MCP.
+- Antes de publicar `workspace.rekov.co`, validar el proxy y los puertos disponibles en Contabo sin afectar los servicios existentes.
+- Nextcloud debe usar almacenamiento persistente propio y un hostname dedicado detrás del proxy existente.
+- ChatterMate debe conservar sus datos y canales; su migración debe cambiar el destino de aplicación sin cambiar el servicio de correo.

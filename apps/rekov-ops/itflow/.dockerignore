@@ -1,7 +1,0 @@
-.git
-.env
-.env.*
-config.php
-uploads/
-logs/
-*.log
