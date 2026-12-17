@@ -68,13 +68,13 @@ jobs:
           printf 'HOST '; hostname
           printf '\nRESOURCES\n'; free -h; df -h / /opt 2>/dev/null || df -h /
           printf '\nDOCKER CONTAINERS\n'
-          docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}'
-          printf '\nDOCKER VOLUMES\n'; docker volume ls --format '{{.Name}}'
-          printf '\nDOCKER NETWORKS\n'; docker network ls --format '{{.Name}}'
-          printf '\nDOCKER RESOURCE USAGE\n'; docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}}' 2>/dev/null || true
+          sudo docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}'
+          printf '\nDOCKER VOLUMES\n'; sudo docker volume ls --format '{{.Name}}'
+          printf '\nDOCKER NETWORKS\n'; sudo docker network ls --format '{{.Name}}'
+          printf '\nDOCKER RESOURCE USAGE\n'; sudo docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}}' 2>/dev/null || true
           printf '\nLISTENING PORTS\n'; sudo ss -lntp
           printf '\nAPPLICATION DIRECTORIES\n'; sudo find /opt/rekov -maxdepth 3 -mindepth 1 -type d -printf '%p\n' 2>/dev/null | sort
           printf '\nCOMPOSE FILE NAMES\n'; sudo find /opt/rekov -maxdepth 4 -type f \( -name 'docker-compose.yml' -o -name 'compose.yml' -o -name 'compose.yaml' \) -printf '%p\n' 2>/dev/null | sort
-          printf '\nMAIL CONTAINERS (identity only)\n'; docker ps --filter 'name=stalwart' --format '{{.Names}} | {{.Image}} | {{.Status}}'
+          printf '\nMAIL CONTAINERS (identity only)\n'; sudo docker ps --filter 'name=stalwart' --format '{{.Names}} | {{.Image}} | {{.Status}}'
           REMOTE
           rm -f "$RUNNER_TEMP/oci_key"
