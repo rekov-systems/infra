@@ -230,13 +230,31 @@ for name in ("backend", "ticket_investigator"):
             "target": "/opt/rekov/mcp-compat",
             "read_only": True,
         })
+def network_names(service):
+    configured = service.get("networks", {})
+    if isinstance(configured, dict):
+        return set(configured)
+    if isinstance(configured, list):
+        return set(configured)
+    return {"default"}
+
+shared_app_networks = (network_names(services["frontend"])
+                       & network_names(services["backend"]))
+if not shared_app_networks:
+    raise SystemExit("Frontend and backend do not share a Docker network; refusing to generate proxy config")
 services["support_proxy"] = {
     "image": "caddy:2-alpine",
     "restart": "unless-stopped",
     "depends_on": ["backend", "frontend"],
+    "networks": {network: {} for network in sorted(shared_app_networks)},
     "ports": [{"target": 80, "published": "18080", "host_ip": "127.0.0.1", "protocol": "tcp"}],
     "volumes": [{"type": "bind", "source": "/opt/rekov/chattermate/Caddyfile.support", "target": "/etc/caddy/Caddyfile", "read_only": True}],
 }
+proxy_networks = network_names(services["support_proxy"])
+if not proxy_networks.intersection(network_names(services["frontend"])):
+    raise SystemExit("Generated support proxy cannot reach the frontend network")
+if not proxy_networks.intersection(network_names(services["backend"])):
+    raise SystemExit("Generated support proxy cannot reach the backend network")
 source["name"] = "chattermate"
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(source, f, separators=(",", ":"))
