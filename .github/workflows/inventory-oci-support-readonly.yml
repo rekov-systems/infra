@@ -80,6 +80,7 @@ jobs:
           done
           printf '\nCHATTERMATE COMPOSE SHAPE (images, ports, volumes only)\n'
           if sudo test -f /opt/rekov/chattermate/docker-compose.yml; then
+            sudo docker compose --project-name chattermate --file /opt/rekov/chattermate/docker-compose.yml config --services
             sudo docker compose --project-name chattermate \
               --file /opt/rekov/chattermate/docker-compose.yml config --format json | \
               jq -r '.services | to_entries[] | "\(.key) | image=\(.value.image // "built-locally") | ports=\((.value.ports // []) | map(((.published // "") | tostring) + ":" + (.target | tostring)) | join(",")) | volumes=\((.value.volumes // []) | map(.target) | join(","))"'
