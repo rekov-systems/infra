@@ -70,10 +70,15 @@ jobs:
             "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records" \
             > "$RUNNER_TEMP/itflow-dns.json"
           jq -e --arg ip "$OCI_POS_IP" '
-            .success == true and (.result|length) == 1 and
-            .result[0].type == "A" and .result[0].content == $ip
-          ' "$RUNNER_TEMP/itflow-dns.json" >/dev/null
-          echo "ITFLOW_DNS_RECORD_ID=$(jq -er '.result[0].id' "$RUNNER_TEMP/itflow-dns.json")" >> "$GITHUB_ENV"
+            .success == true and (.result|length) > 0 and (.result|length) < 100 and
+            any(.result[]; .type == "A" and .content == $ip) and
+            all(.result[]; .name == "management.rekov.co" and (.type == "A" or .type == "AAAA" or .type == "CNAME" or .type == "TXT"))
+          ' "$RUNNER_TEMP/itflow-dns.json" >/dev/null || {
+            echo 'DNS preflight refused: no exact management record set pointing to the expected OCI IP.' >&2
+            jq -c '{success, errors, result:(.result // [] | map({type,name,content,id}))}' "$RUNNER_TEMP/itflow-dns.json" >&2
+            exit 1
+          }
+          jq -r '.result[].id' "$RUNNER_TEMP/itflow-dns.json" > "$RUNNER_TEMP/itflow-dns-record-ids"
 
       - name: Prepare OCI SSH access
         env:
@@ -102,12 +107,17 @@ jobs:
           CLOUDFLARE_ZONE_ID: ${{ env.TF_VAR_cloudflare_zone_id }}
         run: |
           set -euo pipefail
-          : "${ITFLOW_DNS_RECORD_ID:?ITFlow DNS record was not verified}"
-          curl --fail --silent --show-error --request DELETE \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$ITFLOW_DNS_RECORD_ID" \
-            > "$RUNNER_TEMP/itflow-dns-delete.json"
-          jq -e '.success == true' "$RUNNER_TEMP/itflow-dns-delete.json" >/dev/null
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          : "${CLOUDFLARE_ZONE_ID:?Missing Cloudflare zone ID}"
+          test -s "$RUNNER_TEMP/itflow-dns-record-ids"
+          while IFS= read -r record_id; do
+            [[ "$record_id" =~ ^[a-f0-9]{32}$ ]] || { echo 'Invalid DNS record ID.' >&2; exit 1; }
+            curl --fail --silent --show-error --request DELETE \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records/$record_id" \
+              > "$RUNNER_TEMP/itflow-dns-delete.json"
+            jq -e '.success == true' "$RUNNER_TEMP/itflow-dns-delete.json" >/dev/null
+          done < "$RUNNER_TEMP/itflow-dns-record-ids"
           curl --fail --silent --show-error --get \
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             --data-urlencode 'name=management.rekov.co' \
