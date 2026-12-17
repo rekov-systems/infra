@@ -1,0 +1,51 @@
+name: Inspect Cloudflare routes and Tunnel access (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Cloudflare access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Inspect app DNS and account Tunnel permission without changing anything
+        env:
+          CF_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CF_ZONE: ${{ env.TF_VAR_cloudflare_zone_id }}
+          CF_ACCOUNT: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: |
+          set -euo pipefail
+          : "${CF_TOKEN:?Missing Cloudflare API token}"
+          : "${CF_ZONE:?Missing Cloudflare zone ID}"
+          : "${CF_ACCOUNT:?Missing Cloudflare account ID}"
+          for host in management.rekov.co workspace.rekov.co support.rekov.co mail.rekov.co; do
+            response="$(curl -fsS --get \
+              --header "Authorization: Bearer $CF_TOKEN" \
+              --data-urlencode "name=$host" \
+              --data-urlencode 'per_page=100' \
+              "https://api.cloudflare.com/client/v4/zones/$CF_ZONE/dns_records")"
+            jq -e '.success == true' <<<"$response" >/dev/null
+            printf '%s: ' "$host"
+            jq -r --arg host "$host" '[.result[] | select(.name == $host) | "\(.type) \(.content) proxied=\(.proxied)"] | if length == 0 then "no record" else join(", ") end' <<<"$response"
+          done
+          tunnels="$(curl -sS --get \
+            --header "Authorization: Bearer $CF_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data-urlencode 'is_deleted=false' \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/cfd_tunnel")"
+          jq -r '"Tunnel API success: \(.success); errors: \([.errors[]?.code] | join(",")); active tunnels: \([.result[]? | .name] | join(", "))"' <<<"$tunnels"
