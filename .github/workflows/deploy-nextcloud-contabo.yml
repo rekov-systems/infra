@@ -74,7 +74,7 @@ jobs:
           tunnel_token="$(jq -er '.result | strings' <<<"$token_response")"
           [[ -n "$tunnel_token" ]] || { echo 'Cloudflare returned an empty tunnel token.' >&2; exit 1; }
           echo "::add-mask::$tunnel_token"
-          printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "$tunnel_token" > "$RUNNER_TEMP/workspace.env"
+          printf 'TUNNEL_TOKEN=%s\n' "$tunnel_token" > "$RUNNER_TEMP/workspace.env"
           chmod 0600 "$RUNNER_TEMP/workspace.env"
           echo "tunnel_id=$tunnel_id" >> "$GITHUB_OUTPUT"
           echo 'Dedicated Cloudflare route configured for workspace.rekov.co.'
@@ -110,6 +110,27 @@ jobs:
           ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
             'sudo install -o root -g root -m 0750 /tmp/rekov-workspace/deploy-nextcloud-contabo.sh /usr/local/sbin/deploy-nextcloud-contabo && sudo /usr/local/sbin/deploy-nextcloud-contabo'
+
+      - name: Wait for the dedicated Tunnel connector to become healthy
+        env:
+          CF_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CF_ACCOUNT: ${{ env.TF_VAR_cloudflare_account_id }}
+          TUNNEL_ID: ${{ steps.tunnel.outputs.tunnel_id }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 18); do
+            response="$(curl -fsS --header "Authorization: Bearer $CF_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/cfd_tunnel/$TUNNEL_ID")"
+            jq -e '.success == true' <<<"$response" >/dev/null
+            status="$(jq -r '.result.status // "unknown"' <<<"$response")"
+            if [[ "$status" == healthy ]]; then
+              echo 'Dedicated Cloudflare Tunnel connector is healthy.'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Cloudflare Tunnel connector did not become healthy (last status: $status)." >&2
+          exit 1
 
       - name: Publish only workspace.rekov.co to the new tunnel
         env:
