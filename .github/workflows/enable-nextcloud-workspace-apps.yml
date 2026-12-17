@@ -1,0 +1,54 @@
+name: Enable Nextcloud workspace apps
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-nextcloud-workspace-apps
+  cancel-in-progress: false
+
+jobs:
+  enable-apps:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Resolve the running Contabo VPS
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Prepare SSH access
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key in Infisical}"
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - name: Install and verify the workspace apps
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'sudo bash -s' \
+            < scripts/enable-nextcloud-workspace-apps.sh
+
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/contabo_key"
