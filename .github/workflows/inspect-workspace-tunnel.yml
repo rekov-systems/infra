@@ -1,0 +1,66 @@
+name: Diagnose Nextcloud Cloudflare Tunnel (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo and Cloudflare read credentials from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Resolve the existing Contabo VPS
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Prepare SSH access
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - name: Read local tunnel status and sanitized recent errors
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
+          set -u
+          sudo docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} restarts={{.RestartCount}}' rekov-workspace-tunnel
+          printf '\nTUNNEL LOGS (sanitized)\n'
+          sudo docker logs --tail 80 rekov-workspace-tunnel 2>&1 | \
+            sed -E 's/[A-Za-z0-9_=-]{100,}/[REDACTED]/g' | \
+            grep -Ei 'error|failed|starting tunnel|registered tunnel|connection|fatal|invalid|token' | tail -30 || true
+          printf '\nLOCAL NEXTCLOUD ORIGIN\n'
+          curl --silent --output /dev/null --write-out 'http=%{http_code}\n' \
+            --max-time 5 http://127.0.0.1:11000 || true
+          REMOTE
+          rm -f "$RUNNER_TEMP/contabo_key"
+
+      - name: Read Cloudflare Tunnel control-plane status
+        env:
+          CF_TOKEN: ${{ env.TF_VAR_cloudflare_api_token }}
+          CF_ACCOUNT: ${{ env.TF_VAR_cloudflare_account_id }}
+        run: |
+          set -euo pipefail
+          response="$(curl -fsS --get --header "Authorization: Bearer $CF_TOKEN" \
+            --data-urlencode 'name=rekov-workspace-contabo' \
+            --data-urlencode 'is_deleted=false' \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/cfd_tunnel")"
+          jq -e '.success == true' <<<"$response" >/dev/null
+          jq -r '.result[] | "name=\(.name) status=\(.status) id=\(.id)"' <<<"$response"
