@@ -152,7 +152,7 @@ printf 'Source images: backend=%s frontend=%s database=%s redis=%s\n' \
 [[ -n "$backend_image" && -n "$frontend_image" && -n "$database_image" && -n "$redis_image" ]]
 [[ "$backend_image" == rekov/chattermate-backend:1.0.35-stalwart-mta ]]
 [[ "$frontend_image" == rekov/chattermate-frontend:1.0.35-stalwart-mta ]]
-[[ "$database_image" == chattermate-db:latest && "$redis_image" == redis:7-alpine ]]
+[[ ( "$database_image" == chattermate-db || "$database_image" == chattermate-db:latest ) && "$redis_image" == redis:7-alpine ]]
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo bash -lc 'cd /opt/rekov/chattermate && docker compose --project-name chattermate --file docker-compose.yml config --format json'" \
   > "$work/source-compose.json"
