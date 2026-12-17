@@ -64,5 +64,5 @@ jobs:
           TF_VAR_cloudflare_zone_id: ${{ env.TF_VAR_cloudflare_zone_id }}
         run: |
           set -euo pipefail
-          CONTABO_SSH_USER="${CONTABO_SSH_USER:-root}" scripts/migrate-chattermate-contabo.sh
+          CONTABO_SSH_USER="${CONTABO_SSH_USER:-root}" bash scripts/migrate-chattermate-contabo.sh
 
