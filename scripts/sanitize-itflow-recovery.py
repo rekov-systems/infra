@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import copy
 import os
 import re
 import subprocess
@@ -100,7 +101,7 @@ def sanitize_tar(path: Path) -> bool:
                 if member_name.endswith("/Caddyfile") or member_name == "opt/rekov/chattermate/Caddyfile":
                     data, caddy_changed = transform_caddy(data)
                     changed = changed or caddy_changed
-                output_info = member.copy()
+                output_info = copy.copy(member)
                 output_info.size = len(data)
                 import io
                 output.addfile(output_info, io.BytesIO(data))
