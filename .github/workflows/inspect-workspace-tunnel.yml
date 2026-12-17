@@ -42,6 +42,7 @@ jobs:
             -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 'bash -s' <<'REMOTE'
           set -u
           sudo docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}} restarts={{.RestartCount}}' rekov-workspace-tunnel
+          sudo docker inspect --format 'network_mode={{.HostConfig.NetworkMode}} networks={{json .NetworkSettings.Networks}} ports={{json .NetworkSettings.Ports}}' rekov-workspace-tunnel
           sudo docker inspect rekov-workspace-tunnel | jq -r '.[] | "image=\(.Config.Image) entrypoint=\(.Config.Entrypoint) command=\(.Config.Cmd) tunnel_token_present=\([.Config.Env[] | select(startswith("TUNNEL_TOKEN="))] | length == 1)"'
           printf '\nTUNNEL LOGS (sanitized)\n'
           sudo docker logs --tail 80 rekov-workspace-tunnel 2>&1 | \
