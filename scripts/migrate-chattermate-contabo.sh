@@ -421,13 +421,16 @@ dns_changed=1
 jq -e --arg target "$target" '.success == true and .result.type == "CNAME" and .result.content == $target and .result.proxied == true' "$work/updated-dns.json" >/dev/null
 
 echo 'Verify the public support URL through Cloudflare. The OCI mail service and its shared Caddy remain running.'
+cloudflare_edge_ip="$(getent ahostsv4 workspace.rekov.co | awk 'NR == 1 {print $1}')"
+[[ "$cloudflare_edge_ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]
+echo "Use the current Cloudflare edge $cloudflare_edge_ip to avoid the runner's cached pre-cutover support DNS answer."
 for attempt in $(seq 1 24); do
-  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --location --max-time 15 "https://$domain/" || true)"
+  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --resolve "$domain:443:$cloudflare_edge_ip" --location --max-time 15 "https://$domain/" || true)"
   if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then break; fi
   if [[ "$attempt" == 24 ]]; then
     echo "Public ChatterMate URL returned HTTP $code." >&2
     echo 'Public response headers and first-hop status:' >&2
-    curl --silent --show-error --output /dev/null --dump-header - --max-time 15 "https://$domain/" \
+    curl --silent --show-error --output /dev/null --dump-header - --resolve "$domain:443:$cloudflare_edge_ip" --max-time 15 "https://$domain/" \
       | sed -n -E '/^HTTP\//Ip; /^location:/Ip; /^server:/Ip; /^cf-ray:/Ip' >&2 || true
     echo 'Private Contabo origin headers:' >&2
     remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" \
