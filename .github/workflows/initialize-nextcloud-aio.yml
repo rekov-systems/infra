@@ -1,0 +1,105 @@
+name: Initialize Nextcloud AIO on Contabo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-nextcloud-aio-initial-setup
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load Contabo access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - name: Resolve the running Contabo VPS
+        run: scripts/discover-contabo-instance.sh
+
+      - name: Prepare SSH access
+        env:
+          CONTABO_SSH_PRIVATE_KEY: ${{ env.CONTABO_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${CONTABO_SSH_PRIVATE_KEY:?Missing Contabo SSH key in Infisical}"
+          umask 077
+          printf '%s\n' "$CONTABO_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/contabo_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/contabo_key" >/dev/null
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Complete the AIO setup and install its core containers
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+          NEXTCLOUD_CREDENTIALS_OUTPUT: ${{ runner.temp }}/nextcloud-credentials.txt
+        run: |
+          set -euo pipefail
+          ssh -M -S "$RUNNER_TEMP/aio-tunnel.sock" -f -N \
+            -L 18280:127.0.0.1:8280 \
+            -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes \
+            -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP"
+
+          browser_dir="$RUNNER_TEMP/aio-browser"
+          mkdir -m 0700 "$browser_dir"
+          cp scripts/initialize-nextcloud-aio.mjs "$browser_dir/initialize-nextcloud-aio.mjs"
+          cd "$browser_dir"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright
+          npx playwright install chromium
+          AIO_BASE_URL='https://127.0.0.1:18280' \
+            NEXTCLOUD_CREDENTIALS_OUTPUT="$NEXTCLOUD_CREDENTIALS_OUTPUT" \
+            node initialize-nextcloud-aio.mjs
+
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+            'umask 077; mkdir -p /tmp/rekov-nc-setup; chmod 0700 /tmp/rekov-nc-setup'
+          scp -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "$NEXTCLOUD_CREDENTIALS_OUTPUT" \
+            "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP:/tmp/rekov-nc-setup/initial-credentials.txt"
+          ssh -i "$RUNNER_TEMP/contabo_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" \
+            'sudo install -o root -g root -m 0600 /tmp/rekov-nc-setup/initial-credentials.txt /opt/rekov/workspace/initial-credentials.txt && sudo rm -rf /tmp/rekov-nc-setup'
+
+      - name: Verify the public Nextcloud login and configured timezone
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 24); do
+            status="$(curl --silent --show-error --output "$RUNNER_TEMP/nextcloud-status.json" \
+              --write-out '%{http_code}' --max-time 15 https://workspace.rekov.co/status.php || true)"
+            if [[ "$status" == 200 ]] && jq -e '.installed == true and .maintenance == false' \
+              "$RUNNER_TEMP/nextcloud-status.json" >/dev/null; then
+              echo 'Nextcloud is installed and responding through workspace.rekov.co.'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Nextcloud did not become healthy through the Cloudflare Tunnel (HTTP $status)." >&2
+          exit 1
+
+      - name: Close the temporary SSH tunnel and remove runner credentials
+        if: always()
+        env:
+          CONTABO_SSH_USER: ${{ env.CONTABO_SSH_USER }}
+        run: |
+          ssh -S "$RUNNER_TEMP/aio-tunnel.sock" -O exit \
+            "${CONTABO_SSH_USER:-root}@$CONTABO_PUBLIC_IP" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/contabo_key" "$RUNNER_TEMP/aio-tunnel.sock" \
+            "$RUNNER_TEMP/nextcloud-credentials.txt" "$RUNNER_TEMP/nextcloud-status.json"
+          rm -rf "$RUNNER_TEMP/aio-browser"
