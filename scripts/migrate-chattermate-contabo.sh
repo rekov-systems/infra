@@ -76,6 +76,7 @@ echo 'Preflight: verify both hosts, source mail proxy identity, target capacity,
 [[ "$(remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'hostname')" == vmi3742078 ]]
 remote "$OCI_POS_IP" "$work/oci_key" "$source_user" \
   "sudo docker inspect --format '{{.State.Health.Status}}' rekov-stalwart-oci | grep -Fx healthy >/dev/null && sudo docker inspect --format '{{.State.Running}}' chattermate-caddy-1 | grep -Fx true >/dev/null"
+curl -fsS --output /dev/null --max-time 20 "https://$domain/"
 remote "$CONTABO_PUBLIC_IP" "$work/contabo_key" "$target_user" 'bash -s' <<'TARGET_PREFLIGHT'
 set -Eeuo pipefail
 test ! -e /opt/rekov/chattermate
