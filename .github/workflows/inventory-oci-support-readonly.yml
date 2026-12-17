@@ -1,0 +1,80 @@
+name: Read-only inventory of OCI support stack for migration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rekov-oci-readonly-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load OCI access from Infisical
+        uses: Infisical/secrets-action@v1.0.18
+        with:
+          method: oidc
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+
+      - name: Resolve OCI VM from Terraform state
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_STORAGE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_STORAGE_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ env.R2_STORAGE_REGION }}
+        run: |
+          terraform -chdir=terraform init -input=false \
+            -backend-config="bucket=$R2_STORAGE_BUCKET" \
+            -backend-config="key=$R2_STORAGE_STATE_KEY" \
+            -backend-config="region=$R2_STORAGE_REGION" \
+            -backend-config="endpoint=$R2_STORAGE_ENDPOINT" \
+            -backend-config="skip_credentials_validation=true" \
+            -backend-config="skip_metadata_api_check=true" \
+            -backend-config="skip_requesting_account_id=true" \
+            -backend-config="skip_region_validation=true" \
+            -backend-config="skip_s3_checksum=true" \
+            -backend-config="use_path_style=true"
+          echo "OCI_POS_IP=$(terraform -chdir=terraform output -raw oci_pos_public_ip)" >> "$GITHUB_ENV"
+
+      - name: Prepare existing OCI SSH key
+        env:
+          OCI_NEXT_SSH_PRIVATE_KEY: ${{ env.OCI_NEXT_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$OCI_NEXT_SSH_PRIVATE_KEY" | perl -pe 's/\\\\n/\n/g; s/\r//g' > "$RUNNER_TEMP/oci_key"
+          ssh-keygen -y -f "$RUNNER_TEMP/oci_key" >/dev/null
+
+      - name: Inspect OCI host and ChatterMate storage without reading secrets or changing state
+        run: |
+          set -euo pipefail
+          ssh -i "$RUNNER_TEMP/oci_key" -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            -o IdentitiesOnly=yes "ubuntu@$OCI_POS_IP" 'bash -s' <<'REMOTE'
+          set -u
+          printf 'HOST '; hostname
+          printf '\nRESOURCES\n'; free -h; df -h / /opt 2>/dev/null || df -h /
+          printf '\nDOCKER CONTAINERS\n'
+          docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}} | {{.Ports}}'
+          printf '\nDOCKER VOLUMES\n'; docker volume ls --format '{{.Name}}'
+          printf '\nDOCKER NETWORKS\n'; docker network ls --format '{{.Name}}'
+          printf '\nDOCKER RESOURCE USAGE\n'; docker stats --no-stream --format '{{.Name}} | {{.CPUPerc}} | {{.MemUsage}}' 2>/dev/null || true
+          printf '\nLISTENING PORTS\n'; sudo ss -lntp
+          printf '\nAPPLICATION DIRECTORIES\n'; sudo find /opt/rekov -maxdepth 3 -mindepth 1 -type d -printf '%p\n' 2>/dev/null | sort
+          printf '\nCOMPOSE FILE NAMES\n'; sudo find /opt/rekov -maxdepth 4 -type f \( -name 'docker-compose.yml' -o -name 'compose.yml' -o -name 'compose.yaml' \) -printf '%p\n' 2>/dev/null | sort
+          printf '\nMAIL CONTAINERS (identity only)\n'; docker ps --filter 'name=stalwart' --format '{{.Names}} | {{.Image}} | {{.Status}}'
+          REMOTE
+          rm -f "$RUNNER_TEMP/oci_key"
