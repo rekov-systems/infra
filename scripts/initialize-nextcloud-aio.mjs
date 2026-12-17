@@ -28,6 +28,7 @@ try {
   }
 
   let selectedOffice = null;
+  let optionsChanged = false;
   for (const selector of ['#office-eurooffice', '#office-collabora', '#office-onlyoffice']) {
     if (await page.locator(selector).count()) {
       selectedOffice = page.locator(selector);
@@ -40,6 +41,7 @@ try {
     if (await officeCard.count()) await officeCard.click();
     else await selectedOffice.evaluate((input) => input.click());
     if (!(await selectedOffice.isChecked())) throw new Error('Nextcloud Office could not be selected');
+    optionsChanged = true;
   }
 
   const optionalForm = page.locator('#options-form');
@@ -49,13 +51,20 @@ try {
       '#docker-socket-proxy', '#harp', '#whiteboard',
     ]) {
       const option = page.locator(selector);
-      if (await option.count() && await option.isChecked()) await option.uncheck();
+      if (await option.count() && await option.isChecked()) {
+        await option.uncheck();
+        optionsChanged = true;
+      }
     }
-    const optionsSave = page.waitForResponse((response) =>
-      response.url().endsWith('/api/configuration') && response.request().method() === 'POST');
-    await optionalForm.locator('input[type="submit"]').click();
-    const optionsResponse = await optionsSave;
-    if (optionsResponse.status() !== 201) throw new Error('AIO rejected the container selections');
+    if (optionsChanged) {
+      const optionsSave = page.waitForResponse((response) =>
+        response.url().endsWith('/api/configuration') && response.request().method() === 'POST');
+      const [optionsResponse] = await Promise.all([
+        optionsSave,
+        optionalForm.locator('.options-form-submit').first().click(),
+      ]);
+      if (optionsResponse.status() !== 201) throw new Error('AIO rejected the container selections');
+    }
   }
 
   if (await page.locator('#timezone').count()) {
@@ -63,8 +72,10 @@ try {
     await page.locator('#timezone').fill('America/Bogota');
     const timezoneSave = page.waitForResponse((response) =>
       response.url().endsWith('/api/configuration') && response.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Submit timezone' }).click();
-    const timezoneResponse = await timezoneSave;
+    const [timezoneResponse] = await Promise.all([
+      timezoneSave,
+      page.getByRole('button', { name: 'Submit timezone' }).click(),
+    ]);
     if (timezoneResponse.status() !== 201) throw new Error('AIO rejected the Bogotá timezone');
   }
 
