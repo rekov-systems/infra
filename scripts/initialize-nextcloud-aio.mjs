@@ -39,7 +39,13 @@ try {
       break;
     }
   }
-  if (selectedOffice && !(await selectedOffice.isChecked())) await selectedOffice.check();
+  if (selectedOffice && !(await selectedOffice.isChecked())) {
+    const officeId = (await selectedOffice.getAttribute('id'));
+    const officeCard = page.locator(`label[for="${officeId}"]`);
+    if (await officeCard.count()) await officeCard.click();
+    else await selectedOffice.evaluate((input) => input.click());
+    if (!(await selectedOffice.isChecked())) throw new Error('Nextcloud Office could not be selected');
+  }
 
   const optionalForm = page.locator('#options-form');
   if (await optionalForm.count()) {
