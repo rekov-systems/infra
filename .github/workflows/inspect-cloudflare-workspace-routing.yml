@@ -49,3 +49,7 @@ jobs:
             --data-urlencode 'is_deleted=false' \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/cfd_tunnel")"
           jq -r '"Tunnel API success: \(.success); errors: \([.errors[]?.code] | join(",")); active tunnels: \([.result[]? | .name] | join(", "))"' <<<"$tunnels"
+          tunnel_id="$(jq -er '.result[] | select(.name == "rekov-workspace-contabo") | .id' <<<"$tunnels")"
+          config="$(curl -fsS --header "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/cfd_tunnel/$tunnel_id/configurations")"
+          jq -r '.result.config.ingress[] | "ingress host=\(.hostname // "<fallback>") service=\(.service) host_header=\(.originRequest.httpHostHeader // "<default>")"' <<<"$config"
