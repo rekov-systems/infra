@@ -2,9 +2,6 @@ name: Remove ITFlow data from existing recovery snapshots
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - codex/finish-platform-transition
 
 permissions:
   contents: read
