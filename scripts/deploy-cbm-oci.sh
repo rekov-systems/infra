@@ -113,12 +113,27 @@ docker network inspect chattermate_chattermate-network >/dev/null
 }
 CHATTERMATE_BACKEND_IMAGE="$(docker inspect --format '{{.Config.Image}}' chattermate-backend-1)"
 [[ "$CHATTERMATE_BACKEND_IMAGE" == *chattermate*backend* ]] || {
-  echo "The active ChatterMate backend image could not be verified; refusing to start the CBM mail relay." >&2
+  echo "The configured ChatterMate backend image could not be verified; refusing to start the CBM mail relay." >&2
   exit 1
 }
-# Derive the private relay credential from the live sender process so both
-# containers use the same signing key even if Infisical has a stale copy.
-CBM_EMAIL_RELAY_TOKEN="$(docker exec chattermate-backend-1 python -c 'import hashlib,hmac,os,sys; key=os.environ.get("CONVERSATION_SECRET_KEY", "").encode(); sys.exit("ChatterMate conversation signing key is unavailable") if len(key)<32 else print(hmac.new(key,b"rekov-itflow-mcp-identity-v1",hashlib.sha256).hexdigest())')"
+# Derive the relay credential from the backend container configuration. Use
+# exec when it is running; otherwise read its configured environment through
+# Docker inspect so a stopped backend does not block this independent relay.
+backend_running="$(docker inspect --format '{{.State.Running}}' chattermate-backend-1)"
+if [[ "$backend_running" == true ]]; then
+  CBM_EMAIL_RELAY_TOKEN="$(docker exec chattermate-backend-1 python -c 'import hashlib,hmac,os,sys; key=os.environ.get("CONVERSATION_SECRET_KEY", "").encode(); sys.exit("ChatterMate conversation signing key is unavailable") if len(key)<32 else print(hmac.new(key,b"rekov-itflow-mcp-identity-v1",hashlib.sha256).hexdigest())')"
+else
+  backend_env="$(docker inspect --format '{{json .Config.Env}}' chattermate-backend-1)"
+  CBM_EMAIL_RELAY_TOKEN="$(python3 - "$backend_env" <<'PY'
+import hashlib, hmac, json, sys
+entries = json.loads(sys.argv[1])
+key = next((entry.split('=', 1)[1] for entry in entries if entry.startswith('CONVERSATION_SECRET_KEY=')), '').encode()
+if len(key) < 32:
+    raise SystemExit('ChatterMate conversation signing key is unavailable')
+print(hmac.new(key, b'rekov-itflow-mcp-identity-v1', hashlib.sha256).hexdigest())
+PY
+)"
+fi
 [[ ${#CBM_EMAIL_RELAY_TOKEN} -eq 64 ]] || {
   echo "The private CBM email relay credential could not be derived from the active ChatterMate backend." >&2
   exit 1
