@@ -229,11 +229,32 @@ body {
 .calculator-fit-cluster {
   flex-wrap: wrap;
   min-width: 0;
+  gap: .45rem;
+  padding: .45rem .55rem;
 }
+.piece-check { align-self:stretch; display:flex; align-items:center; }
+.piece-check[open] { display:block; flex-basis:100%; }
+.piece-check summary { cursor:pointer; padding:.45rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--ink); font-size:.82rem; font-weight:600; }
 
+.piece-check-field { display:flex; flex-direction:column; gap:.18rem; color:var(--muted); font-size:.7rem; }
+.piece-check-field .compact-number { width:4.2rem; min-height:2rem; padding:.25rem .4rem; font-size:.85rem; }
 .calculator-fit-note {
   flex-basis: 100%;
 }
+
+.cbm-lines-table { min-width: 860px; table-layout: fixed; }
+.cbm-lines-table th, .cbm-lines-table td { padding:.38rem .3rem !important; vertical-align:middle; }
+.cbm-lines-table th:nth-child(1) { width:2.2rem; }
+.cbm-lines-table th:nth-child(2) { width:11rem; }
+.cbm-lines-table th:nth-child(3), .cbm-lines-table th:nth-child(4), .cbm-lines-table th:nth-child(5) { width:6.8rem; }
+.cbm-lines-table th:nth-child(6) { width:5rem; }
+.cbm-lines-table th:nth-child(7) { width:8rem; }
+.cbm-lines-table th:nth-child(8) { width:7rem; }
+.cbm-lines-table th:nth-child(9) { width:2.8rem; }
+.cbm-lines-table input { min-height:2rem; padding:.25rem .4rem; font-size:.85rem; }
+.equipment-edit { padding: .8rem 1rem; }
+.equipment-edit summary { cursor:pointer; color:var(--ink); font-size:.9rem; font-weight:600; }
+.equipment-edit table input { min-height:2rem; padding:.25rem .4rem; font-size:.85rem; }
 
 .lang {
   margin-left: auto;

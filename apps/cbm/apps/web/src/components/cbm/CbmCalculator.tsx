@@ -210,6 +210,7 @@ export function CbmCalculator() {
       <header className="mb-4">
         <h1 className="page-title">{t("calculator.title")}</h1>
         <p className="lead">{t("calculator.intro")}</p>
+        <p className="mt-2 text-sm text-slate-600">{t("calculator.howToStart")}</p>
       </header>
       <div className="cluster-row">
         <div className="cluster">
@@ -234,37 +235,37 @@ export function CbmCalculator() {
           <span className="stat">{formatNumber(locale, totals.volumeM3, 3)} m³</span>
           <span className="stat">{totals.weightKnown ? `${formatNumber(locale, totals.weightKg, 1)} kg` : t("calculator.notChecked")}</span>
         </div>
-        <div className="cluster calculator-fit-cluster">
-          <span className="cluster-name">{t("calculator.fit")}</span>
+        <details className="piece-check">
+          <summary>{t("calculator.pieceCheck")}</summary>
+          <div className="cluster calculator-fit-cluster">
           <select aria-label={t("calculator.fitProfile")} value={fitProfileId} onChange={(event) => setFitProfileId(event.target.value)}>
             {equipment.map((row) => <option key={row.profileId} value={row.profileId}>{row.profileId}</option>)}
           </select>
-          <input
+          <label className="piece-check-field">{t("calculator.length")} ({lengthUnitLabel(measurement)})<input
             type="number"
-            placeholder="L"
-            className="w-14"
+            className="compact-number"
             value={pieceL}
             onChange={(e) => setPieceL(e.target.value)}
-          />
-          <input
+          /></label>
+          <label className="piece-check-field">{t("calculator.width")} ({lengthUnitLabel(measurement)})<input
             type="number"
-            placeholder="W"
-            className="w-14"
+            className="compact-number"
             value={pieceW}
             onChange={(e) => setPieceW(e.target.value)}
-          />
-          <input
+          /></label>
+          <label className="piece-check-field">{t("calculator.height")} ({lengthUnitLabel(measurement)})<input
             type="number"
-            placeholder="H"
-            className="w-14"
+            className="compact-number"
             value={pieceH}
             onChange={(e) => setPieceH(e.target.value)}
-          />
+          /></label>
           {pieceFit !== null ? <><span className="stat">{t("calculator.fit")}: {pieceFit.inside ? t("calculator.fits") : t("calculator.no")}</span><span className="stat">{t("calculator.doorFit")}: {pieceFit.doorOpening === null ? t("calculator.notChecked") : pieceFit.doorOpening ? t("calculator.fits") : t("calculator.no")}</span></> : null}
-          <span className="calculator-fit-note text-xs text-slate-600">{t("calculator.fitEnvelopeNote")}</span>
-        </div>
+          <span className="calculator-fit-note text-xs text-slate-600">{t("calculator.pieceCheckHint")}</span>
+          </div>
+        </details>
       </div>
 
+      <p className="mb-2 mt-3 text-sm text-slate-600">{t("calculator.rowsHint")}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="btn btn-ghost" onClick={() => setLines(emptyRows(5))}>
           {t("calculator.reset")}
@@ -280,7 +281,7 @@ export function CbmCalculator() {
       </div>
 
       <div className="mt-4 overflow-x-auto card p-2">
-        <table className="data w-full text-sm">
+        <table className="data cbm-lines-table w-full text-sm">
           <thead>
             <tr>
               <th>#</th>
@@ -409,7 +410,11 @@ export function CbmCalculator() {
         </section> : null}
       </div>
 
-      <EquipmentTable equipment={equipment} setEquipment={setEquipment} t={t} />
+      <details className="equipment-edit card mt-4">
+        <summary>{t("calculator.editEquipment")}</summary>
+        <p className="mt-2 text-sm text-slate-600">{t("calculator.editEquipmentHint")}</p>
+        <EquipmentTable equipment={equipment} setEquipment={setEquipment} t={t} />
+      </details>
       {recommendations.length ? <section className="mt-4 card p-4">
         <h2 className="font-semibold">{t("calculator.capacityScreening")}</h2>
         <p className="mt-1 text-sm text-slate-600">{t("calculator.capacityScreeningNote")}</p>
@@ -433,7 +438,7 @@ export function CbmCalculator() {
       </section>
 
       <div className="mt-4 card p-4">
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 font-semibold">
           <input
             type="checkbox"
             checked={plan.freight.enabled}
@@ -443,6 +448,7 @@ export function CbmCalculator() {
           />
           {t("calculator.freight")}
         </label>
+        <p className="mt-1 text-sm text-slate-600">{t("calculator.freightHint")}</p>
         {plan.freight.enabled ? (
           <div className="mt-2 flex gap-2">
             <input
@@ -459,20 +465,23 @@ export function CbmCalculator() {
             <span>{t("calculator.freightRate")}</span>
           </div>
         ) : null}
-        <p className="mt-2">{t("calculator.chargeableWM")}: {formatNumber(locale, wm.chargeableWM, 3)}</p>
-        <p>
-          {t("calculator.freightEstimate")} ({plan.freight.currency}): {formatNumber(locale, freight, 2)}
-        </p>
+        {plan.freight.enabled ? <>
+          <p className="mt-2">{t("calculator.chargeableWM")}: {formatNumber(locale, wm.chargeableWM, 3)}</p>
+          <p>{t("calculator.freightEstimate")} ({plan.freight.currency}): {formatNumber(locale, freight, 2)}</p>
+        </> : null}
         {totals.pieces > 0 ? <button type="button" className="btn btn-ghost mt-3 inline-flex" onClick={openFreightEstimator}>{t("calculator.openFreightEstimator")}</button> : null}
       </div>
 
-      <ul className="mt-4 text-sm text-slate-600">
+      {warnings.length ? <section className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <h2 className="font-semibold">{t("calculator.resultNotes")}</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
         {warnings.map((w) => (
           <li key={`${w.code}-${w.lineId ?? ""}`}>
             {td(`calculator.severity.${w.severity}`)}: {td(CALCULATOR_WARNING_KEYS[w.code] ?? w.code)}
           </li>
         ))}
-      </ul>
+        </ul>
+      </section> : null}
 
       <CbmPdfButton lines={lines} totals={totals} wm={wm} freight={freight} recommendations={recommendations} measurement={measurement} />
     </div>

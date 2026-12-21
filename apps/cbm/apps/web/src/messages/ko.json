@@ -1130,5 +1130,13 @@
   "marketing.desktop.oneTime": "일회성 결제. 월간 갱신 없음.",
   "marketing.desktop.cta": "CBM Desktop 구매",
   "marketing.catalog.loading": "요금제 확인 중…",
-  "marketing.catalog.error": "요금제를 불러올 수 없습니다."
+  "marketing.catalog.error": "요금제를 불러올 수 없습니다.",
+  "calculator.pieceCheck": "Will one box fit?",
+  "calculator.pieceCheckHint": "Quick check for one box only. It ignores shipment quantity and does not replace the 3D plan.",
+  "calculator.editEquipment": "Adjust container reference data (optional)",
+  "calculator.editEquipmentHint": "These values feed the capacity comparison below. Leave them unchanged unless you have confirmed equipment specifications.",
+  "calculator.freightHint": "Turn this on only if you have a rate. This is a basic W/M estimate, not a carrier quote. For surcharges, validity dates, or saving a quote, open the detailed estimator.",
+  "calculator.howToStart": "Start with one row per box type. Then review capacity, open the 3D plan, and estimate freight if you have a rate.",
+  "calculator.rowsHint": "One row = one box type. Enter one box’s dimensions, how many you have, and its unit weight. CBM calculates total volume.",
+  "calculator.resultNotes": "Notes about this result"
 }
